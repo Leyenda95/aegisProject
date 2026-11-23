@@ -4,7 +4,7 @@ import { COLORS, SIZE_SCALES, STORE_RULES, SUBCATEGORY_INDEX, type Counts } from
 import type { Coupon } from './coupons.ts';
 import {
   averageStars, conditionFromForm, describeCondition, describeReward, EMPTY_OFFER_FORM, latestSignalSubcategory, offerFormFromMarket,
-  offerStatus, purchasedAfterFor, rewardFromForm, sortOffers, trendingSubcategories,
+  offerDraftFromProposal, offerStatus, purchasedAfterFor, rewardFromForm, sortOffers, trendingSubcategories,
   storeName,
   subcategoryName, type OfferForm,
 } from './offers.ts';
@@ -226,5 +226,41 @@ describe('lo que ofrece una campaña', () => {
     expect(reward).toEqual({ subcategory: SUBCATEGORY_INDEX.indexOf('outerwear'), color: COLORS.indexOf('black') });
     expect(describeReward(reward, 'es')).toBe('En abrigos (moda) de color negro');
     expect(describeReward(reward, 'en')).toBe('On outerwear (fashion) in black');
+  });
+});
+
+describe('la oferta que propone el agente, en el formulario', () => {
+  const SHOES = SUBCATEGORY_INDEX.indexOf('shoes');
+  const DECOR = SUBCATEGORY_INDEX.indexOf('decor');
+  const OTHER = STORE_RULES.indexOf('other');
+
+  it('rellena qué pide, dónde, qué ofrece y el descuento; lo demás queda vacío', () => {
+    expect(offerDraftFromProposal({ condition: { subcategory: SHOES, store: OTHER }, reward: { subcategory: DECOR }, discount: 15 })).toEqual({
+      form: { ...EMPTY_OFFER_FORM, subcategory: 'shoes', where: 'other' },
+      offered: { subcategory: 'decor', color: '' },
+      discount: 15,
+    });
+  });
+
+  it('sin requisitos es cualquier compra en cualquier tienda, para toda la tienda', () => {
+    expect(offerDraftFromProposal({ condition: {}, reward: {}, discount: 5 })).toEqual({
+      form: EMPTY_OFFER_FORM, offered: { subcategory: '', color: '' }, discount: 5,
+    });
+  });
+
+  it('sin propuesta no hay nada que rellenar', () => {
+    expect(offerDraftFromProposal(undefined)).toBeNull();
+  });
+
+  it.each([
+    ['un descuento fuera de rango', { condition: {}, reward: {}, discount: 0 }],
+    ['un descuento con decimales', { condition: {}, reward: {}, discount: 12.5 }],
+    ['una subcategoría que no existe', { condition: { subcategory: 999 }, reward: {}, discount: 10 }],
+    ['"otros" como condición', { condition: { subcategory: SUBCATEGORY_INDEX.indexOf('other') }, reward: {}, discount: 10 }],
+    ['una regla de tienda que no existe', { condition: { store: 7 }, reward: {}, discount: 10 }],
+    ['un requisito que el formulario no muestra', { condition: { minAmount: '5000' }, reward: {}, discount: 10 }],
+    ['un color sin subcategoría ofrecida', { condition: {}, reward: { color: COLORS.indexOf('black') }, discount: 10 }],
+  ])('con %s devuelve null y el formulario no cambia', (_, proposal) => {
+    expect(offerDraftFromProposal(proposal)).toBeNull();
   });
 });

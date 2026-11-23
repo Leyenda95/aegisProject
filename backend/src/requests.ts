@@ -11,7 +11,9 @@
 import {
   Color, SizeScale, StoreRule, Subcategory, type Condition, type Receipt, type Reward,
 } from '../../contract/managed/aegis/contract/index.js';
-import { conditionFromJSON, rewardFromJSON, type ConditionJSON, type RewardJSON } from '../../contract/offer.js';
+import {
+  conditionFromJSON, conditionToJSON, rewardFromJSON, rewardToJSON, type ConditionJSON, type RewardJSON,
+} from '../../contract/offer.js';
 import { MAX_RECEIPT_LINES, receiptFromJSON, type ReceiptLineInput } from '../../contract/receipt.js';
 import { isStoreId, type StoreId } from './contract.js';
 
@@ -244,4 +246,43 @@ export function parseReviewRequest(body: unknown): { store: Uint8Array; stars: b
     customerSecret: bytes32(fields['customerSecret'], 'customerSecret'),
     sponsor: sponsored(fields),
   };
+}
+
+/** Descuento que puede proponer el agente: ni simbólico ni ruinoso para una tienda pequeña. */
+export const PROPOSAL_DISCOUNT = { min: 5, max: 50 } as const;
+
+/**
+ * Oferta propuesta por el agente, ya validada y con la forma de CampaignJSON
+ * (contract/offer.ts): qué pide, qué ofrece y cuánto descuento. Solo rellena
+ * el formulario; la tienda la revisa y la publica ella.
+ */
+export type OfferProposal = { condition: ConditionJSON; reward: RewardJSON; discount: number };
+
+/** Nombre de subcategoría de la propuesta; null es "cualquiera". "other" no dice nada y no vale. */
+function proposalSubcategory(value: unknown, field: string): number | undefined {
+  if (value === null || value === undefined) return undefined;
+  const index = enumByName(Subcategory, value, field);
+  return index === Subcategory.other ? fail(`Invalid ${field}`) : index;
+}
+
+/**
+ * La oferta que devuelve el modelo, con nombres y no posiciones:
+ * { boughtSubcategory, where, offerSubcategory, discount }. Lo que no cuadra
+ * con el contrato se rechaza entero (RequestError con el campo, nunca el
+ * valor): una propuesta a medias no llega al formulario.
+ */
+export function parseOfferProposal(raw: unknown): OfferProposal {
+  const o = objectOf(raw, 'offer');
+  const bought = proposalSubcategory(o['boughtSubcategory'], 'offer: boughtSubcategory');
+  const store = enumByName(StoreRule, o['where'], 'offer: where');
+  const offered = proposalSubcategory(o['offerSubcategory'], 'offer: offerSubcategory');
+  const discount = integer(o['discount'], PROPOSAL_DISCOUNT.min, PROPOSAL_DISCOUNT.max, 'offer: discount');
+  // Se pasa por los mismos lectores que POST /campaigns y vuelta a JSON:
+  // lo que sale es exactamente lo que el contrato aceptaría.
+  const c = condition({
+    ...(bought !== undefined ? { subcategory: bought } : {}),
+    ...(store !== StoreRule.any ? { store } : {}),
+  });
+  const r = reward(offered !== undefined ? { subcategory: offered } : {});
+  return { condition: conditionToJSON(c), reward: rewardToJSON(r), discount };
 }

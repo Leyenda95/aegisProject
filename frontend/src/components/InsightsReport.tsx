@@ -4,6 +4,7 @@ import { getInsights, CATEGORY_LABELS, type Insights, type Lang, type TimeRange 
 import { T } from '../i18n.ts';
 import { cx } from '../cx.ts';
 import { useHistory } from '../hooks/useHistory.ts';
+import { offerDraftFromProposal, type OfferDraft } from '../offers.ts';
 import { periodFigures } from '../periodFigures.ts';
 import { useTourFocus } from '../story/tourFocus.ts';
 import Delta from './Delta.tsx';
@@ -34,7 +35,7 @@ function saveProfile(value: string): void {
  * periodo y propone recomendaciones para su perfil. Encima, las cifras del
  * mismo periodo frente al anterior, las mismas que enseña el mercado.
  */
-export default function InsightsReport({ lang }: { lang: Lang }) {
+export default function InsightsReport({ lang, onUseOffer }: { lang: Lang; onUseOffer?: (draft: OfferDraft) => void }) {
   const t = T[lang];
   const tourFocus = useTourFocus('report');
   const [profile, setProfile] = useState(readProfile);
@@ -164,11 +165,18 @@ export default function InsightsReport({ lang }: { lang: Lang }) {
             {(report.insights.recommendations ?? []).map((r, i) => {
               const title = typeof r === 'string' ? null : r.title;
               const detail = typeof r === 'string' ? r : r.detail;
+              // La oferta que propone el agente solo rellena el formulario: publicar lo decide la tienda.
+              const draft = typeof r === 'string' ? null : offerDraftFromProposal(r.offer);
               return (
                 <li key={i} className={styles.rec}>
                   <span className={styles.recNumber}>{i + 1}</span>
                   {title && <div className={styles.recTitle}>{title}</div>}
                   <p className={styles.recDetail}>{detail}</p>
+                  {draft && onUseOffer && (
+                    <button type="button" className={styles.useOffer} onClick={() => onUseOffer(draft)}>
+                      {t.campaignTitle}
+                    </button>
+                  )}
                 </li>
               );
             })}

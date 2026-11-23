@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CATEGORIES, CATEGORY_LABELS, COLORS, COLOR_LABELS, STORE_RULES, SUBCATEGORIES, SUBCATEGORY_INDEX, SUBCATEGORY_LABELS,
@@ -11,7 +11,7 @@ import { T } from '../i18n.ts';
 import { explainTxError } from '../lace.ts';
 import {
   conditionFromForm, describeCondition, describeReward, EMPTY_OFFER_FORM, EMPTY_REWARD_FORM, offerFormFromMarket, rewardFromForm, storeName,
-  subcategoryName, trendingSubcategories, type OfferForm, type RewardForm,
+  subcategoryName, trendingSubcategories, type OfferDraft, type OfferForm, type RewardForm,
 } from '../offers.ts';
 import { createCampaign, getCampaigns, getStores, parseCouponCode, redeemCoupon, type StoreId } from '../rewards.ts';
 import { useWallet } from '../app/WalletProvider.tsx';
@@ -35,7 +35,11 @@ const sizeValue = (v: string): number | null => (v === '' ? null : Number(v));
  * publicadas y canjear el cupón que enseña un cliente. La tienda nunca ve
  * quién aplica: solo que quien canjea cumple lo que pidió.
  */
-export default function CampaignTool({ lang }: { lang: Lang }) {
+export default function CampaignTool({ lang, proposal }: {
+  lang: Lang;
+  /** Oferta que propone el agente en el informe; cada `id` nuevo la vuelca en el formulario. */
+  proposal?: { draft: OfferDraft; id: number } | null;
+}) {
   const t = T[lang];
   const { wallet: lace } = useWallet();
   const { sponsored, contractAddress, recent } = useChain();
@@ -61,6 +65,28 @@ export default function CampaignTool({ lang }: { lang: Lang }) {
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [redeemedNote, setRedeemedNote] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // La propuesta del agente rellena el formulario (como si la tienda lo
+  // hubiera editado) y nada más: revisarla y publicarla lo hace la tienda.
+  // Empieza en la propuesta que ya hubiera: al cerrar y volver a abrir las
+  // herramientas no se vuelve a volcar una propuesta vieja.
+  const [appliedProposal, setAppliedProposal] = useState(() => proposal?.id ?? 0);
+  if (proposal && proposal.id !== appliedProposal) {
+    setAppliedProposal(proposal.id);
+    setForm(proposal.draft.form);
+    setOffered(proposal.draft.offered);
+    setDiscount(proposal.draft.discount);
+    setError(null);
+  }
+  // El formulario queda debajo del informe: se lleva a la vista, solo cuando
+  // acaba de recibir una propuesta (no al montarse).
+  const scrolledProposal = useRef(appliedProposal);
+  useEffect(() => {
+    if (appliedProposal === scrolledProposal.current) return;
+    scrolledProposal.current = appliedProposal;
+    rootRef.current?.scrollIntoView({ block: 'start' });
+  }, [appliedProposal]);
 
   const set = (patch: Partial<OfferForm>) => setForm({ ...form, ...patch });
   const sizeKind = sizeKindOf(form.subcategory);
@@ -117,7 +143,7 @@ export default function CampaignTool({ lang }: { lang: Lang }) {
   const presented = useCoupons().filter(c => !c.redeemedAt);
 
   return (
-    <div className={cx(storeStyles.tool, styles.root)} data-tour={tourFocus}>
+    <div ref={rootRef} className={cx(storeStyles.tool, styles.root)} data-tour={tourFocus}>
       <h3 className={storeStyles.toolTitle}>{t.campaignTitle}</h3>
       <p className={styles.intro}>{t.campaignIntro}</p>
 

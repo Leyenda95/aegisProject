@@ -5,7 +5,7 @@ import { buildReceipt, receiptToJSON, type ReceiptJSON } from '../../contract/re
 import {
   RequestError,
   parseApplyRequest, parseAttestRequest, parseCampaignRequest, parseCouponStatusQuery, parseRedeemRequest,
-  parseRegisterStoreRequest, parseReviewRequest, parseSignalRequest,
+  parseOfferProposal, parseRegisterStoreRequest, parseReviewRequest, parseSignalRequest,
 } from './requests.js';
 
 const HEX_A = 'ab'.repeat(32);
@@ -323,5 +323,40 @@ describe('parseReviewRequest', () => {
     ['sin secreto', { ...body, customerSecret: undefined }],
   ])('rechaza %s', (_name, bad) => {
     expect(() => parseReviewRequest(bad)).toThrow(RequestError);
+  });
+});
+
+describe('parseOfferProposal', () => {
+  const VALID = { boughtSubcategory: 'shoes', where: 'other', offerSubcategory: 'accessories', discount: 15 };
+  const withField = (field: string, value: unknown) => ({ ...VALID, [field]: value });
+
+  it('devuelve la condición, lo ofrecido y el descuento con la forma de CampaignJSON', () => {
+    expect(parseOfferProposal(VALID)).toEqual({
+      condition: { subcategory: Subcategory.shoes, store: StoreRule.other },
+      reward: { subcategory: Subcategory.accessories },
+      discount: 15,
+    });
+  });
+
+  it('null es "cualquier compra" y "toda la tienda"; "any" no exige tienda', () => {
+    expect(parseOfferProposal({ boughtSubcategory: null, where: 'any', offerSubcategory: null, discount: 5 }))
+      .toEqual({ condition: {}, reward: {}, discount: 5 });
+  });
+
+  it.each([
+    ['boughtSubcategory', 'other'], ['boughtSubcategory', 'zapatos'], ['boughtSubcategory', 6],
+    ['offerSubcategory', 'other'], ['offerSubcategory', 'toString'],
+    ['where', 'elsewhere'], ['where', 2], ['where', undefined],
+    ['discount', 4], ['discount', 51], ['discount', 12.5], ['discount', '15'], ['discount', undefined],
+  ])('rechaza %s = %j', (field, value) => {
+    expect(() => parseOfferProposal(withField(field, value))).toThrow(RequestError);
+  });
+
+  it('el error nombra el campo, nunca el valor', () => {
+    expect(() => parseOfferProposal(withField('boughtSubcategory', 'secreto'))).toThrow('Invalid offer: boughtSubcategory');
+  });
+
+  it.each([null, 'shoes', [VALID]])('rechaza una oferta que no es un objeto (%j)', (raw) => {
+    expect(() => parseOfferProposal(raw)).toThrow(RequestError);
   });
 });

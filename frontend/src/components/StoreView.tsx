@@ -16,6 +16,7 @@ import ReceiptTicket from './ReceiptTicket.tsx';
 import StoreRegistry from './StoreRegistry.tsx';
 import InsightsReport from './InsightsReport.tsx';
 import CampaignTool from './CampaignTool.tsx';
+import type { OfferDraft } from '../offers.ts';
 import { T } from '../i18n.ts';
 import { cx } from '../cx.ts';
 import { addReceipt, useVault } from '../vault.ts';
@@ -51,6 +52,10 @@ export default function StoreView({ lang, onGoToUser, onNewSale }: Props) {
   // Lock global: hay una transacción de otra pestaña/acción esperando confirmación.
   const { confirming: confirmingMsg, setConfirming: setConfirmingMsg } = useTx();
   const [storeToolsOpen, setStoreToolsOpen] = useState(false);
+  // La oferta que propone el agente en el informe y que se lleva al formulario
+  // de crear oferta; `id` cambia en cada pulsación, para volver a aplicarla
+  // aunque sea la misma.
+  const [proposal, setProposal] = useState<{ draft: OfferDraft; id: number } | null>(null);
   // Zonas que resalta o apaga el tour guiado; en su paso, las herramientas se abren solas.
   const posFocus = useTourFocus('pos');
   const catalogFocus = useTourFocus('catalog');
@@ -352,9 +357,9 @@ export default function StoreView({ lang, onGoToUser, onNewSale }: Props) {
 
         {storeToolsOpen && (
           <div className={styles.toolsBody}>
-            <InsightsReport lang={lang} />
+            <InsightsReport lang={lang} onUseOffer={draft => setProposal(p => ({ draft, id: (p?.id ?? 0) + 1 }))} />
 
-            <CampaignTool lang={lang} />
+            <CampaignTool lang={lang} proposal={proposal} />
           </div>
         )}
       </div>

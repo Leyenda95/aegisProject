@@ -1,3 +1,5 @@
+import type { ConditionJSON, RewardJSON } from '../../contract/offer.ts';
+
 export type AegisState = {
   signalsElectronics: string; signalsFashion: string; signalsFood: string;
   signalsSports: string; signalsHome: string; signalsOther: string;
@@ -17,8 +19,15 @@ export type AegisState = {
 export type Insights = {
   summary: string;
   trending: string[];
-  recommendations: ({ title: string; detail: string } | string)[];
+  recommendations: ({ title: string; detail: string; offer?: OfferProposal } | string)[];
 };
+
+/**
+ * Oferta que propone el agente en una recomendación (como mucho una por
+ * informe), ya validada en el backend: solo rellena el formulario de la
+ * tienda, que la revisa y la publica ella.
+ */
+export type OfferProposal = { condition: ConditionJSON; reward: RewardJSON; discount: number };
 
 export const CATEGORIES = ['electronics', 'fashion', 'food', 'sports', 'home', 'other'] as const;
 export type Category = typeof CATEGORIES[number];

@@ -5,7 +5,7 @@
 import type { CampaignJSON, ConditionJSON, RewardJSON } from '../../contract/offer.ts';
 import {
   CATEGORY_LABELS, COLORS, COLOR_LABELS, SIZE_SCALES, STORE_RULES, SUBCATEGORY_INDEX, SUBCATEGORY_LABELS,
-  type AegisState, type ColorName, type Counts, type History, type Lang, type StoreRuleName,
+  type AegisState, type ColorName, type Counts, type History, type Lang, type OfferProposal, type StoreRuleName,
 } from './api.ts';
 import { SIZE_OPTIONS, SUBCAT_TO_CATEGORY, formatEUR, sizeKindOf, sizeLabel } from './catalog.ts';
 import type { Coupon } from './coupons.ts';
@@ -205,6 +205,43 @@ export function latestSignalSubcategory(recent: readonly { delta: Counts }[]): s
 export function offerFormFromMarket(recent: readonly { delta: Counts }[]): OfferForm {
   const subcategory = latestSignalSubcategory(recent);
   return subcategory ? { ...EMPTY_OFFER_FORM, subcategory, where: 'other' } : EMPTY_OFFER_FORM;
+}
+
+/** Todo lo que rellena la tienda al crear una oferta: qué pide, qué ofrece y cuánto. */
+export type OfferDraft = { form: OfferForm; offered: RewardForm; discount: number };
+
+/**
+ * El formulario que sale de la oferta que propone el agente (OfferProposal,
+ * ya validada en el backend). Se vuelve a comprobar aquí, por si el backend
+ * es de otra versión: con cualquier cosa que el formulario no sepa mostrar
+ * (otro requisito, una posición fuera de rango, un descuento imposible)
+ * devuelve null y el formulario no cambia.
+ */
+export function offerDraftFromProposal(proposal: OfferProposal | undefined): OfferDraft | null {
+  if (!proposal) return null;
+  const { discount } = proposal;
+  const condition = proposal.condition ?? {};
+  const reward = proposal.reward ?? {};
+  if (!Number.isInteger(discount) || discount < 1 || discount > 100) return null;
+  if (Object.keys(condition).some(k => k !== 'subcategory' && k !== 'store')) return null;
+  if (Object.keys(reward).some(k => k !== 'subcategory' && k !== 'color')) return null;
+
+  const offerable = (index: number | undefined): string | null | undefined => {
+    if (index === undefined) return '';
+    const sub = SUBCATEGORY_INDEX[index];
+    return sub && sub !== 'other' ? sub : null;
+  };
+  const bought = offerable(condition.subcategory);
+  const offered = offerable(reward.subcategory);
+  const where = STORE_RULES[condition.store ?? 0];
+  const color = reward.color === undefined ? '' : COLORS[reward.color];
+  if (bought === null || offered === null || !where || color === undefined || color === 'none' || (color && !offered)) return null;
+
+  return {
+    form: { ...EMPTY_OFFER_FORM, subcategory: bought ?? '', where },
+    offered: { subcategory: offered ?? '', color },
+    discount,
+  };
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { AegisState } from './contract.js';
 import type { PeriodStates, TimeRange } from './history.js';
+import { PROPOSAL_DISCOUNT, parseOfferProposal, type OfferProposal } from './requests.js';
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 const MODEL = 'claude-sonnet-5-5';
@@ -7,6 +8,8 @@ const MODEL = 'claude-sonnet-5-5';
 export type Recommendation = {
   title: string;
   detail: string;
+  /** Oferta que rellena el formulario de la tienda; como mucho una por informe. */
+  offer?: OfferProposal;
 };
 
 export type MarketInsights = {
@@ -68,7 +71,7 @@ ${l.other.toUpperCase()}: ${s(state.signalsOther)} ${l.signals}
 `.trim();
 }
 
-async function callClaude(systemPrompt: string, userMessage: string): Promise<string> {
+async function callClaude(systemPrompt: string, userMessage: string, schema: object): Promise<string> {
   const apiKey = process.env['ANTHROPIC_API_KEY'];
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY not set');
 
@@ -89,7 +92,9 @@ async function callClaude(systemPrompt: string, userMessage: string): Promise<st
       max_tokens: 4000,
       // Esfuerzo bajo: piensa lo justo para elegir buenos consejos sin
       // disparar el coste ni el tiempo de respuesta.
-      output_config: { effort: 'low' },
+      // La respuesta sigue el esquema JSON (salida estructurada); aun así la
+      // oferta se valida después, porque el esquema no fija rangos.
+      output_config: { effort: 'low', format: { type: 'json_schema', schema } },
       fallbacks: 'default',
       system: systemPrompt,
       messages: [{ role: 'user', content: userMessage }],
@@ -170,6 +175,74 @@ function getSeasonContext(lang: string): string {
     : `Current date: ${date}.`;
 }
 
+// Subcategorías por las que el agente puede proponer una oferta: "otros" no dice nada.
+const OFFER_SUBCATS: string[] = Object.values(SECTOR_SUBCATS).flatMap(s => s.subcats);
+
+/**
+ * Esquema de la respuesta. Cada recomendación lleva "offer": null o una
+ * oferta con las subcategorías por su nombre en el contrato. Con sector,
+ * solo las suyas: el modelo no ve las demás.
+ */
+function responseSchema(subcats: readonly string[]): object {
+  const subcategory = { anyOf: [{ type: 'string', enum: subcats }, { type: 'null' }] };
+  const offer = {
+    type: 'object',
+    properties: {
+      boughtSubcategory: subcategory,
+      where: { type: 'string', enum: ['any', 'same', 'other'] },
+      offerSubcategory: subcategory,
+      discount: { type: 'integer' },
+    },
+    required: ['boughtSubcategory', 'where', 'offerSubcategory', 'discount'],
+    additionalProperties: false,
+  };
+  return {
+    type: 'object',
+    properties: {
+      summary: { type: 'string' },
+      trending: { type: 'array', items: { type: 'string' } },
+      recommendations: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { title: { type: 'string' }, detail: { type: 'string' }, offer: { anyOf: [offer, { type: 'null' }] } },
+          required: ['title', 'detail', 'offer'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['summary', 'trending', 'recommendations'],
+    additionalProperties: false,
+  };
+}
+
+/**
+ * El informe tal y como lo sirve la API, a partir de lo que devolvió el
+ * modelo. La oferta pasa por parseOfferProposal: se queda la primera válida
+ * y las demás se quitan. Si una no es válida, el log dice qué campo falla
+ * (nunca el valor) y la recomendación sale sin oferta, como antes.
+ */
+export function insightsFromModel(raw: unknown): MarketInsights {
+  const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  let proposed = false;
+  const recommendations = (Array.isArray(r['recommendations']) ? r['recommendations'] : []).map((rec: any): Recommendation => {
+    const out: Recommendation = { title: String(rec?.title ?? ''), detail: String(rec?.detail ?? '') };
+    if (proposed || rec?.offer === null || rec?.offer === undefined) return out;
+    try {
+      out.offer = parseOfferProposal(rec.offer);
+      proposed = true;
+    } catch (err) {
+      console.warn(`[agent] offer proposal rejected: ${err instanceof Error ? err.message : 'invalid offer'}`);
+    }
+    return out;
+  });
+  return {
+    summary: String(r['summary'] ?? ''),
+    trending: Array.isArray(r['trending']) ? r['trending'].map(String) : [],
+    recommendations,
+  };
+}
+
 const RANGE_LABELS: Record<TimeRange, { en: string; es: string }> = {
   '7d': { en: 'the last 7 days', es: 'los últimos 7 días' },
   '30d': { en: 'the last 30 days', es: 'los últimos 30 días' },
@@ -191,6 +264,8 @@ export async function generateInsights(period: PeriodStates, storeProfile?: stri
   let stateDescription: string;
   let previousDescription = '';
   let scopeRule = '';
+  // Subcategorías que puede usar la oferta propuesta: las mismas que ve el modelo.
+  const subcats: string[] = sector && SECTOR_SUBCATS[sector] ? SECTOR_SUBCATS[sector].subcats : OFFER_SUBCATS;
 
   if (sector && SECTOR_SUBCATS[sector]) {
     const subkeys = SECTOR_SUBCATS[sector].subcats;
@@ -218,7 +293,7 @@ export async function generateInsights(period: PeriodStates, storeProfile?: stri
 
   const system = `You are Aegis, an experienced retail advisor talking face to face with a shop owner.
 You read anonymous, aggregated data about what shoppers are buying and turn it into a few sharp, useful tips.
-Always respond ONLY with valid JSON matching exactly: { "summary": string, "trending": string[], "recommendations": [{ "title": string, "detail": string }] }`;
+Always respond ONLY with valid JSON matching exactly: { "summary": string, "trending": string[], "recommendations": [{ "title": string, "detail": string, "offer": object | null }] }`;
 
   const user = `${storeContext ? storeContext + '\n\n' : ''}The numbers below show how many purchases shoppers across the whole Aegis network made in each category during ${rangeLabel}. They are not this store's own sales, the store has no data of its own here. Look at them and tell the owner what is worth doing:
 
@@ -231,6 +306,12 @@ Content rules:
 - recommendations: exactly 3 tips, the ones with the most impact. Each one has:
   - title: a short action, 3 to 7 words, starting with a verb (e.g. "Pon las zapatillas a la vista").
   - detail: ONE sentence, max 25 words, saying why or how. Use a number from the data only if it really helps.
+  - offer: null in all of them except ONE, the tip about winning new customers, which carries a discount the owner can publish in Aegis. Shoppers who meet its condition prove it with a verified purchase and get a coupon, and the shop never learns who they are. Fields:
+    - boughtSubcategory: what the shopper must have bought, the subcategory that is growing or most relevant to this store, or null for any purchase.
+    - where: "other" to reach shoppers who bought it at another store (new customers), "same" for this store's own customers, "any" for both.
+    - offerSubcategory: what the discount applies to in this store, or null for the whole store.
+    - discount: a whole percentage between ${PROPOSAL_DISCOUNT.min} and ${PROPOSAL_DISCOUNT.max}.
+    Subcategories go by these keys only: ${subcats.join(', ')}. That tip's title and detail must describe this same offer.
 - Take into account the time of year and what is coming next: ${getSeasonContext(lang)}${scopeRule}
 - Never describe the numbers as this store's own sales or activity. They are what shoppers in general are buying.
 
@@ -243,6 +324,6 @@ Style rules (very important):
 - Respond entirely in ${lang === 'es' ? 'Spanish from Spain. Do not use English words for category or product names.' : 'English.'}
 - Do not include any text outside the JSON.`;
 
-  const text = await callClaude(system, user);
-  return JSON.parse(text) as MarketInsights;
+  const text = await callClaude(system, user, responseSchema(subcats));
+  return insightsFromModel(JSON.parse(text));
 }

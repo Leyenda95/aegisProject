@@ -74,7 +74,12 @@ export const INSIGHTS = {
   trending: ['Camisetas', 'Supermercado', 'Pantalones'],
   recommendations: [
     { title: 'Refuerza los básicos de temporada', detail: 'Las camisetas suben semana a semana: amplía tallas y colores antes del fin de semana.' },
-    { title: 'Combina moda y calzado', detail: 'Quien compra pantalones también busca calzado: prueba un descuento por llevarse los dos.' },
+    // Con la oferta que propone el agente (posiciones de los enums del contrato:
+    // pantalones = 8, calzado = 6, "en otra tienda" = 2).
+    {
+      title: 'Combina moda y calzado', detail: 'Quien compra pantalones también busca calzado: prueba un descuento por llevarse los dos.',
+      offer: { condition: { subcategory: 8, store: 2 }, reward: { subcategory: 6 }, discount: 15 },
+    },
     { title: 'Aprovecha el tirón del supermercado', detail: 'Es la categoría con más compras repetidas: un programa de puntos fidelizaría ese tráfico.' },
   ],
 };

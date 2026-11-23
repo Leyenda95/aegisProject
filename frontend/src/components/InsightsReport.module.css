@@ -221,6 +221,18 @@
   color: var(--ink-soft);
 }
 
+/* Lleva la oferta que propone el agente al formulario de crear oferta. */
+.useOffer {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 6px 14px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--accent-strong);
+  background: var(--surface);
+  border: 1px solid var(--accent);
+}
+
 .copyRow {
   display: flex;
   justify-content: flex-end;
