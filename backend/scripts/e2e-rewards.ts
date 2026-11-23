@@ -61,10 +61,19 @@ for (const url of [config.indexer, config.indexerWS, config.proofServer, config.
 const started = Date.now();
 const log = (message: string) => console.log(`[e2e +${((Date.now() - started) / 1000).toFixed(0)}s] ${message}`);
 
+// Las rutas de /setup (desplegar, guardar la dirección, dar de alta tiendas)
+// piden el token de configuración: uno aleatorio, solo para este proceso.
+const SETUP_TOKEN = randomBytes(32).toString('hex');
+process.env['SETUP_TOKEN'] = SETUP_TOKEN;
+
 async function api<T = any>(method: 'GET' | 'POST', route: string, body?: unknown): Promise<T> {
   const res = await fetch(`${API}${route}`, {
     method,
-    ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    headers: {
+      Authorization: `Bearer ${SETUP_TOKEN}`,
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const data = await res.json() as any;
   if (!res.ok) throw new Error(`${method} ${route.split('?')[0]} -> ${res.status}: ${data.error}`);

@@ -8,7 +8,7 @@ import { explorerTxUrl } from '../explorer.ts';
 import { encodeReceiptForQr, receiptLink } from '../receiptCodec.ts';
 import {
   MAX_RECEIPT_LINES, PRODUCTS, SIZE_OPTIONS, SUBCAT_TO_CATEGORY, cartLinesFrom, cartTotalCents, fitsReceipt, formatEUR,
-  rollupCart, sizeLabel, unitsBySubcategory,
+  receiptWithinLimits, rollupCart, sizeLabel, unitsBySubcategory,
 } from '../catalog.ts';
 import ProductImage from './ProductImage.tsx';
 import { preloadProductImages } from '../productImages.ts';
@@ -124,10 +124,13 @@ export default function StoreView({ lang, onGoToUser, onNewSale }: Props) {
     });
   }
 
-  /** Cambia la talla de un producto de la cesta, salvo que abra una línea que ya no cabe en el recibo. */
+  /**
+   * Cambia la talla de un producto de la cesta, salvo que abra una línea que
+   * ya no cabe en el recibo o junte en una más unidades de las que se sellan.
+   */
   function chooseSize(id: string, size: number) {
     const next = { ...sizes, [id]: size };
-    if (rollupCart(cartLinesFrom(cart, next)).length <= MAX_RECEIPT_LINES) setSizes(next);
+    if (receiptWithinLimits(rollupCart(cartLinesFrom(cart, next)))) setSizes(next);
   }
 
   async function handleCheckout() {
@@ -278,7 +281,10 @@ export default function StoreView({ lang, onGoToUser, onNewSale }: Props) {
                         <div className={styles.stepper}>
                           <button className={styles.stepBtn} onClick={() => setQty(prod.id, qty - 1)} aria-label={t.posLess(prod.name[lang])}>−</button>
                           <span className={styles.qty}>{qty}</span>
-                          <button className={styles.stepBtn} onClick={() => setQty(prod.id, qty + 1)} aria-label={t.posMore(prod.name[lang])}>+</button>
+                          <button
+                            className={styles.stepBtn} onClick={() => setQty(prod.id, qty + 1)} aria-label={t.posMore(prod.name[lang])}
+                            disabled={!fitsReceipt(rollup, { product: prod, qty: 1, size: sizes[prod.id] })}
+                          >+</button>
                         </div>
                       )}
                     </div>

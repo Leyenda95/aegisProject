@@ -88,6 +88,13 @@ export function isStoreId(value: unknown): value is StoreId {
   return (STORE_IDS as readonly unknown[]).includes(value);
 }
 
+/**
+ * Las tiendas con las que cualquier visitante de la demo publica ofertas
+ * (las de las herramientas de tienda). Las demás solo las publica /setup,
+ * con el token de configuración.
+ */
+export const OPEN_STORE_IDS: readonly StoreId[] = ['a', 'b'];
+
 // La tienda `a` conserva el fichero de cuando solo había una.
 const STORE_KEY_FILES: Record<StoreId, string> = {
   a: `.store-key-${NETWORK}`,
@@ -243,7 +250,8 @@ export async function buildSeedTx(
   const grandTotal = totalElectronics + totalFashion + totalFood + totalSports + totalHome + b(data.other);
 
   return proveCall(
-    providers, contractAddress, 'seed', { as: 'nobody' },
+    // El circuito exige la clave del admin (como registerStore).
+    providers, contractAddress, 'seed', { as: 'admin', secretKey: getAdminKey() },
     b(data.mobile), b(data.tablet), b(data.computer), b(data.camera), b(data.audio), b(data.gaming),
     b(data.shoes), b(data.tops), b(data.bottoms), b(data.accessories), b(data.outerwear),
     b(data.groceries), b(data.restaurant), b(data.cafes), b(data.fastfood), b(data.localshops),

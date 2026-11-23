@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { getInsights, CATEGORY_LABELS, type Insights, type Lang, type TimeRange } from '../api.ts';
+import { backendErrorText } from '../backendError.ts';
 import { T } from '../i18n.ts';
 import { cx } from '../cx.ts';
 import { useHistory } from '../hooks/useHistory.ts';
@@ -117,7 +118,7 @@ export default function InsightsReport({ lang, onUseOffer }: { lang: Lang; onUse
       </div>
 
       {request.error ? (
-        <p className={styles.error}>Error: {request.error.message || t.errorUnknown}</p>
+        <p className={styles.error}>{backendErrorText(request.error, lang) ?? `Error: ${request.error.message || t.errorUnknown}`}</p>
       ) : pending && !report ? (
         // Mientras se genera el primero, su forma; los siguientes dejan el anterior atenuado.
         <div className={styles.skeleton} role="status" aria-label={t.insightsGenerating}>

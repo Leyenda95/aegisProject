@@ -97,6 +97,7 @@ line(`   reseñas de A = ${sim.ledger.storeReviews.lookup(STORE_A).read()}, estr
 line(`   reseñar a B, donde no compró -> ${await failure(() => sim.asHolder(receipt, ANA).postReview(STORE_B, 1n))}`);
 line();
 
-await sim.seed({ initMobile: 10n, totalElectronics: 10n, grandTotal: 10n });
-line('11) seed(...): datos de base para la demo, re-ejecutable');
+await sim.asAdmin(ADMIN_KEY).seed({ initMobile: 10n, totalElectronics: 10n, grandTotal: 10n });
+line('11) seed(...): el admin carga datos de base para la demo, re-ejecutable');
+line(`   una tienda lo intenta -> ${await failure(() => sim.asStore(STORE_B_KEY).seed({ grandTotal: 1n }))}`);
 line(`   isSeeded = ${sim.ledger.isSeeded}, totalSignals = ${sim.ledger.totalSignals}`);

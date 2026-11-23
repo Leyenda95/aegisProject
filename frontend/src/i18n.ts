@@ -211,6 +211,13 @@ const en = {
   scannerCameraError: 'Could not access the camera',
   posSealError: 'Could not seal the receipt',
   errorUnknown: 'Unknown error',
+  // Errores del backend con código fijo (ver backendError.ts)
+  backendErrors: {
+    TOO_MANY_SPONSORED: "You've made a lot of transactions in a short time. Try again in a while.",
+    TOO_MANY_CAMPAIGNS: "You've published a lot of offers in a short time. Try again in a while.",
+    TOO_MANY_INSIGHTS: "You've asked for a lot of reports in a short time. Try again in a while.",
+    INSIGHTS_FAILED: "The report couldn't be prepared. Try again.",
+  },
 
   // Waiting for a transaction to confirm on-chain before allowing the next one
   confirmDeploying: 'Confirming the deployment on the network...',
@@ -587,6 +594,12 @@ const es: typeof en = {
   scannerCameraError: 'No se pudo acceder a la cámara',
   posSealError: 'No se pudo sellar el recibo',
   errorUnknown: 'Error desconocido',
+  backendErrors: {
+    TOO_MANY_SPONSORED: 'Has hecho muchas operaciones en poco tiempo. Prueba dentro de un rato.',
+    TOO_MANY_CAMPAIGNS: 'Has publicado muchas ofertas en poco tiempo. Prueba dentro de un rato.',
+    TOO_MANY_INSIGHTS: 'Has pedido muchos informes en poco tiempo. Prueba dentro de un rato.',
+    INSIGHTS_FAILED: 'No se ha podido preparar el informe. Prueba otra vez.',
+  },
 
   confirmDeploying: 'Confirmando el despliegue en la red...',
   confirmSeeding: 'Confirmando los datos de demo en la red...',

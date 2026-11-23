@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Color, pureCircuits, SizeScale, StoreRule, Subcategory } from '../../contract/managed/aegis/contract/index.js';
 import { buildCondition, buildReward } from '../../contract/offer.js';
-import { buildReceipt, receiptToJSON, type ReceiptJSON } from '../../contract/receipt.js';
+import { buildReceipt, MAX_LINE_QTY, MAX_RECEIPT_QTY, receiptToJSON, type ReceiptJSON } from '../../contract/receipt.js';
 import {
-  RequestError,
-  parseApplyRequest, parseAttestRequest, parseCampaignRequest, parseCouponStatusQuery, parseRedeemRequest,
-  parseOfferProposal, parseRegisterStoreRequest, parseReviewRequest, parseSignalRequest,
+  RequestError, MAX_STORE_PROFILE,
+  parseApplyRequest, parseAttestRequest, parseCampaignRequest, parseCouponStatusQuery, parseInsightsQuery, parseRedeemRequest,
+  parseOfferProposal, parseRegisterStoreRequest, parseReviewRequest, parseSeedRequest, parseSignalRequest,
 } from './requests.js';
 
 const HEX_A = 'ab'.repeat(32);
@@ -88,6 +88,34 @@ describe('parseAttestRequest', () => {
     expect(lines[0]).toMatchObject({ qty: 2n, amount: 650n });
   });
 
+  it('acepta hasta MAX_LINE_QTY unidades por línea', () => {
+    expect(parseAttestRequest({ lines: [{ ...shoes, qty: MAX_LINE_QTY }] }).lines[0]!.qty).toBe(BigInt(MAX_LINE_QTY));
+  });
+
+  it('acepta hasta MAX_RECEIPT_QTY unidades en todo el recibo', () => {
+    const lines = [{ ...shoes, qty: MAX_LINE_QTY }, { subcategory: 'cafes', qty: MAX_RECEIPT_QTY - MAX_LINE_QTY, amount: 650 }];
+    expect(parseAttestRequest({ lines }).lines.reduce((sum, l) => sum + l.qty, 0n)).toBe(BigInt(MAX_RECEIPT_QTY));
+  });
+
+  it('rechaza un recibo con más de MAX_RECEIPT_QTY unidades, nombrando el campo y no el valor', () => {
+    const lines = [
+      { ...shoes, qty: MAX_LINE_QTY },
+      { subcategory: 'cafes', qty: MAX_RECEIPT_QTY - MAX_LINE_QTY, amount: 650 },
+      { subcategory: 'tools', qty: 1, amount: 500 },
+    ];
+    expect(() => parseAttestRequest({ lines })).toThrow(/^Invalid lines: too many units$/);
+  });
+
+  it('el tope del recibo cuenta solo las líneas que se sellan', () => {
+    // Diez líneas de 5: se sellan las 8 de más importe (40 unidades), las otras dos no cuentan.
+    const raw = Array.from({ length: 10 }, (_, i) => ({ subcategory: 'cafes', qty: 5, amount: (i + 1) * 100 }));
+    expect(parseAttestRequest({ lines: raw }).lines).toHaveLength(8);
+  });
+
+  it('el error de unidades nombra el campo y no el valor', () => {
+    expect(() => parseAttestRequest({ lines: [{ ...shoes, qty: 4321 }] })).toThrow(/^Invalid qty$/);
+  });
+
   it('acepta talla de ropa y color "none"', () => {
     const { lines } = parseAttestRequest({ lines: [
       { subcategory: 'tops', qty: 1, amount: 100, color: 'none', size: { scale: 'apparel', value: 0 } },
@@ -109,6 +137,7 @@ describe('parseAttestRequest', () => {
     ['unidades a cero', { lines: [{ ...shoes, qty: 0 }] }],
     ['unidades que redondean a cero', { lines: [{ ...shoes, qty: 0.2 }] }],
     ['unidades que no caben en 16 bits', { lines: [{ ...shoes, qty: 65536 }] }],
+    ['más unidades de las que admite la caja', { lines: [{ ...shoes, qty: MAX_LINE_QTY + 1 }] }],
     ['unidades en texto', { lines: [{ ...shoes, qty: '1' }] }],
     ['importe negativo', { lines: [{ ...shoes, amount: -1 }] }],
     ['importe no finito', { lines: [{ ...shoes, amount: Infinity }] }],
@@ -358,5 +387,80 @@ describe('parseOfferProposal', () => {
 
   it.each([null, 'shoes', [VALID]])('rechaza una oferta que no es un objeto (%j)', (raw) => {
     expect(() => parseOfferProposal(raw)).toThrow(RequestError);
+  });
+});
+
+describe('parseSeedRequest', () => {
+  const SEED_FIELDS = [
+    'mobile', 'tablet', 'computer', 'camera', 'audio', 'gaming',
+    'shoes', 'tops', 'bottoms', 'accessories', 'outerwear',
+    'groceries', 'restaurant', 'cafes', 'fastfood', 'localshops',
+    'equipment', 'clothing', 'footwear', 'supplements',
+    'furniture', 'appliances', 'decor', 'tools', 'other',
+  ];
+  const SEED = Object.fromEntries(SEED_FIELDS.map((k) => [k, 2]));
+  const message = (body: unknown) => {
+    try { parseSeedRequest(body); } catch (err) { return err instanceof RequestError ? err.message : 'otro error'; }
+    return 'sin error';
+  };
+
+  it('devuelve los 25 campos, sin los que sobran', () => {
+    expect(parseSeedRequest({ ...SEED, extra: 7 })).toEqual(SEED);
+  });
+
+  it('acepta 0 y 65535 si las sumas caben', () => {
+    const zeros = Object.fromEntries(SEED_FIELDS.map((k) => [k, 0]));
+    expect(parseSeedRequest({ ...zeros, tools: 65_535 }).tools).toBe(65_535);
+  });
+
+  it.each([1.5, -1, 65_536, '3', null, Number.NaN])('rechaza %j nombrando el campo y no el valor', (value) => {
+    const m = message({ ...SEED, cafes: value });
+    expect(m).toBe('Invalid cafes');
+  });
+
+  it('rechaza un campo que falta', () => {
+    const { decor: _, ...rest } = SEED;
+    expect(message(rest)).toBe('Invalid decor');
+  });
+
+  it('rechaza una categoría que suma más de 65535', () => {
+    expect(message({ ...SEED, shoes: 40_000, tops: 30_000 })).toBe('Invalid fashion: total over 65535');
+  });
+
+  it('rechaza un total general de más de 65535 aunque cada categoría quepa', () => {
+    expect(message({ ...SEED, mobile: 40_000, shoes: 30_000 })).toBe('Invalid total: over 65535');
+  });
+
+  it.each([null, [], 'seed'])('rechaza un cuerpo que no es un objeto (%j)', (body) => {
+    expect(() => parseSeedRequest(body)).toThrow(RequestError);
+  });
+});
+
+describe('parseInsightsQuery', () => {
+  const q = (query: string) => parseInsightsQuery(new URLSearchParams(query));
+
+  it('sin idioma es inglés, y sin perfil no hay perfil', () => {
+    expect(q('')).toEqual({ lang: 'en', store: undefined });
+  });
+
+  it('acepta en y es', () => {
+    expect(q('lang=es').lang).toBe('es');
+    expect(q('lang=en').lang).toBe('en');
+  });
+
+  it.each(['fr', 'ES', '', 'es-ES', 'en,es'])('rechaza el idioma %j sin repetirlo', (lang) => {
+    expect(() => q(`lang=${encodeURIComponent(lang)}`)).toThrow(/^Invalid lang$/);
+  });
+
+  it('quita los espacios de los bordes, y un perfil vacío es como no mandarlo', () => {
+    expect(q('store=%20%20moda%20urbana%20').store).toBe('moda urbana');
+    expect(q('store=%20%20').store).toBeUndefined();
+  });
+
+  it('recorta el perfil a MAX_STORE_PROFILE caracteres sin partir un emoji', () => {
+    expect(q(`store=${'a'.repeat(1000)}`).store).toHaveLength(MAX_STORE_PROFILE);
+    const shoe = '\u{1F45F}';
+    const store = q(`store=${encodeURIComponent(shoe.repeat(MAX_STORE_PROFILE + 5))}`).store!;
+    expect(store).toBe(shoe.repeat(MAX_STORE_PROFILE));
   });
 });

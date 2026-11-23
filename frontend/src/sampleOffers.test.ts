@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STORE_RULES } from './api.ts';
 import { describeCondition, describeReward, storeName } from './offers.ts';
 import type { StoreId } from './rewards.ts';
-import { sampleOffers } from './sampleOffers.ts';
+import { missingSampleOffers, sampleOffers } from './sampleOffers.ts';
 
 const NOW = Date.UTC(2026, 10, 23);
 const IDS: StoreId[] = ['a', 'b', 'c', 'd', 'e'];
@@ -40,5 +40,50 @@ describe('el nombre de las cinco tiendas', () => {
     expect(IDS.map(id => storeName(`${id}${id}`, stores, 'es'))).toEqual([
       'Galerías Robles', 'Bazar Olmo', 'Deportes Cierzo', 'Calzados Marina', 'La Percha',
     ]);
+  });
+});
+
+describe('las ofertas de muestra que faltan por publicar', () => {
+  const stores = IDS.map(id => ({ id, publicKey: `${id}${id}`.repeat(32) }));
+  const offers = sampleOffers(NOW);
+  // Una oferta de muestra tal y como la devuelve GET /campaigns tras publicarla.
+  const published = (i: number, changes: Record<string, unknown> = {}) => {
+    const o = offers[i]!;
+    return { store: stores.find(s => s.id === o.store)!.publicKey, condition: o.condition, reward: o.reward, discount: o.discount, ...changes };
+  };
+
+  it('sin nada publicado faltan todas, en su orden', () => {
+    expect(missingSampleOffers(offers, [], stores)).toEqual(offers);
+  });
+
+  it('con todas publicadas no falta ninguna, también si la fecha de purchasedAfter es la de otra carga', () => {
+    const all = offers.map((_, i) => published(i));
+    const later = sampleOffers(NOW + 5 * 86_400_000);
+    expect(missingSampleOffers(later, all, stores)).toEqual([]);
+  });
+
+  it('las ofertas de los visitantes no cuentan: la carga sigue por las de muestra que faltan', () => {
+    const visitor = { store: stores[0]!.publicKey, condition: {}, reward: {}, discount: 30 };
+    const result = missingSampleOffers(offers, [visitor, visitor, visitor, published(0)], stores);
+    expect(result).toEqual(offers.slice(1));
+  });
+
+  it('una oferta de otra tienda, con otro descuento o con otro premio no cuenta como la de muestra', () => {
+    const other = stores.find(s => s.id === 'e')!.publicKey;
+    expect(missingSampleOffers(offers, [published(0, { store: other })], stores)).toContainEqual(offers[0]);
+    expect(missingSampleOffers(offers, [published(0, { discount: 11 })], stores)).toContainEqual(offers[0]);
+    expect(missingSampleOffers(offers, [published(1, { reward: {} })], stores)).toContainEqual(offers[1]);
+  });
+
+  it('una publicada cubre una sola de muestra', () => {
+    const twice = [offers[0]!, offers[0]!];
+    expect(missingSampleOffers(twice, [published(0)], stores)).toEqual([offers[0]]);
+  });
+
+  it('el orden de los campos de la condición no importa', () => {
+    const i = offers.findIndex(o => o.condition.subcategory !== undefined && o.condition.store !== undefined);
+    const { subcategory, ...rest } = offers[i]!.condition;
+    const reordered = published(i, { condition: { ...rest, subcategory } });
+    expect(missingSampleOffers(offers, [reordered], stores)).not.toContainEqual(offers[i]);
   });
 });

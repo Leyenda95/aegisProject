@@ -3,7 +3,7 @@
 // mercado y no una sola tienda. Cada comercio pide lo que tiene sentido para
 // él, casi siempre a quien compró "en otra tienda": así llega a clientes que
 // no son los suyos.
-import type { ConditionJSON, RewardJSON } from '../../contract/offer.ts';
+import type { CampaignJSON, ConditionJSON, RewardJSON } from '../../contract/offer.ts';
 import { COLORS, STORE_RULES, SUBCATEGORY_INDEX } from './api.ts';
 import { purchasedAfterFor } from './offers.ts';
 import type { StoreId } from './rewards.ts';
@@ -37,4 +37,43 @@ export function sampleOffers(now: number): SampleOffer[] {
     // Galerías Robles, la tienda de la caja: premia a sus clientes de compras de 50 € o más.
     { store: 'a', condition: { minAmount: '5000', store: SAME }, reward: {}, discount: 5 },
   ];
+}
+
+/** Una condición en una forma comparable: los campos en un orden fijo y, de purchasedAfter, solo si está. */
+function conditionShape(c: ConditionJSON): string {
+  return JSON.stringify([
+    c.subcategory ?? null, c.color ?? null, c.size ? [c.size.scale, c.size.min, c.size.max] : null,
+    c.minAmount ?? null, c.purchasedAfter !== undefined, c.store ?? null,
+  ]);
+}
+
+function rewardShape(r: RewardJSON): string {
+  return JSON.stringify([r.subcategory ?? null, r.color ?? null]);
+}
+
+/**
+ * Las ofertas de muestra que aún no están publicadas, en su orden. Se buscan
+ * por contenido (tienda, condición, lo que ofrece y descuento), no por
+ * cuántas ofertas hay: con a y b publica cualquier visitante, y contar las
+ * suyas haría saltarse ofertas de muestra al retomar una carga a medias. La
+ * fecha de purchasedAfter cambia con cada carga (se calcula desde "ahora"):
+ * basta con que la condición la tenga. Cada oferta publicada cubre una sola
+ * de muestra.
+ */
+export function missingSampleOffers(
+  offers: readonly SampleOffer[],
+  published: readonly Pick<CampaignJSON, 'store' | 'condition' | 'reward' | 'discount'>[],
+  stores: readonly { id: StoreId; publicKey: string }[],
+): SampleOffer[] {
+  const shape = (store: string, condition: ConditionJSON, reward: RewardJSON, discount: number) =>
+    JSON.stringify([store.toLowerCase(), conditionShape(condition), rewardShape(reward), discount]);
+  const remaining = published.map(c => shape(c.store, c.condition, c.reward, c.discount));
+  return offers.filter(offer => {
+    const publicKey = stores.find(s => s.id === offer.store)?.publicKey;
+    if (!publicKey) return true;
+    const at = remaining.indexOf(shape(publicKey, offer.condition, offer.reward, offer.discount));
+    if (at < 0) return true;
+    remaining.splice(at, 1);
+    return false;
+  });
 }

@@ -885,35 +885,35 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('createCampaign',
                                      'argument 1 (as invoked from Typescript)',
-                                     'aegis.compact line 449 char 1',
+                                     'aegis.compact line 456 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
         if (!(typeof(condition_0) === 'object' && typeof(condition_0.subcategory) === 'object' && typeof(condition_0.subcategory.is_some) === 'boolean' && typeof(condition_0.subcategory.value) === 'number' && condition_0.subcategory.value >= 0 && condition_0.subcategory.value <= 24 && typeof(condition_0.color) === 'object' && typeof(condition_0.color.is_some) === 'boolean' && typeof(condition_0.color.value) === 'number' && condition_0.color.value >= 0 && condition_0.color.value <= 13 && typeof(condition_0.sizeScale) === 'number' && condition_0.sizeScale >= 0 && condition_0.sizeScale <= 2 && typeof(condition_0.sizeMin) === 'bigint' && condition_0.sizeMin >= 0n && condition_0.sizeMin <= 255n && typeof(condition_0.sizeMax) === 'bigint' && condition_0.sizeMax >= 0n && condition_0.sizeMax <= 255n && typeof(condition_0.minAmount) === 'bigint' && condition_0.minAmount >= 0n && condition_0.minAmount <= 18446744073709551615n && typeof(condition_0.purchasedAfter) === 'bigint' && condition_0.purchasedAfter >= 0n && condition_0.purchasedAfter <= 18446744073709551615n && typeof(condition_0.store) === 'number' && condition_0.store >= 0 && condition_0.store <= 2)) {
           __compactRuntime.typeError('createCampaign',
                                      'argument 1 (argument 2 as invoked from Typescript)',
-                                     'aegis.compact line 449 char 1',
+                                     'aegis.compact line 456 char 1',
                                      'struct Condition<subcategory: struct Maybe<is_some: Boolean, value: Enum<Subcategory, mobile, tablet, computer, camera, audio, gaming, shoes, tops, bottoms, accessories, outerwear, groceries, restaurant, cafes, fastfood, localshops, equipment, clothing, footwear, supplements, furniture, appliances, decor, tools, other>>, color: struct Maybe<is_some: Boolean, value: Enum<Color, none, black, white, grey, blue, red, green, yellow, orange, pink, purple, brown, beige, multicolor>>, sizeScale: Enum<SizeScale, none, shoe, apparel>, sizeMin: Uint<0..256>, sizeMax: Uint<0..256>, minAmount: Uint<0..18446744073709551616>, purchasedAfter: Uint<0..18446744073709551616>, store: Enum<StoreRule, any, same, other>>',
                                      condition_0)
         }
         if (!(typeof(reward_0) === 'object' && typeof(reward_0.subcategory) === 'object' && typeof(reward_0.subcategory.is_some) === 'boolean' && typeof(reward_0.subcategory.value) === 'number' && reward_0.subcategory.value >= 0 && reward_0.subcategory.value <= 24 && typeof(reward_0.color) === 'object' && typeof(reward_0.color.is_some) === 'boolean' && typeof(reward_0.color.value) === 'number' && reward_0.color.value >= 0 && reward_0.color.value <= 13)) {
           __compactRuntime.typeError('createCampaign',
                                      'argument 2 (argument 3 as invoked from Typescript)',
-                                     'aegis.compact line 449 char 1',
+                                     'aegis.compact line 456 char 1',
                                      'struct Reward<subcategory: struct Maybe<is_some: Boolean, value: Enum<Subcategory, mobile, tablet, computer, camera, audio, gaming, shoes, tops, bottoms, accessories, outerwear, groceries, restaurant, cafes, fastfood, localshops, equipment, clothing, footwear, supplements, furniture, appliances, decor, tools, other>>, color: struct Maybe<is_some: Boolean, value: Enum<Color, none, black, white, grey, blue, red, green, yellow, orange, pink, purple, brown, beige, multicolor>>>',
                                      reward_0)
         }
         if (!(typeof(discount_0) === 'bigint' && discount_0 >= 0n && discount_0 <= 255n)) {
           __compactRuntime.typeError('createCampaign',
                                      'argument 3 (argument 4 as invoked from Typescript)',
-                                     'aegis.compact line 449 char 1',
+                                     'aegis.compact line 456 char 1',
                                      'Uint<0..256>',
                                      discount_0)
         }
         if (!(typeof(expiry_0) === 'bigint' && expiry_0 >= 0n && expiry_0 <= 18446744073709551615n)) {
           __compactRuntime.typeError('createCampaign',
                                      'argument 4 (argument 5 as invoked from Typescript)',
-                                     'aegis.compact line 449 char 1',
+                                     'aegis.compact line 456 char 1',
                                      'Uint<0..18446744073709551616>',
                                      expiry_0)
         }
@@ -946,14 +946,14 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('applyOffer',
                                      'argument 1 (as invoked from Typescript)',
-                                     'aegis.compact line 479 char 1',
+                                     'aegis.compact line 486 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
         if (!(typeof(campaignId_0) === 'bigint' && campaignId_0 >= 0n && campaignId_0 <= 18446744073709551615n)) {
           __compactRuntime.typeError('applyOffer',
                                      'argument 1 (argument 2 as invoked from Typescript)',
-                                     'aegis.compact line 479 char 1',
+                                     'aegis.compact line 486 char 1',
                                      'Uint<0..18446744073709551616>',
                                      campaignId_0)
         }
@@ -984,21 +984,21 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('redeemCoupon',
                                      'argument 1 (as invoked from Typescript)',
-                                     'aegis.compact line 496 char 1',
+                                     'aegis.compact line 503 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
         if (!(typeof(campaignId_0) === 'bigint' && campaignId_0 >= 0n && campaignId_0 <= 18446744073709551615n)) {
           __compactRuntime.typeError('redeemCoupon',
                                      'argument 1 (argument 2 as invoked from Typescript)',
-                                     'aegis.compact line 496 char 1',
+                                     'aegis.compact line 503 char 1',
                                      'Uint<0..18446744073709551616>',
                                      campaignId_0)
         }
         if (!(key_0.buffer instanceof ArrayBuffer && key_0.BYTES_PER_ELEMENT === 1 && key_0.length === 32)) {
           __compactRuntime.typeError('redeemCoupon',
                                      'argument 2 (argument 3 as invoked from Typescript)',
-                                     'aegis.compact line 496 char 1',
+                                     'aegis.compact line 503 char 1',
                                      'Bytes<32>',
                                      key_0)
         }
@@ -1030,21 +1030,21 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('postReview',
                                      'argument 1 (as invoked from Typescript)',
-                                     'aegis.compact line 510 char 1',
+                                     'aegis.compact line 517 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
         if (!(store_0.buffer instanceof ArrayBuffer && store_0.BYTES_PER_ELEMENT === 1 && store_0.length === 32)) {
           __compactRuntime.typeError('postReview',
                                      'argument 1 (argument 2 as invoked from Typescript)',
-                                     'aegis.compact line 510 char 1',
+                                     'aegis.compact line 517 char 1',
                                      'Bytes<32>',
                                      store_0)
         }
         if (!(typeof(stars_0) === 'bigint' && stars_0 >= 0n && stars_0 <= 255n)) {
           __compactRuntime.typeError('postReview',
                                      'argument 2 (argument 3 as invoked from Typescript)',
-                                     'aegis.compact line 510 char 1',
+                                     'aegis.compact line 517 char 1',
                                      'Uint<0..256>',
                                      stars_0)
         }
@@ -3718,6 +3718,24 @@ export class Contract {
                 totalHome_0,
                 grandTotal_0)
   {
+    const sk_0 = this._local_secret_key_0(context, partialProofData);
+    __compactRuntime.assert(this._equal_5(this._storePublicKey_0(sk_0),
+                                          _descriptor_1.fromValue(__compactRuntime.queryLedgerState(context,
+                                                                                                    partialProofData,
+                                                                                                    [
+                                                                                                     { dup: { n: 0 } },
+                                                                                                     { idx: { cached: false,
+                                                                                                              pushPath: false,
+                                                                                                              path: [
+                                                                                                                     { tag: 'value',
+                                                                                                                       value: { value: _descriptor_8.toValue(2n),
+                                                                                                                                alignment: _descriptor_8.alignment() } },
+                                                                                                                     { tag: 'value',
+                                                                                                                       value: { value: _descriptor_8.toValue(3n),
+                                                                                                                                alignment: _descriptor_8.alignment() } }] } },
+                                                                                                     { popeq: { cached: false,
+                                                                                                                result: undefined } }]).value)),
+                            'Not admin');
     __compactRuntime.queryLedgerState(context,
                                       partialProofData,
                                       [
@@ -4401,7 +4419,7 @@ export class Contract {
                                             this._getCreditRand_0(context,
                                                                   partialProofData));
     const path_0 = this._getCreditPath_0(context, partialProofData, leaf_0);
-    __compactRuntime.assert(this._equal_5(path_0.leaf, leaf_0),
+    __compactRuntime.assert(this._equal_6(path_0.leaf, leaf_0),
                             'Path is for another credit');
     const digest_0 = this._merkleTreePathRoot_1(path_0);
     __compactRuntime.assert(_descriptor_2.fromValue(__compactRuntime.queryLedgerState(context,
@@ -4572,7 +4590,7 @@ export class Contract {
                                                                                                   result: undefined } }]).value),
                             'Unknown campaign');
     const sk_0 = this._local_secret_key_0(context, partialProofData);
-    __compactRuntime.assert(this._equal_6(this._storePublicKey_0(sk_0),
+    __compactRuntime.assert(this._equal_7(this._storePublicKey_0(sk_0),
                                           _descriptor_12.fromValue(__compactRuntime.queryLedgerState(context,
                                                                                                      partialProofData,
                                                                                                      [
@@ -4688,7 +4706,7 @@ export class Contract {
                                                                  secret_0);
     const receipt_0 = __compact_pattern_tmp1_0[0];
     const commitment_0 = __compact_pattern_tmp1_0[1];
-    __compactRuntime.assert(this._equal_7(receipt_0.store, s_0),
+    __compactRuntime.assert(this._equal_8(receipt_0.store, s_0),
                             'No verified purchase at this store');
     const nul_0 = this._persistentHash_2([new Uint8Array([97, 101, 103, 105, 115, 58, 114, 101, 118, 105, 101, 119, 58, 110, 117, 108, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
                                           secret_0,
@@ -4819,6 +4837,10 @@ export class Contract {
     return true;
   }
   _equal_7(x0, y0) {
+    if (!x0.every((x, i) => y0[i] === x)) { return false; }
+    return true;
+  }
+  _equal_8(x0, y0) {
     if (!x0.every((x, i) => y0[i] === x)) { return false; }
     return true;
   }
@@ -6838,7 +6860,7 @@ export const expectedVk = {
   'postReview': '7c1a0dcaef114561b207a9556c66d6709db26e78e62376ad0fb0ea7fb9830a28',
   'redeemCoupon': '095cd53daa9dd0fb437b53582c2f83365ce3b0cde2314fd087d8045e009a8565',
   'registerStore': 'e4cbe1122f72e0ff138088d3692ac1869519045cadcdd9ae13df213920f2da43',
-  'seed': 'd10a5de98997a477c2eea9dc3a05b6eb788df9fc0e3c567788a7027f2148134b',
+  'seed': 'fe9d782d38995644f8111204a260ab3778259f7bd38a8b270272a5f63dbc9b55',
   'submitPurchase': 'ba82b6ae7098aac4f930b414b2f24e38f4cb4251ca2a744f46dd1b3b1238fafa',
 };
 

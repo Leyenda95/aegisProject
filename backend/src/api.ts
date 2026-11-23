@@ -3,22 +3,24 @@ import { writeFileSync } from 'node:fs';
 import type { ContractAddress } from '@midnight-ntwrk/compact-runtime';
 import { receiptToJSON } from '../../contract/receipt.js';
 import {
-  readState, buildDeployTx, buildSignalTx, buildSeedTx, type SeedData,
+  readState, buildDeployTx, buildSignalTx, buildSeedTx,
   buildRegisterStoreTx, buildAttestReceiptTx, areStoresRegistered, newReceipt, readStores,
   buildCreateCampaignTx, buildApplyOfferTx, buildRedeemCouponTx, buildReviewTx, campaignStore, readCampaigns,
-  getCouponStatus, getReceiptStatus, getContractStatesHex, isCustomerTx,
+  getCouponStatus, getReceiptStatus, getContractStatesHex, isCustomerTx, OPEN_STORE_IDS,
 } from './contract.js';
-import { generateInsights } from './agent.js';
+import { generateInsights, insightsCache, insightsCacheKey } from './agent.js';
 import {
   COUNTER_FIELDS, latestCounters, liveSnapshot, onLiveEvent, parseRange, readHistory, readPeriodStates, trackContractHistory,
   txHashByIdentifier,
 } from './history.js';
 import {
   RequestError,
-  parseApplyRequest, parseAttestRequest, parseCampaignRequest, parseCouponStatusQuery, parseRedeemRequest,
-  parseRegisterStoreRequest, parseReviewRequest, parseSignalRequest,
+  parseApplyRequest, parseAttestRequest, parseCampaignRequest, parseCouponStatusQuery, parseInsightsQuery, parseRedeemRequest,
+  parseRegisterStoreRequest, parseReviewRequest, parseSeedRequest, parseSignalRequest,
 } from './requests.js';
+import { checkSetupToken, type SetupAccess } from './setupToken.js';
 import { sponsorAvailable, sponsorConfigured, sponsorTx, takeSponsorQuota } from './sponsor.js';
+import { clientIp, perIpLimit, type Reservation } from './rateLimit.js';
 import type { AegisProviders } from './providers.js';
 import type { NetworkConfig } from './config.js';
 
@@ -29,9 +31,30 @@ const ADDRESS_FILE = `.contract-address-${NETWORK}-experimental`;
 // contrato desplegado en las rutas que en modo mock no lo necesitan, y para
 // rechazar las que en ese modo no están.
 const MOCK_CHAIN = process.env['MOCK_CHAIN'] === 'true';
-const TOO_MANY_SPONSORED = 'Too many sponsored transactions from this connection, try again later';
 const NOT_DEPLOYED = 'Contract not deployed yet';
 const NOT_WITH_MOCK_CHAIN = 'Not available with MOCK_CHAIN';
+const SETUP_DISABLED = 'Setup is disabled on this server (SETUP_TOKEN not set)';
+const BAD_SETUP_TOKEN = 'Missing or invalid setup token';
+// Errores que la web enseña a quien usa la demo: además del mensaje en
+// inglés llevan un código fijo, con el que la web elige su texto traducido.
+// Cambiar un código obliga a cambiarlo también en frontend/src/backendError.ts.
+const TOO_MANY_SPONSORED = {
+  error: 'Too many sponsored transactions from this connection, try again later', code: 'TOO_MANY_SPONSORED',
+};
+const TOO_MANY_CAMPAIGNS = { error: 'Too many offers from this connection, try again later', code: 'TOO_MANY_CAMPAIGNS' };
+const TOO_MANY_INSIGHTS = { error: 'Too many reports from this connection, try again later', code: 'TOO_MANY_INSIGHTS' };
+const INSIGHTS_FAILED = { error: 'The report could not be generated, try again later', code: 'INSIGHTS_FAILED' };
+
+const HOUR_MS = 60 * 60 * 1000;
+// Los límites por IP salen de variables de entorno (ver perIpLimit y
+// backend/.env.example); sin ellas, o a 0, no hay límite.
+// Ofertas por IP y hora con las tiendas abiertas a las visitas (a y b). Sin
+// tope global: el paso `offer` del tour publica una, y un tope común lo
+// bloquearía para todos en cuanto alguien lo agotara.
+const campaignsPerIp = perIpLimit('RATE_LIMIT_CAMPAIGNS_PER_HOUR', HOUR_MS);
+// Informes del agente por IP y hora. Solo cuentan los que llaman al modelo:
+// uno servido de la caché (ver insightsCache en agent.ts) no cuesta nada.
+const insightsPerIp = perIpLimit('RATE_LIMIT_INSIGHTS_PER_HOUR', HOUR_MS);
 
 type AppContext = {
   providers: AegisProviders;
@@ -82,6 +105,27 @@ function json(res: http.ServerResponse, status: number, data: unknown) {
     'Access-Control-Allow-Headers': 'Content-Type',
   });
   res.end(body);
+}
+
+/**
+ * Rutas que solo usa /setup (quien monta la demo): exigen el token de
+ * configuración (ver setupToken.ts). Si no lo trae bueno, responde 403 (sin
+ * SETUP_TOKEN en el servidor) o 401 y devuelve true. Se llama antes de leer
+ * el cuerpo.
+ */
+function rejectWithoutSetupToken(req: http.IncomingMessage, res: http.ServerResponse): boolean {
+  return rejectSetupAccess(setupAccess(req), res);
+}
+
+function setupAccess(req: http.IncomingMessage): SetupAccess {
+  return checkSetupToken(process.env['SETUP_TOKEN'], req.headers.authorization);
+}
+
+/** Como rejectWithoutSetupToken, con el resultado de la comprobación ya hecho. */
+function rejectSetupAccess(access: SetupAccess, res: http.ServerResponse): boolean {
+  if (access === 'disabled') json(res, 403, { error: SETUP_DISABLED });
+  else if (access === 'denied') json(res, 401, { error: BAD_SETUP_TOKEN });
+  return access !== 'ok';
 }
 
 /** La ruta sin la query: lo único de una URL que va al log (la query puede llevar la llave de un cupón). */
@@ -173,7 +217,8 @@ async function handleRequest(
   const { method, url } = req;
 
   if (method === 'OPTIONS') {
-    res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' });
+    // Authorization: el token de configuración de las rutas de /setup.
+    res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' });
     res.end();
     return;
   }
@@ -184,8 +229,11 @@ async function handleRequest(
       return json(res, 200, { address: ctx.contractAddress ?? null });
     }
 
-    // El frontend manda aquí la dirección tras desplegar con la wallet conectada
+    // El frontend manda aquí la dirección tras desplegar con la wallet
+    // conectada. Con el token de configuración: si no, cualquiera podría
+    // apuntar el backend a otro contrato.
     if (method === 'POST' && url === '/contract-address') {
+      if (rejectWithoutSetupToken(req, res)) return;
       const { address } = await parseBody(req);
       if (!address || typeof address !== 'string') return json(res, 400, { error: 'Missing address' });
       ctx.contractAddress = address as ContractAddress;
@@ -194,28 +242,21 @@ async function handleRequest(
       return json(res, 200, { ok: true });
     }
 
-    // Construye+prueba la tx de despliegue; la wallet la firma y la envía
+    // Construye+prueba la tx de despliegue; la wallet la firma y la envía.
+    // Prueba con la clave del admin: solo quien monta la demo, con el token.
     if (method === 'GET' && url === '/build-tx/deploy') {
+      if (rejectWithoutSetupToken(req, res)) return;
       const result = await buildDeployTx(ctx.providers);
       return json(res, 200, result);
     }
 
+    // seed suma a los contadores públicos: solo quien monta la demo, con el
+    // token de configuración (además, el circuito exige la clave del admin).
     if (method === 'POST' && url === '/build-tx/seed') {
+      if (rejectWithoutSetupToken(req, res)) return;
       if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
-      const body = await parseBody(req);
-      const fields: Array<keyof SeedData> = [
-        'mobile','tablet','computer','camera','audio','gaming',
-        'shoes','tops','bottoms','accessories','outerwear',
-        'groceries','restaurant','cafes','fastfood','localshops',
-        'equipment','clothing','footwear','supplements',
-        'furniture','appliances','decor','tools','other',
-      ];
-      for (const f of fields) {
-        if (typeof body[f] !== 'number' || body[f] < 0 || body[f] > 65535) {
-          return json(res, 400, { error: `Invalid value for ${f}: must be 0-65535` });
-        }
-      }
-      const tx = await buildSeedTx(ctx.providers, ctx.contractAddress, body as SeedData);
+      const data = parseSeedRequest(await parseBody(req));
+      const tx = await buildSeedTx(ctx.providers, ctx.contractAddress, data);
       return json(res, 200, { tx });
     }
 
@@ -237,7 +278,9 @@ async function handleRequest(
     // El admin da de alta una tienda de demo en el árbol de tiendas registradas.
     // El backend prueba; Lace (conectada en el navegador) balancea, firma y
     // envía. Con MOCK_CHAIN=true no hace falta contrato desplegado (ver contract.ts).
+    // Prueba con la clave del admin: solo desde /setup, con el token.
     if (method === 'POST' && url === '/register-store') {
+      if (rejectWithoutSetupToken(req, res)) return;
       if (!ctx.contractAddress && !MOCK_CHAIN) return json(res, 400, { error: NOT_DEPLOYED });
       const { store } = parseRegisterStoreRequest(await parseBody(req));
       const tx = await buildRegisterStoreTx(ctx.providers, ctx.contractAddress as ContractAddress, store);
@@ -253,7 +296,7 @@ async function handleRequest(
       if (!ctx.contractAddress && !MOCK_CHAIN) return json(res, 400, { error: NOT_DEPLOYED });
       const request = parseAttestRequest(await parseBody(req));
       const sponsor = request.sponsor && sponsorConfigured();
-      if (sponsor && !takeSponsorQuota(req)) return json(res, 429, { error: TOO_MANY_SPONSORED });
+      if (sponsor && !takeSponsorQuota(req)) return json(res, 429, TOO_MANY_SPONSORED);
       const receipt = newReceipt(request.store, request.lines);
       const { tx, commitmentHex } = await buildAttestReceiptTx(
         ctx.providers, ctx.contractAddress as ContractAddress, request.store, receipt,
@@ -267,7 +310,7 @@ async function handleRequest(
       if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
       const request = parseSignalRequest(await parseBody(req));
       const sponsor = request.sponsor && sponsorConfigured();
-      if (sponsor && !takeSponsorQuota(req)) return json(res, 429, { error: TOO_MANY_SPONSORED });
+      if (sponsor && !takeSponsorQuota(req)) return json(res, 429, TOO_MANY_SPONSORED);
       const { tx, commitmentHex } = await buildSignalTx(
         ctx.providers, ctx.contractAddress, request.receipt, request.customerKey, request.creditRand,
       );
@@ -295,7 +338,7 @@ async function handleRequest(
       if (typeof body.tx !== 'string' || !isCustomerTx(body.tx, ctx.contractAddress)) {
         return json(res, 400, { error: 'Not a customer transaction for this contract' });
       }
-      if (!takeSponsorQuota(req)) return json(res, 429, { error: TOO_MANY_SPONSORED });
+      if (!takeSponsorQuota(req)) return json(res, 429, TOO_MANY_SPONSORED);
       const txId = await sponsorTx(body.tx);
       return json(res, 200, { sponsored: true, txId });
     }
@@ -328,16 +371,42 @@ async function handleRequest(
     // Una tienda de demo publica una oferta: la condición que debe cumplir
     // una compra y el descuento. Como al sellar, el backend prueba con la
     // clave de la tienda y envía la wallet conectada o el patrocinio.
+    // Las tiendas c, d y e solo las usa /setup: piden el token de
+    // configuración. Con a y b publica cualquiera, con un límite por IP si
+    // está configurado (que no se aplica a quien trae el token, /setup
+    // también publica con ellas).
     if (method === 'POST' && url === '/campaigns') {
       if (MOCK_CHAIN) return json(res, 501, { error: NOT_WITH_MOCK_CHAIN });
       if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
       const request = parseCampaignRequest(await parseBody(req));
-      const sponsor = request.sponsor && sponsorConfigured();
-      if (sponsor && !takeSponsorQuota(req)) return json(res, 429, { error: TOO_MANY_SPONSORED });
-      const tx = await buildCreateCampaignTx(
-        ctx.providers, ctx.contractAddress, request.store, request.condition, request.reward, request.discount, request.expiry,
-      );
-      return json(res, 200, await txResponse(ctx, tx, sponsor, true));
+      const access = setupAccess(req);
+      // El cupo de ofertas solo gasta las que salen bien: se reserva al
+      // empezar (así varias a la vez no se cuelan) y se devuelve si algo
+      // falla (sin patrocinio, la prueba, el envío), para que quien
+      // reintenta vea el error de verdad y no "demasiadas ofertas". Sin
+      // patrocinio, salir bien es tener la transacción lista para su wallet:
+      // si luego no la firma, cuenta igual.
+      let quota: Reservation | null = null;
+      if (!OPEN_STORE_IDS.includes(request.store)) {
+        if (rejectSetupAccess(access, res)) return;
+      } else if (access !== 'ok') {
+        quota = campaignsPerIp.reserve(clientIp(req));
+        if (!quota) return json(res, 429, TOO_MANY_CAMPAIGNS);
+      }
+      try {
+        const sponsor = request.sponsor && sponsorConfigured();
+        if (sponsor && !takeSponsorQuota(req)) {
+          quota?.release();
+          return json(res, 429, TOO_MANY_SPONSORED);
+        }
+        const tx = await buildCreateCampaignTx(
+          ctx.providers, ctx.contractAddress, request.store, request.condition, request.reward, request.discount, request.expiry,
+        );
+        return json(res, 200, await txResponse(ctx, tx, sponsor, true));
+      } catch (err) {
+        quota?.release();
+        throw err;
+      }
     }
 
     // El cliente aplica a una oferta con una compra suya que la cumple. A
@@ -348,7 +417,7 @@ async function handleRequest(
       if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
       const request = parseApplyRequest(await parseBody(req));
       const sponsor = request.sponsor && sponsorConfigured();
-      if (sponsor && !takeSponsorQuota(req)) return json(res, 429, { error: TOO_MANY_SPONSORED });
+      if (sponsor && !takeSponsorQuota(req)) return json(res, 429, TOO_MANY_SPONSORED);
       const tx = await buildApplyOfferTx(
         ctx.providers, ctx.contractAddress, request.campaignId, request.receipt, request.customerSecret,
       );
@@ -364,7 +433,7 @@ async function handleRequest(
       const store = await campaignStore(ctx.providers, ctx.contractAddress, request.campaignId);
       if (!store) return json(res, 400, { error: 'Unknown campaign, or not one of a demo store' });
       const sponsor = request.sponsor && sponsorConfigured();
-      if (sponsor && !takeSponsorQuota(req)) return json(res, 429, { error: TOO_MANY_SPONSORED });
+      if (sponsor && !takeSponsorQuota(req)) return json(res, 429, TOO_MANY_SPONSORED);
       const tx = await buildRedeemCouponTx(ctx.providers, ctx.contractAddress, store, request.campaignId, request.key);
       return json(res, 200, await txResponse(ctx, tx, sponsor, true));
     }
@@ -385,7 +454,7 @@ async function handleRequest(
       if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
       const request = parseReviewRequest(await parseBody(req));
       const sponsor = request.sponsor && sponsorConfigured();
-      if (sponsor && !takeSponsorQuota(req)) return json(res, 429, { error: TOO_MANY_SPONSORED });
+      if (sponsor && !takeSponsorQuota(req)) return json(res, 429, TOO_MANY_SPONSORED);
       const tx = await buildReviewTx(
         ctx.providers, ctx.contractAddress, request.store, request.stars, request.receipt, request.customerSecret,
       );
@@ -421,11 +490,13 @@ async function handleRequest(
       return json(res, 200, history);
     }
 
+    // Informe del agente. Llamar al modelo cuesta dinero: el mismo informe
+    // (rango, idioma, perfil y contadores iguales) se sirve de la caché, y
+    // los que sí llegan al modelo pueden tener un límite por IP.
     if (method === 'GET' && url?.startsWith('/insights')) {
       if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
       const params = new URL(url, 'http://localhost').searchParams;
-      const storeProfile = params.get('store') ?? undefined;
-      const lang = params.get('lang') ?? 'en';
+      const { lang, store: storeProfile } = parseInsightsQuery(params);
       const range = parseRange(params.get('range'));
       // Mientras se carga el historial (tras un reinicio puede tardar mucho),
       // en vez de dejar la petición colgada se usa el estado actual, sin
@@ -435,8 +506,21 @@ async function handleRequest(
         console.log('[api] /insights: history still loading, using the current state');
         period = { range, current: await stateFromIndexer(ctx.providers, ctx.contractAddress), previous: null };
       }
-      const insights = await generateInsights(period, storeProfile, lang);
-      return json(res, 200, insights);
+      const key = insightsCacheKey({
+        range, lang, store: storeProfile, totalSignals: period.current.totalSignals, compared: period.previous !== null,
+      });
+      let report = insightsCache.get(key);
+      if (!report) {
+        if (!insightsPerIp.take(clientIp(req))) return json(res, 429, TOO_MANY_INSIGHTS);
+        report = insightsCache.add(key, generateInsights(period, storeProfile, lang));
+      }
+      try {
+        return json(res, 200, await report);
+      } catch (err) {
+        // El motivo (p. ej. la respuesta de error de Anthropic) solo va al log.
+        console.error(`[api] GET /insights failed: ${errorTrace(err)}`);
+        return json(res, 502, INSIGHTS_FAILED);
+      }
     }
 
     json(res, 404, { error: 'Not found' });

@@ -14,8 +14,8 @@ import {
 import {
   conditionFromJSON, conditionToJSON, rewardFromJSON, rewardToJSON, type ConditionJSON, type RewardJSON,
 } from '../../contract/offer.js';
-import { MAX_RECEIPT_LINES, receiptFromJSON, type ReceiptLineInput } from '../../contract/receipt.js';
-import { isStoreId, type StoreId } from './contract.js';
+import { MAX_LINE_QTY, MAX_RECEIPT_LINES, MAX_RECEIPT_QTY, receiptFromJSON, type ReceiptLineInput } from '../../contract/receipt.js';
+import { isStoreId, type SeedData, type StoreId } from './contract.js';
 
 /** Petición mal formada: la API responde 400 con este mensaje. */
 export class RequestError extends Error {}
@@ -86,7 +86,7 @@ function attestLine(raw: unknown): Required<ReceiptLineInput> {
   const line = objectOf(raw, 'line');
   const subcategory = enumByName(Subcategory, line['subcategory'], 'subcategory') as Subcategory;
   const qty = typeof line['qty'] === 'number' ? Math.round(line['qty']) : NaN;
-  if (!(qty >= 1 && qty <= MAX_UINT16)) fail('Invalid qty');
+  if (!(qty >= 1 && qty <= MAX_LINE_QTY)) fail('Invalid qty');
   const amount = typeof line['amount'] === 'number' ? Math.round(line['amount']) : NaN;
   if (!(amount >= 0 && Number.isSafeInteger(amount))) fail('Invalid amount');
   const color = line['color'] === undefined ? Color.none : enumByName(Color, line['color'], 'color') as Color;
@@ -116,6 +116,8 @@ export function parseAttestRequest(body: unknown): { store: StoreId; sponsor: bo
     .map(attestLine)
     .sort((a, b) => Number(b.amount - a.amount) || a.subcategory - b.subcategory)
     .slice(0, MAX_RECEIPT_LINES);
+  // El tope va sobre las líneas que se sellan, que son las que suman a los contadores.
+  if (lines.reduce((sum, l) => sum + l.qty, 0n) > BigInt(MAX_RECEIPT_QTY)) fail('Invalid lines: too many units');
   return { store, sponsor: sponsored(fields), lines };
 }
 
@@ -236,6 +238,22 @@ export function parseCouponStatusQuery(params: URLSearchParams): { campaignId: b
   };
 }
 
+/** Caracteres del perfil de la tienda que llegan al agente: lo que pasa de ahí se corta. */
+export const MAX_STORE_PROFILE = 200;
+
+/**
+ * GET /insights?lang=en|es&store=<perfil>: el idioma (sin él, inglés; otro
+ * cualquiera es un 400) y el perfil de la tienda, sin espacios en los bordes
+ * y recortado a MAX_STORE_PROFILE caracteres. Vacío es como no mandarlo.
+ */
+export function parseInsightsQuery(params: URLSearchParams): { lang: 'en' | 'es'; store: string | undefined } {
+  const lang = params.get('lang') ?? 'en';
+  if (lang !== 'en' && lang !== 'es') fail('Invalid lang');
+  // Por puntos de código, para no partir un emoji o un carácter fuera del plano básico.
+  const store = Array.from((params.get('store') ?? '').trim()).slice(0, MAX_STORE_PROFILE).join('').trim();
+  return { lang, store: store || undefined };
+}
+
 /** POST /build-tx/review: reseña de una tienda (por su clave pública) con el crédito de una compra en ella. */
 export function parseReviewRequest(body: unknown): { store: Uint8Array; stars: bigint; receipt: Receipt; customerSecret: Uint8Array; sponsor: boolean } {
   const fields = objectOf(body, 'body');
@@ -246,6 +264,37 @@ export function parseReviewRequest(body: unknown): { store: Uint8Array; stars: b
     customerSecret: bytes32(fields['customerSecret'], 'customerSecret'),
     sponsor: sponsored(fields),
   };
+}
+
+/**
+ * Campos de POST /build-tx/seed agrupados por categoría. El circuito recibe
+ * cada subcategoría, el total de cada categoría y el total general como
+ * Uint<16>: si alguno pasa de 65535, el runtime falla al probar (un 500).
+ */
+const SEED_CATEGORIES: Record<string, ReadonlyArray<keyof SeedData>> = {
+  electronics: ['mobile', 'tablet', 'computer', 'camera', 'audio', 'gaming'],
+  fashion: ['shoes', 'tops', 'bottoms', 'accessories', 'outerwear'],
+  food: ['groceries', 'restaurant', 'cafes', 'fastfood', 'localshops'],
+  sports: ['equipment', 'clothing', 'footwear', 'supplements'],
+  home: ['furniture', 'appliances', 'decor', 'tools'],
+  other: ['other'],
+};
+
+/** POST /build-tx/seed: un entero 0-65535 por subcategoría, y que las sumas también quepan. */
+export function parseSeedRequest(body: unknown): SeedData {
+  const fields = objectOf(body, 'body');
+  const data = {} as SeedData;
+  let total = 0;
+  for (const [category, names] of Object.entries(SEED_CATEGORIES)) {
+    let sum = 0;
+    for (const name of names) {
+      data[name] = integer(fields[name], 0, MAX_UINT16, name);
+      sum += data[name];
+    }
+    if (sum > MAX_UINT16) fail(`Invalid ${category}: total over ${MAX_UINT16}`);
+    total += sum;
+  }
+  return total > MAX_UINT16 ? fail(`Invalid total: over ${MAX_UINT16}`) : data;
 }
 
 /** Descuento que puede proponer el agente: ni simbólico ni ruinoso para una tienda pequeña. */

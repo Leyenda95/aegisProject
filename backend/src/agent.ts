@@ -102,7 +102,10 @@ async function callClaude(systemPrompt: string, userMessage: string, schema: obj
   });
 
   if (!response.ok) {
-    throw new Error(`Anthropic API error: ${response.status} ${await response.text()}`);
+    // El cuerpo del error solo va al log, recortado; quien llama recibe un error genérico.
+    const body = (await response.text().catch(() => '')).slice(0, 1000);
+    console.error(`[agent] Anthropic API error ${response.status}: ${body}`);
+    throw new Error(`Anthropic API error: ${response.status}`);
   }
 
   const data = await response.json() as any;
@@ -249,6 +252,57 @@ const RANGE_LABELS: Record<TimeRange, { en: string; es: string }> = {
   '90d': { en: 'the last 3 months', es: 'los últimos 3 meses' },
   '365d': { en: 'the last 12 months', es: 'los últimos 12 meses' },
 };
+
+/**
+ * Lo que decide el informe: rango, idioma, perfil de la tienda, contadores
+ * (basta con el total: cualquier compra nueva lo cambia) y si hay periodo
+ * anterior con el que comparar (mientras carga el historial no lo hay). El
+ * perfil se compara sin mayúsculas ni espacios de sobra.
+ */
+export function insightsCacheKey(input: {
+  range: TimeRange; lang: string; store?: string | undefined; totalSignals: bigint; compared: boolean;
+}): string {
+  const profile = (input.store ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  return JSON.stringify([input.range, input.lang, profile, input.totalSignals.toString(), input.compared]);
+}
+
+/**
+ * Caché en memoria de los informes, por clave (insightsCacheKey). Guarda la
+ * promesa, no el resultado: dos peticiones iguales a la vez comparten una
+ * sola llamada al modelo. Un informe que falla se quita en cuanto falla.
+ * Con más de `maxEntries` se olvida el más antiguo.
+ */
+export class InsightsCache {
+  private readonly entries = new Map<string, { at: number; report: Promise<MarketInsights> }>();
+
+  constructor(readonly ttlMs: number, readonly maxEntries: number) {}
+
+  get(key: string, now = Date.now()): Promise<MarketInsights> | undefined {
+    const entry = this.entries.get(key);
+    if (!entry) return undefined;
+    if (now - entry.at < this.ttlMs) return entry.report;
+    this.entries.delete(key);
+    return undefined;
+  }
+
+  /** Guarda el informe (aún por llegar) y lo devuelve. */
+  add(key: string, report: Promise<MarketInsights>, now = Date.now()): Promise<MarketInsights> {
+    this.entries.delete(key);
+    this.entries.set(key, { at: now, report });
+    while (this.entries.size > this.maxEntries) this.entries.delete(this.entries.keys().next().value!);
+    report.catch(() => {
+      if (this.entries.get(key)?.report === report) this.entries.delete(key);
+    });
+    return report;
+  }
+
+  get size(): number {
+    return this.entries.size;
+  }
+}
+
+/** La caché de GET /insights: 10 minutos por informe. */
+export const insightsCache = new InsightsCache(10 * 60_000, 200);
 
 export async function generateInsights(period: PeriodStates, storeProfile?: string, lang = 'en'): Promise<MarketInsights> {
   const state = period.current;

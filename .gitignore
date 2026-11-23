@@ -44,3 +44,6 @@ coverage/
 
 # Caché de compilación incremental de TypeScript
 *.tsbuildinfo
+
+# Documentos internos (planes y diseño): se quedan en local, fuera del repo
+docs/

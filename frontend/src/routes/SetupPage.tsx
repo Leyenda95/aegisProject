@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { deployViaLace, registerStoreViaLace, seedViaLace } from '../lace.ts';
-import { sampleOffers } from '../sampleOffers.ts';
-import { createCampaign, getCampaigns } from '../rewards.ts';
+import { missingSampleOffers, sampleOffers } from '../sampleOffers.ts';
+import { setupTokenFromHash } from '../setupToken.ts';
+import { createCampaign, getCampaigns, getStores } from '../rewards.ts';
 import { cx } from '../cx.ts';
 import { usePreferences } from '../app/PreferencesProvider.tsx';
 import { useWallet } from '../app/WalletProvider.tsx';
@@ -40,11 +41,19 @@ export default function SetupPage() {
   const [errors, setErrors] = useState<Partial<Record<Step, string>>>({});
   // Se marca al terminar de cargar los datos, sin esperar al siguiente refresco de los contadores.
   const [seeded, setSeeded] = useState(false);
+  // Token de configuración del backend: llega en /setup#token=..., se queda
+  // en memoria y se quita de la barra de direcciones (ver setupToken.ts).
+  const [setupToken] = useState(() => setupTokenFromHash(window.location.hash));
+  useEffect(() => {
+    if (window.location.hash) history.replaceState(history.state, '', window.location.pathname + window.location.search);
+  }, []);
   // Los datos de partida son los contadores y las ofertas de muestra: si una
   // carga anterior se cortó tras los contadores, el paso sigue sin hacer.
   const campaigns = useQuery({ queryKey: ['campaigns'], queryFn: getCampaigns, enabled: !!contractAddress && storeRegistered });
+  const stores = useQuery({ queryKey: ['stores'], queryFn: getStores, enabled: !!contractAddress && storeRegistered });
   const countersSeeded = Number(state?.isSeeded ?? 0) > 0;
-  const offersPublished = (campaigns.data?.length ?? 0) >= sampleOffers(0).length;
+  const offersPublished = !!campaigns.data && !!stores.data
+    && missingSampleOffers(sampleOffers(0), campaigns.data, stores.data).length === 0;
 
   const done: Record<Step, boolean> = {
     wallet: !!wallet,
@@ -77,14 +86,14 @@ export default function SetupPage() {
       key: 'contract', title: t.setupContract, hint: t.setupContractHint, ready: done.wallet,
       label: running === 'contract' ? t.deploying : t.deployContract,
       onClick: () => void run('contract', async () => {
-        setContractAddress(await deployViaLace(wallet!, lang, () => setConfirming(t.confirmDeploying)));
+        setContractAddress(await deployViaLace(wallet!, lang, setupToken, () => setConfirming(t.confirmDeploying)));
       }),
     },
     {
       key: 'store', title: t.setupStore, hint: t.setupStoreHint, ready: done.wallet && done.contract,
       label: running === 'store' ? t.registeringStore : t.registerStore,
       onClick: () => void run('store', async () => {
-        await registerStoreViaLace(wallet!, lang, () => setConfirming(t.confirmRegisteringStore));
+        await registerStoreViaLace(wallet!, lang, setupToken, () => setConfirming(t.confirmRegisteringStore));
         setStoreRegistered(true);
       }),
     },
@@ -94,11 +103,12 @@ export default function SetupPage() {
       label: running === 'data' ? t.seeding : t.seedData,
       onClick: () => void run('data', async () => {
         // seed suma a los contadores: al retomar una carga a medias no se repite.
-        if (!countersSeeded) await seedViaLace(wallet!, contractAddress!, lang, () => setConfirming(t.confirmSeeding));
-        // Si una carga anterior se quedó a medias, sigue por la primera oferta que falta.
-        const published = (await getCampaigns()).length;
-        for (const offer of sampleOffers(Date.now()).slice(published)) {
-          await createCampaign(wallet!, offer, lang, () => setConfirming(t.confirmSeeding));
+        if (!countersSeeded) await seedViaLace(wallet!, contractAddress!, lang, setupToken, () => setConfirming(t.confirmSeeding));
+        // Si una carga anterior se quedó a medias, publica solo las ofertas que faltan.
+        // Con el token: las tiendas c, d y e lo piden, y con él a y b no gastan el cupo por IP.
+        const [published, storeList] = await Promise.all([getCampaigns(), getStores()]);
+        for (const offer of missingSampleOffers(sampleOffers(Date.now()), published, storeList)) {
+          await createCampaign(wallet!, offer, lang, () => setConfirming(t.confirmSeeding), setupToken);
         }
         setSeeded(true);
       }),

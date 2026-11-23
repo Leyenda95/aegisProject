@@ -21,13 +21,13 @@
     },
     "index.js": {
       "type": "file",
-      "size": 561020,
-      "hash": "945f911a513c6bb85123c99ffc5dd871bb20b9ea0240ad48abdcc1faa79d0b72"
+      "size": 563332,
+      "hash": "5851efb1ed2670f5ea839e7df791c3357e0db5d9ee38ec719954ded2c5b8e681"
     },
     "index.js.map": {
       "type": "file",
-      "size": 18078,
-      "hash": "249e905d9811f8b7ab2db61082e70aa672c2e2485601d16093caa8eefb591ed8"
+      "size": 18130,
+      "hash": "10ac697bbf454743415d7eb77d47b5560f4cc98123638c8aa0c5709bdbbea5ad"
     }
   },
   "zkir": {
@@ -94,13 +94,13 @@
     },
     "seed.bzkir": {
       "type": "file",
-      "size": 4185,
-      "hash": "322a7ce88ceb0a818c5c34faafdaf5be9880333d1c52957c68d01fe8c0f39173"
+      "size": 4523,
+      "hash": "0ffe66999dd13262fc36232d46805da11de28eb4ae1be9866184c1975935d1f9"
     },
     "seed.zkir": {
       "type": "file",
-      "size": 12292,
-      "hash": "58c43001b25a5ee3bcb6662ec2a8cb762af5ca3ccb9bd1f77a0a8bff60e558e9"
+      "size": 13691,
+      "hash": "cc52529e195480db54f230ae564c7cfe231bd9c50427d1b57cfa2c318807bd48"
     },
     "submitPurchase.bzkir": {
       "type": "file",
@@ -177,13 +177,13 @@
     },
     "seed.prover": {
       "type": "file",
-      "size": 891689,
-      "hash": "10735979bb1436006d3469a35515d50f64bf108afcb7554e6712a8ac9b3dc262"
+      "size": 11281083,
+      "hash": "90180b87c7827989c1a7896280e01ce87a0a0975b7154da79344d95f64287794"
     },
     "seed.verifier": {
       "type": "file",
-      "size": 1353,
-      "hash": "d10a5de98997a477c2eea9dc3a05b6eb788df9fc0e3c567788a7027f2148134b"
+      "size": 2121,
+      "hash": "fe9d782d38995644f8111204a260ab3778259f7bd38a8b270272a5f63dbc9b55"
     },
     "submitPurchase.prover": {
       "type": "file",

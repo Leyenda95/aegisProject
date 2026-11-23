@@ -402,7 +402,14 @@ export circuit seed(
   totalSports: Uint<16>, totalHome: Uint<16>,
   grandTotal: Uint<16>
 ): [] {
-  // Datos de demo: re-ejecutable. isSeeded solo cuenta cuántas veces se ha llamado.
+  // Solo el admin, igual que registerStore: si no, cualquiera podría inflar
+  // los contadores públicos sin ninguna compra verificada detrás. Se revela
+  // solo el resultado de la comparación, nunca la clave.
+  const sk = local_secret_key();
+  assert(disclose(storePublicKey(sk) == admin), "Not admin");
+
+  // Datos de demo: re-ejecutable (el traspaso de contadores puede ir en
+  // varias llamadas). isSeeded solo cuenta cuántas veces se ha llamado.
   signalsMobile.increment(disclose(initMobile));
   signalsTablet.increment(disclose(initTablet));
   signalsComputer.increment(disclose(initComputer));

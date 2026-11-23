@@ -1,4 +1,5 @@
 import type { ConditionJSON, RewardJSON } from '../../contract/offer.ts';
+import { RequestError, requestError } from './backendError.ts';
 
 export type AegisState = {
   signalsElectronics: string; signalsFashion: string; signalsFood: string;
@@ -121,18 +122,10 @@ export const SUBCATEGORY_ICONS: Record<string, string> = {
 // máquina de cada uno.
 export const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3001';
 
-/** Error de una petición al backend, con su código HTTP. */
-export class RequestError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(message);
-  }
-}
+export { RequestError };
 
 async function handleJson<T>(r: Response): Promise<T> {
-  if (!r.ok) {
-    const body = await r.text().catch(() => r.statusText);
-    throw new RequestError(body || `Request failed (${r.status})`, r.status);
-  }
+  if (!r.ok) throw await requestError(r);
   return r.json() as Promise<T>;
 }
 

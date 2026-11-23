@@ -6,10 +6,12 @@
 // transacción; la paga el patrocinio o, si no hay, la wallet conectada.
 import type { CampaignJSON, ConditionJSON, RewardJSON } from '../../contract/offer.ts';
 import { API_BASE, type Lang } from './api.ts';
+import { requestError } from './backendError.ts';
 import { customerSecret } from './customer.ts';
 import {
   getReceiptStatus, payIfNotSponsored, payLocallyProven, pollUntil, sealedPart, type ConnectedAPI, type ReceiptJSON,
 } from './lace.ts';
+import { setupAuthHeader } from './setupToken.ts';
 
 export type { CampaignJSON, ConditionJSON, RewardJSON };
 
@@ -34,16 +36,13 @@ async function getJson<T>(path: string): Promise<T> {
   return r.json() as Promise<T>;
 }
 
-async function postJson<T>(path: string, body: unknown): Promise<T> {
+async function postJson<T>(path: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
   const r = await fetch(`${API_BASE}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body),
   });
-  if (!r.ok) {
-    const { error } = await r.json().catch(() => ({ error: r.statusText }));
-    throw new Error(error || `Backend error ${r.status}`);
-  }
+  if (!r.ok) throw await requestError(r, `Backend error ${r.status}`);
   return r.json() as Promise<T>;
 }
 
@@ -103,16 +102,19 @@ async function untilCredited(receipt: ReceiptJSON, lang: Lang): Promise<void> {
 
 /**
  * Una tienda de la demo publica una oferta. No resuelve hasta que la campaña
- * aparece en el contrato, y devuelve la lista ya con ella.
+ * aparece en el contrato, y devuelve la lista ya con ella. `setupToken`: el
+ * token de configuración, que el backend pide para las tiendas c, d y e
+ * (solo las usa /setup, ver setupToken.ts).
  */
 export async function createCampaign(
   lace: ConnectedAPI | null,
   offer: { store: StoreId; condition: ConditionJSON; reward: RewardJSON; discount: number },
   lang: Lang,
   onWaiting?: () => void,
+  setupToken: string | null = null,
 ): Promise<CampaignJSON[]> {
   const before = (await getCampaigns()).length;
-  const built = await postJson<Built>('/campaigns', { ...offer, sponsor: lace === null });
+  const built = await postJson<Built>('/campaigns', { ...offer, sponsor: lace === null }, setupAuthHeader(setupToken));
   await payIfNotSponsored(lace, built, lang);
   onWaiting?.();
   let campaigns: CampaignJSON[] = [];

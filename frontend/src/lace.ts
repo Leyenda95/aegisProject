@@ -1,7 +1,9 @@
 import type { ReceiptJSON as SealedReceipt, ReceiptLineJSON } from '../../contract/receipt.ts';
 import { API_BASE, type ColorName, type Lang, type SizeKind } from './api.ts';
 import { customerSecret } from './customer.ts';
+import { backendErrorText, requestError } from './backendError.ts';
 import { T } from './i18n.ts';
+import { setupAuthHeader } from './setupToken.ts';
 
 // El recibo tal y como viaja por la red y se codifica en el QR: el sellado
 // (contract/receipt.ts, la única definición de su forma) más un extra.
@@ -143,12 +145,14 @@ async function waitForContractIndexed(contractAddress: string, lang: Lang): Prom
   }, lang);
 }
 
+/** `setupToken`: el token de configuración del backend (ver setupToken.ts). */
 export async function deployViaLace(
   lace: ConnectedAPI,
   lang: Lang,
+  setupToken: string | null,
   onWaiting?: () => void,
 ): Promise<string> {
-  const r = await fetch(`${API_BASE}/build-tx/deploy`);
+  const r = await fetch(`${API_BASE}/build-tx/deploy`, { headers: setupAuthHeader(setupToken) });
   if (!r.ok) throw new Error(`Build deploy tx failed: ${await r.text()}`);
   const { tx, contractAddress } = await r.json();
 
@@ -156,7 +160,7 @@ export async function deployViaLace(
 
   const r2 = await fetch(`${API_BASE}/contract-address`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...setupAuthHeader(setupToken) },
     body: JSON.stringify({ address: contractAddress }),
   });
   if (!r2.ok) throw new Error(`Failed to store contract address: ${await r2.text()}`);
@@ -176,16 +180,16 @@ const DEFAULT_SEED = {
   other: 63,
 };
 
-export async function seedViaLace(lace: ConnectedAPI, contractAddress: string, lang: Lang, onWaiting?: () => void): Promise<void> {
+/** `setupToken`: el token de configuración del backend (ver setupToken.ts). */
+export async function seedViaLace(
+  lace: ConnectedAPI, contractAddress: string, lang: Lang, setupToken: string | null, onWaiting?: () => void,
+): Promise<void> {
   const r = await fetch(`${API_BASE}/build-tx/seed`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...setupAuthHeader(setupToken) },
     body: JSON.stringify(DEFAULT_SEED),
   });
-  if (!r.ok) {
-    const { error } = await r.json().catch(() => ({ error: r.statusText }));
-    throw new Error(error ?? 'Failed to build seed tx');
-  }
+  if (!r.ok) throw await requestError(r, 'Failed to build seed tx');
   const { tx } = await r.json();
   await laceBalanceAndSubmit(lace, tx);
   onWaiting?.();
@@ -203,6 +207,8 @@ const LIKELY_UNCONFIRMED_ASSERTS = [
 /** Antepone una explicación en lenguaje llano cuando el error es uno de los asserts típicos de "aún no confirmado". */
 export function explainTxError(e: unknown, lang: Lang): string {
   if (isWalletDisconnected(e)) return T[lang].walletConnectionLost;
+  const known = backendErrorText(e, lang);
+  if (known) return known;
   const msg = (e as any)?.message ?? String(e);
   if (LIKELY_UNCONFIRMED_ASSERTS.some((s) => msg.includes(s))) {
     return T[lang].txMaybeUnconfirmed(msg);
@@ -266,7 +272,9 @@ export async function pollUntil(check: () => Promise<boolean>, lang: Lang, { int
  * justo al empezar esa espera, para que la UI pueda avisar de que ya se
  * envió y solo falta la confirmación.
  */
-export async function registerStoreViaLace(lace: ConnectedAPI, lang: Lang, onWaiting?: () => void): Promise<void> {
+export async function registerStoreViaLace(
+  lace: ConnectedAPI, lang: Lang, setupToken: string | null, onWaiting?: () => void,
+): Promise<void> {
   // La demo tiene cinco tiendas: la de la caja y cuatro que publican ofertas.
   // La lista la da el backend, que es quien guarda sus claves. Se dan de alta
   // una detrás de otra, saltando la que ya esté en el árbol.
@@ -281,13 +289,10 @@ export async function registerStoreViaLace(lace: ConnectedAPI, lang: Lang, onWai
     const registered = async () => (await readStores().catch(() => [])).some(s => s.id === store && s.registered);
     const r = await fetch(`${API_BASE}/register-store`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...setupAuthHeader(setupToken) },
       body: JSON.stringify({ store }),
     });
-    if (!r.ok) {
-      const { error } = await r.json().catch(() => ({ error: r.statusText }));
-      throw new Error(error ?? 'Failed to build register-store tx');
-    }
+    if (!r.ok) throw await requestError(r, 'Failed to build register-store tx');
     const { tx } = await r.json();
     await laceBalanceAndSubmit(lace, tx);
     onWaiting?.();
@@ -380,10 +385,7 @@ export async function attestReceipt(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ lines, sponsor: lace === null }),
   });
-  if (!r.ok) {
-    const { error } = await r.json().catch(() => ({ error: r.statusText }));
-    throw new Error(error ?? 'Failed to build attest-receipt tx');
-  }
+  if (!r.ok) throw await requestError(r, 'Failed to build attest-receipt tx');
   const built = await r.json();
   let submittedHex: string | null = null;
   const sponsored = await payIfNotSponsored(lace, built, lang, undefined, (hex) => { submittedHex = hex; });
@@ -428,8 +430,7 @@ export async function payLocallyProven(
       body: JSON.stringify({ tx }),
     });
     if (r.ok) return true;
-    const { error } = await r.json().catch(() => ({ error: r.statusText }));
-    throw new Error(error || T[lang].sponsorUnavailable);
+    throw await requestError(r, T[lang].sponsorUnavailable);
   }
   return payIfNotSponsored(lace, { tx }, lang, onSigning);
 }
@@ -459,9 +460,6 @@ export async function submitSignal(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ receipt: sealedPart(receipt), ...keys, sponsor: lace === null }),
   });
-  if (!r.ok) {
-    const { error } = await r.json().catch(() => ({ error: r.statusText }));
-    throw new Error(error || `Backend error ${r.status}`);
-  }
+  if (!r.ok) throw await requestError(r, `Backend error ${r.status}`);
   return payIfNotSponsored(lace, await r.json(), lang, onSigning);
 }

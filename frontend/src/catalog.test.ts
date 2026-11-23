@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cartLinesFrom, DEFAULT_SIZE, fitsReceipt, MAX_RECEIPT_LINES, PRODUCTS, PRODUCTS_BY_ID, rollupCart, sizeLabel,
+  cartLinesFrom, DEFAULT_SIZE, fitsReceipt, MAX_LINE_QTY, MAX_RECEIPT_LINES, MAX_RECEIPT_QTY, PRODUCTS, PRODUCTS_BY_ID, receiptWithinLimits, rollupCart, sizeLabel,
   unitsBySubcategory, type CartLine, type Product,
 } from './catalog.ts';
 
@@ -90,5 +90,49 @@ describe('las tallas', () => {
     const sized = PRODUCTS.filter(p => p.sizeKind);
     expect(sized.length).toBeGreaterThan(8);
     expect(sized.every(p => p.color)).toBe(true);
+  });
+});
+
+describe('el tope de unidades por línea', () => {
+  const units = (id: string, qty: number, extra: Partial<Product> = {}): CartLine => ({ product: product(id, extra), qty });
+
+  it('se pueden sumar unidades hasta MAX_LINE_QTY, y ni una más', () => {
+    expect(fitsReceipt(rollupCart([units('cafe', MAX_LINE_QTY - 1)]), lineOf('cafe'))).toBe(true);
+    expect(fitsReceipt(rollupCart([units('cafe', MAX_LINE_QTY)]), lineOf('cafe'))).toBe(false);
+  });
+
+  it('cuenta la línea del recibo, no el producto: dos productos que se enrollan juntos comparten tope', () => {
+    const rollup = rollupCart([units('a', MAX_LINE_QTY - 1, { subcategory: 'cafes' }), units('b', 1, { subcategory: 'cafes' })]);
+    expect(fitsReceipt(rollup, lineOf('c', { subcategory: 'cafes' }))).toBe(false);
+    expect(fitsReceipt(rollup, lineOf('d', { subcategory: 'tools' }))).toBe(true);
+  });
+
+  it('receiptWithinLimits rechaza una línea con demasiadas unidades o demasiadas líneas', () => {
+    expect(receiptWithinLimits(rollupCart([units('cafe', MAX_LINE_QTY)]))).toBe(true);
+    expect(receiptWithinLimits(rollupCart([units('cafe', MAX_LINE_QTY + 1)]))).toBe(false);
+    expect(receiptWithinLimits(rollupCart(fullCart(MAX_RECEIPT_LINES)))).toBe(true);
+    expect(receiptWithinLimits(rollupCart(fullCart(MAX_RECEIPT_LINES + 1)))).toBe(false);
+  });
+});
+
+describe('el tope de unidades del recibo entero', () => {
+  const units = (id: string, qty: number): CartLine => ({ product: product(id), qty });
+  // Líneas distintas, cada una dentro de su tope, que suman `total` unidades.
+  const spread = (total: number): CartLine[] => {
+    const lines: CartLine[] = [];
+    for (let left = total, i = 0; left > 0; left -= MAX_LINE_QTY, i++) lines.push(units(`l${i}`, Math.min(left, MAX_LINE_QTY)));
+    return lines;
+  };
+
+  it('se pueden sumar unidades hasta MAX_RECEIPT_QTY, y ni una más, en una línea nueva o en una ya presente', () => {
+    expect(fitsReceipt(rollupCart(spread(MAX_RECEIPT_QTY - 1)), lineOf('nueva'))).toBe(true);
+    expect(fitsReceipt(rollupCart(spread(MAX_RECEIPT_QTY)), lineOf('nueva'))).toBe(false);
+    const almost = [units('a', 1), ...spread(MAX_RECEIPT_QTY - 1)];
+    expect(fitsReceipt(rollupCart(almost), lineOf('a'))).toBe(false);
+  });
+
+  it('receiptWithinLimits rechaza un recibo con más de MAX_RECEIPT_QTY unidades', () => {
+    expect(receiptWithinLimits(rollupCart(spread(MAX_RECEIPT_QTY)))).toBe(true);
+    expect(receiptWithinLimits(rollupCart(spread(MAX_RECEIPT_QTY + 1)))).toBe(false);
   });
 });

@@ -6,28 +6,20 @@
 // El bot solo recibe transacciones que este backend acaba de construir y
 // probar, por la red privada de Railway, con un token compartido. Para que
 // nadie vacíe el DUST del bot lanzando transacciones sin parar, cada IP
-// tiene un límite de transacciones patrocinadas por hora.
+// puede tener un límite de transacciones patrocinadas por hora.
 //
-// Variables de entorno (si falta alguna, el patrocinio está desactivado y
-// paga la wallet conectada):
+// Variables de entorno (si falta alguna de las dos primeras, el patrocinio
+// está desactivado y paga la wallet conectada):
 //   SPONSOR_URL    p. ej. http://aegis-signal-bot.railway.internal:8080
 //   SPONSOR_TOKEN  el mismo secreto que en el bot
+//   RATE_LIMIT_SPONSOR_PER_HOUR  patrocinadas por IP y hora; sin ella o a 0, sin límite
 import type http from 'node:http';
+import { clientIp, perIpLimit } from './rateLimit.js';
 
 const SPONSOR_URL = process.env['SPONSOR_URL']?.replace(/\/$/, '');
 const SPONSOR_TOKEN = process.env['SPONSOR_TOKEN'];
 
-const MAX_PER_IP_PER_HOUR = 30;
-const HOUR_MS = 60 * 60 * 1000;
-const recentByIp = new Map<string, number[]>();
-
-// Olvida las IPs sin envíos en la última hora, para que el mapa no crezca sin fin.
-setInterval(() => {
-  const now = Date.now();
-  for (const [ip, times] of recentByIp) {
-    if (times.every((t) => now - t >= HOUR_MS)) recentByIp.delete(ip);
-  }
-}, HOUR_MS).unref();
+const sponsoredPerIp = perIpLimit('RATE_LIMIT_SPONSOR_PER_HOUR', 60 * 60 * 1000);
 
 export function sponsorConfigured(): boolean {
   return Boolean(SPONSOR_URL && SPONSOR_TOKEN);
@@ -88,28 +80,9 @@ export function sponsorAvailable(): boolean {
   return sponsorConfigured() && Date.now() - lastReadyAt < GRACE_MS;
 }
 
-/**
- * IP real de quien llama. Railway pone delante un proxy que la añade en
- * X-Forwarded-For; sin proxy (en local) se usa la de la conexión.
- */
-function clientIp(req: http.IncomingMessage): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim();
-  return first || req.socket.remoteAddress || 'unknown';
-}
-
 /** Cuenta un envío patrocinado para esa IP. Devuelve false si ya agotó su cupo de la última hora. */
 export function takeSponsorQuota(req: http.IncomingMessage): boolean {
-  const ip = clientIp(req);
-  const now = Date.now();
-  const recent = (recentByIp.get(ip) ?? []).filter((t) => now - t < HOUR_MS);
-  if (recent.length >= MAX_PER_IP_PER_HOUR) {
-    recentByIp.set(ip, recent);
-    return false;
-  }
-  recent.push(now);
-  recentByIp.set(ip, recent);
-  return true;
+  return sponsoredPerIp.take(clientIp(req));
 }
 
 /** Pide al bot que pague y envíe la transacción. Devuelve su id. */

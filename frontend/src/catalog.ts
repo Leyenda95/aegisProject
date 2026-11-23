@@ -1,4 +1,4 @@
-import { APPAREL_SIZES } from '../../contract/receipt.ts';
+import { APPAREL_SIZES, MAX_LINE_QTY, MAX_RECEIPT_QTY } from '../../contract/receipt.ts';
 import {
   CATEGORIES, SUBCATEGORIES, SUBCATEGORY_INDEX, type Category, type ColorName, type Lang, type SizeKind,
 } from './api.ts';
@@ -147,6 +147,8 @@ export function cartTotalCents(lines: CartLine[]): number {
 /** Cuántas líneas caben en el recibo sellado. Debe coincidir con MAX_RECEIPT_LINES del contrato. */
 export const MAX_RECEIPT_LINES = 8;
 
+export { MAX_LINE_QTY, MAX_RECEIPT_QTY };
+
 /** Lo que distingue una línea del recibo de otra: subcategoría, color y talla. */
 export type LineVariant = { subcategory: string; color: ColorName; size: { scale: SizeKind; value: number } | null };
 
@@ -192,10 +194,30 @@ export function unitsBySubcategory(rollup: RollupLine[]): { subcategory: string;
   return [...units].map(([subcategory, qty]) => ({ subcategory, qty }));
 }
 
-/** Si la cesta cabe en el recibo: una línea ya presente siempre cabe, una nueva solo si queda sitio. */
+function unitsOf(rollup: RollupLine[]): number {
+  return rollup.reduce((sum, r) => sum + r.qty, 0);
+}
+
+/**
+ * Si la cesta cabe en el recibo al añadir `line`: en una línea ya presente
+ * caben unidades hasta MAX_LINE_QTY y en todo el recibo hasta MAX_RECEIPT_QTY
+ * (lo que acepta el backend al sellar); una línea nueva, solo si queda sitio
+ * en el recibo.
+ */
 export function fitsReceipt(rollup: RollupLine[], line: CartLine): boolean {
+  if (unitsOf(rollup) + line.qty > MAX_RECEIPT_QTY) return false;
   const key = variantKey(variantOf(line));
-  return rollup.length < MAX_RECEIPT_LINES || rollup.some(r => variantKey(r) === key);
+  const same = rollup.find(r => variantKey(r) === key);
+  if (same) return same.qty + line.qty <= MAX_LINE_QTY;
+  return rollup.length < MAX_RECEIPT_LINES && line.qty <= MAX_LINE_QTY;
+}
+
+/**
+ * Si un recibo ya enrollado se puede sellar: cabe en sus líneas, ninguna pasa
+ * de MAX_LINE_QTY unidades y entre todas no pasan de MAX_RECEIPT_QTY.
+ */
+export function receiptWithinLimits(rollup: RollupLine[]): boolean {
+  return rollup.length <= MAX_RECEIPT_LINES && rollup.every(r => r.qty <= MAX_LINE_QTY) && unitsOf(rollup) <= MAX_RECEIPT_QTY;
 }
 
 export function formatEUR(cents: number, lang: Lang): string {

@@ -13,6 +13,20 @@ import type { Color, Receipt, ReceiptLine, SizeScale, Subcategory } from './mana
 /** Un circuito ZK tiene tamaño fijo: el recibo lleva siempre 8 líneas y lineCount dice cuántas cuentan. */
 export const MAX_RECEIPT_LINES = 8;
 
+/**
+ * Unidades que puede llevar una línea al sellar un recibo en la caja de la
+ * demo (POST /attest-receipt). No es un límite del contrato (qty es un
+ * Uint<16>): es para que una sola venta no dispare los contadores públicos.
+ */
+export const MAX_LINE_QTY = 20;
+
+/**
+ * Unidades que puede llevar un recibo entero, sumando sus líneas, al sellarlo
+ * en la caja de la demo. Como MAX_LINE_QTY, no es un límite del contrato:
+ * sin él, ocho líneas de 20 unidades moverían los contadores igual de mucho.
+ */
+export const MAX_RECEIPT_QTY = 40;
+
 // Valores de los enums del contrato (Color.none, SizeScale.*), escritos a
 // mano para no importar el módulo compilado. El test de receipt los compara
 // con los del contrato.

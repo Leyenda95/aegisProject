@@ -488,9 +488,9 @@ describe('un probador que hace trampa', () => {
 });
 
 describe('seed', () => {
-  it('inicializa los contadores', async () => {
-    const sim = await AegisSimulator.deploy();
-    await sim.seed({ initMobile: 5n, totalElectronics: 5n, grandTotal: 5n });
+  it('el admin inicializa los contadores', async () => {
+    const sim = await AegisSimulator.deploy(ADMIN_KEY);
+    await sim.asAdmin(ADMIN_KEY).seed({ initMobile: 5n, totalElectronics: 5n, grandTotal: 5n });
 
     expect(sim.ledger.signalsMobile).toBe(5n);
     expect(sim.ledger.signalsElectronics).toBe(5n);
@@ -499,8 +499,8 @@ describe('seed', () => {
   });
 
   it('es re-ejecutable: cada llamada acumula otro lote', async () => {
-    const sim = await AegisSimulator.deploy();
-    await sim.seed({ initMobile: 5n, totalElectronics: 5n, grandTotal: 5n });
+    const sim = await AegisSimulator.deploy(ADMIN_KEY);
+    await sim.asAdmin(ADMIN_KEY).seed({ initMobile: 5n, totalElectronics: 5n, grandTotal: 5n });
     await sim.seed({ initMobile: 3n, totalElectronics: 3n, grandTotal: 3n });
 
     expect(sim.ledger.signalsMobile).toBe(8n);
@@ -512,12 +512,37 @@ describe('seed', () => {
   it('convive con señales enviadas antes o después', async () => {
     const sim = await withStores();
     await purchase(sim, ANA, [line(Subcategory.mobile)], 1n);
-    await sim.seed({ initTablet: 2n, totalElectronics: 2n, grandTotal: 2n });
+    await sim.asAdmin(ADMIN_KEY).seed({ initTablet: 2n, totalElectronics: 2n, grandTotal: 2n });
     await purchase(sim, ANA, [line(Subcategory.tablet)], 2n);
 
     expect(sim.ledger.signalsMobile).toBe(1n);
     expect(sim.ledger.signalsTablet).toBe(3n);
     expect(sim.ledger.signalsElectronics).toBe(1n + 2n + 1n);
     expect(sim.ledger.totalSignals).toBe(1n + 2n + 1n);
+  });
+
+  it('rechaza a quien no es el admin y no toca ningún contador', async () => {
+    const sim = await withStores();
+    const before = sim.ledger;
+    await expect(sim.asAdmin(UNREGISTERED_KEY).seed({ grandTotal: 9n })).rejects.toThrow(/Not admin/);
+    // Ni siquiera una tienda dada de alta puede cargar datos de demo.
+    await expect(sim.asStore(STORE_KEY).seed({ grandTotal: 9n })).rejects.toThrow(/Not admin/);
+
+    expect(sim.ledger.totalSignals).toBe(before.totalSignals);
+    expect(sim.ledger.isSeeded).toBe(0n);
+  });
+
+  it('sin clave (cliente o nadie) ni siquiera se puede intentar', async () => {
+    const sim = await AegisSimulator.deploy(ADMIN_KEY);
+    await expect(sim.actingAs({ as: 'nobody' }).seed({ grandTotal: 9n })).rejects.toThrow(/local_secret_key/);
+    expect(sim.ledger.isSeeded).toBe(0n);
+  });
+
+  it('un probador que devuelve la clave pública del admin en vez del secreto no pasa', async () => {
+    const sim = await AegisSimulator.deploy(ADMIN_KEY);
+    sim.contract.witnesses.local_secret_key = ({ privateState }) =>
+      [privateState, AegisSimulator.storePublicKey(ADMIN_KEY)];
+    await expect(sim.seed({ grandTotal: 9n })).rejects.toThrow(/Not admin/);
+    expect(sim.ledger.isSeeded).toBe(0n);
   });
 });
