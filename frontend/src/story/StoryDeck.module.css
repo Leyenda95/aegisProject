@@ -107,6 +107,8 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* Lo que se sale por los lados (el brillo del cupón) se corta en el borde, sin barra horizontal. */
+  overflow-x: hidden;
   overscroll-behavior: contain;
   display: flex;
 }

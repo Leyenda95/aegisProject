@@ -88,7 +88,7 @@ Set the backend's variables in `backend/.env` before starting it (see the table 
 By default the backend generates the signal's proof, which means the receipt travels to it. When publishing, you can choose **Local** instead of **Aegis Proof Server**: the browser then builds the `submitPurchase` transaction itself and proves it with a proof server running on your machine, so the receipt never leaves your device. Start one with:
 
 ```bash
-docker run -p 6300:6300 midnightntwrk/proof-server:9.0.0
+docker run -p 6300:6300 midnightntwrk/proof-server:9.0.2
 ```
 
 The page picks it up on its own as soon as it answers on `127.0.0.1:6300`. If the browser asks whether the page may access your local network, allow it: that is how it reaches the proof server.
@@ -147,11 +147,11 @@ The browser never talks to Blockfrost: its token stays in the backend, and the f
 - [x] Phone app: tickets stay on the device. Proving can be local too.
 - [x] Live market and an AI agent report from aggregate data only.
 - [ ] **Implement selective disclosure in the contract.**
-- [ ] Campaigns in the store screen.
+- [ ] **Rewards with proof of purchase** (branch `experiment/anonymous-profiles`, see [docs/perfiles-anonimos.md](docs/perfiles-anonimos.md)): stores publish offers with conditions, customers apply by proving they hold a verified purchase that meets them, coupons and verified anonymous reviews. Contract written and tested in the simulator; not deployed yet.
 
 ## What's next
 
 - **Selective disclosure in the circuit.** Wire age range and average spend into the circuit, tied to a persistent pseudonym. A store can then recognize a returning customer and reward them with discounts, gifts or exclusive offers, without ever learning who they are. Sharing always stays opt-in: the customer decides what to reveal and to whom.
-- **Campaigns.** A store defines a target category and a signal threshold, and the campaign activates automatically once enough signals land.
+- **Your receipt is your credential.** A store publishes an offer and says who it is looking for: what they bought, which size, where. The customer's phone checks in private whether a purchase of theirs qualifies, and a ZK proof says "I hold a verified purchase that meets this" without revealing which one or who they are. No customer list, no data broker, and the discount goes to the customer. The same building block gives verified anonymous reviews.
 - **Stronger unlinkability.** Move sealed receipts into their own Merkle tree, so the customer proves membership with a nullifier instead of revealing the commitment.
 - **Point of sale integrations.** Plug into the systems stores already use, like Shopify. A store installs an app, and from then on every checkout seals its receipt automatically and prints or emails the QR. That's how AEGIS stops being a demo and becomes something any shop, from a corner café to an online brand, can switch on in minutes.

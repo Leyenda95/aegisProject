@@ -1,0 +1,327 @@
+import { describe, expect, it } from 'vitest';
+import { Color, pureCircuits, SizeScale, StoreRule, Subcategory } from '../../contract/managed/aegis/contract/index.js';
+import { buildCondition, buildReward } from '../../contract/offer.js';
+import { buildReceipt, receiptToJSON, type ReceiptJSON } from '../../contract/receipt.js';
+import {
+  RequestError,
+  parseApplyRequest, parseAttestRequest, parseCampaignRequest, parseCouponStatusQuery, parseRedeemRequest,
+  parseRegisterStoreRequest, parseReviewRequest, parseSignalRequest,
+} from './requests.js';
+
+const HEX_A = 'ab'.repeat(32);
+const HEX_B = '0f'.repeat(32);
+const bytes = (hex: string) => new Uint8Array(Buffer.from(hex, 'hex'));
+
+/** Recibo de dos líneas tal y como lo devuelve /attest-receipt. */
+const RECEIPT = buildReceipt(bytes(HEX_A), [
+  { subcategory: Subcategory.footwear, qty: 1n, amount: 8999n, color: Color.blue, sizeScale: SizeScale.shoe, size: 42n },
+  { subcategory: Subcategory.cafes, qty: 2n, amount: 650n },
+], 1_700_000_000_000n, bytes(HEX_B));
+const RECEIPT_JSON = receiptToJSON(RECEIPT);
+
+/** El JSON del recibo con un cambio, para probar cada campo inválido. */
+const receiptWith = (change: (r: any) => void): ReceiptJSON => {
+  const copy = JSON.parse(JSON.stringify(RECEIPT_JSON));
+  change(copy);
+  return copy;
+};
+
+describe('parseRegisterStoreRequest', () => {
+  it.each([undefined, null, {}, ''])('sin cuerpo o sin tienda (%j) es la tienda a', (body) => {
+    expect(parseRegisterStoreRequest(body)).toEqual({ store: 'a' });
+  });
+
+  it('acepta la tienda b', () => {
+    expect(parseRegisterStoreRequest({ store: 'b' })).toEqual({ store: 'b' });
+  });
+
+  it.each(['c', 'A', 0, null, ['a']])('rechaza la tienda %j', (store) => {
+    expect(() => parseRegisterStoreRequest({ store })).toThrow(RequestError);
+  });
+});
+
+describe('parseAttestRequest', () => {
+  const shoes = { subcategory: 'footwear', qty: 1, amount: 8999, color: 'blue', size: { scale: 'shoe', value: 42 } };
+
+  it('convierte los nombres de los enums y deja sin color ni talla lo que no los trae', () => {
+    const { store, sponsor, lines } = parseAttestRequest({ lines: [shoes, { subcategory: 'cafes', qty: 2, amount: 650 }] });
+    expect(store).toBe('a');
+    expect(sponsor).toBe(false);
+    expect(lines).toEqual([
+      { subcategory: Subcategory.footwear, qty: 1n, amount: 8999n, color: Color.blue, sizeScale: SizeScale.shoe, size: 42n },
+      { subcategory: Subcategory.cafes, qty: 2n, amount: 650n, color: Color.none, sizeScale: SizeScale.none, size: 0n },
+    ]);
+  });
+
+  it('las líneas sirven tal cual para construir el recibo', () => {
+    const { lines } = parseAttestRequest({ lines: [shoes, { subcategory: 'cafes', qty: 2, amount: 650 }] });
+    const receipt = buildReceipt(bytes(HEX_A), lines, 1_700_000_000_000n, bytes(HEX_B));
+    expect(pureCircuits.receiptCommitment(receipt)).toEqual(pureCircuits.receiptCommitment(RECEIPT));
+  });
+
+  it('lee la tienda y el patrocinio', () => {
+    const parsed = parseAttestRequest({ store: 'b', sponsor: true, lines: [shoes] });
+    expect(parsed.store).toBe('b');
+    expect(parsed.sponsor).toBe(true);
+  });
+
+  it('solo patrocina con sponsor === true', () => {
+    expect(parseAttestRequest({ sponsor: 'yes', lines: [shoes] }).sponsor).toBe(false);
+  });
+
+  it('ordena por importe de mayor a menor y se queda con 8', () => {
+    const raw = Array.from({ length: 10 }, (_, i) => ({ subcategory: 'cafes', qty: 1, amount: (i + 1) * 100 }));
+    const { lines } = parseAttestRequest({ lines: raw });
+    expect(lines.map((l) => l.amount)).toEqual([1000n, 900n, 800n, 700n, 600n, 500n, 400n, 300n]);
+  });
+
+  it('a igual importe, ordena por subcategoría', () => {
+    const { lines } = parseAttestRequest({ lines: [
+      { subcategory: 'tools', qty: 1, amount: 500 },
+      { subcategory: 'mobile', qty: 1, amount: 500 },
+    ] });
+    expect(lines.map((l) => l.subcategory)).toEqual([Subcategory.mobile, Subcategory.tools]);
+  });
+
+  it('redondea unidades e importe', () => {
+    const { lines } = parseAttestRequest({ lines: [{ subcategory: 'cafes', qty: 2.4, amount: 649.6 }] });
+    expect(lines[0]).toMatchObject({ qty: 2n, amount: 650n });
+  });
+
+  it('acepta talla de ropa y color "none"', () => {
+    const { lines } = parseAttestRequest({ lines: [
+      { subcategory: 'tops', qty: 1, amount: 100, color: 'none', size: { scale: 'apparel', value: 0 } },
+    ] });
+    expect(lines[0]).toMatchObject({ color: Color.none, sizeScale: SizeScale.apparel, size: 0n });
+  });
+
+  it.each<[string, unknown]>([
+    ['sin cuerpo', undefined],
+    ['sin líneas', {}],
+    ['líneas vacías', { lines: [] }],
+    ['líneas que no son una lista', { lines: 'x' }],
+    ['línea que no es un objeto', { lines: [null] }],
+    ['subcategoría desconocida', { lines: [{ ...shoes, subcategory: 'boats' }] }],
+    // Un enum de TypeScript también se indexa por número ("0" -> "mobile").
+    ['subcategoría por índice', { lines: [{ ...shoes, subcategory: '0' }] }],
+    ['subcategoría numérica', { lines: [{ ...shoes, subcategory: 0 }] }],
+    ['subcategoría heredada de Object', { lines: [{ ...shoes, subcategory: 'toString' }] }],
+    ['unidades a cero', { lines: [{ ...shoes, qty: 0 }] }],
+    ['unidades que redondean a cero', { lines: [{ ...shoes, qty: 0.2 }] }],
+    ['unidades que no caben en 16 bits', { lines: [{ ...shoes, qty: 65536 }] }],
+    ['unidades en texto', { lines: [{ ...shoes, qty: '1' }] }],
+    ['importe negativo', { lines: [{ ...shoes, amount: -1 }] }],
+    ['importe no finito', { lines: [{ ...shoes, amount: Infinity }] }],
+    ['importe demasiado grande', { lines: [{ ...shoes, amount: 2 ** 60 }] }],
+    ['color desconocido', { lines: [{ ...shoes, color: 'teal' }] }],
+    ['color por índice', { lines: [{ ...shoes, color: '1' }] }],
+    ['escala de talla desconocida', { lines: [{ ...shoes, size: { scale: 'none', value: 1 } }] }],
+    ['talla fuera de rango', { lines: [{ ...shoes, size: { scale: 'shoe', value: 256 } }] }],
+    ['talla con decimales', { lines: [{ ...shoes, size: { scale: 'shoe', value: 42.5 } }] }],
+    ['talla que no es un objeto', { lines: [{ ...shoes, size: 42 }] }],
+    ['tienda desconocida', { store: 'z', lines: [shoes] }],
+  ])('rechaza %s', (_name, body) => {
+    expect(() => parseAttestRequest(body)).toThrow(RequestError);
+  });
+});
+
+describe('parseSignalRequest', () => {
+  const body = { receipt: RECEIPT_JSON, customerKey: HEX_A, creditRand: HEX_B };
+
+  it('reconstruye el recibo con el mismo compromiso y lee las claves', () => {
+    const parsed = parseSignalRequest(body);
+    expect(pureCircuits.receiptCommitment(parsed.receipt)).toEqual(pureCircuits.receiptCommitment(RECEIPT));
+    expect(parsed.customerKey).toEqual(bytes(HEX_A));
+    expect(parsed.creditRand).toEqual(bytes(HEX_B));
+    expect(parsed.sponsor).toBe(false);
+  });
+
+  it('acepta hex en mayúsculas', () => {
+    expect(parseSignalRequest({ ...body, customerKey: HEX_A.toUpperCase() }).customerKey).toEqual(bytes(HEX_A));
+  });
+
+  it.each<[string, unknown]>([
+    ['sin cuerpo', undefined],
+    ['sin recibo', { ...body, receipt: undefined }],
+    ['sin clave del cliente', { ...body, customerKey: undefined }],
+    ['clave corta', { ...body, customerKey: 'abcd' }],
+    ['clave con 0x', { ...body, customerKey: `0x${HEX_A.slice(2)}` }],
+    ['clave que no es hex', { ...body, customerKey: 'zz'.repeat(32) }],
+    ['sin aleatoriedad del crédito', { ...body, creditRand: undefined }],
+    ['aleatoriedad que no es texto', { ...body, creditRand: 7 }],
+  ])('rechaza %s', (_name, bad) => {
+    expect(() => parseSignalRequest(bad)).toThrow(RequestError);
+  });
+
+  it.each<[string, (r: any) => void]>([
+    ['tienda que no es hex de 32 bytes', (r) => { r.store = 'ab'; }],
+    ['nonce que no es hex de 32 bytes', (r) => { r.nonce = 'xyz'; }],
+    ['timestamp numérico', (r) => { r.timestamp = 1; }],
+    ['timestamp negativo', (r) => { r.timestamp = '-1'; }],
+    ['timestamp que no cabe en 64 bits', (r) => { r.timestamp = (2n ** 64n).toString(); }],
+    ['sin líneas', (r) => { r.lines = []; }],
+    ['más de 8 líneas', (r) => { r.lines = Array.from({ length: 9 }, () => r.lines[0]); }],
+    ['líneas que no son una lista', (r) => { r.lines = {}; }],
+    ['subcategoría fuera del enum', (r) => { r.lines[0].subcategory = 25; }],
+    ['subcategoría por nombre', (r) => { r.lines[0].subcategory = 'footwear'; }],
+    ['color fuera del enum', (r) => { r.lines[0].color = 14; }],
+    ['escala de talla fuera del enum', (r) => { r.lines[0].sizeScale = 3; }],
+    ['talla fuera de rango', (r) => { r.lines[0].size = 256; }],
+    ['unidades fuera de rango', (r) => { r.lines[0].qty = 65536; }],
+    ['unidades con decimales', (r) => { r.lines[0].qty = 1.5; }],
+    ['importe numérico', (r) => { r.lines[0].amount = 8999; }],
+    ['importe que no es un entero', (r) => { r.lines[0].amount = '89.99'; }],
+    ['importe que no cabe en 64 bits', (r) => { r.lines[0].amount = (2n ** 64n).toString(); }],
+  ])('rechaza un recibo con %s', (_name, change) => {
+    expect(() => parseSignalRequest({ ...body, receipt: receiptWith(change) })).toThrow(RequestError);
+  });
+
+  it('el error de un recibo inválido no repite sus valores', () => {
+    const receipt = receiptWith((r) => { r.lines[0].amount = 'secreto-123'; });
+    expect(() => parseSignalRequest({ ...body, receipt })).toThrow(/^(?!.*secreto-123)/);
+  });
+});
+
+describe('parseCampaignRequest', () => {
+  it('sin requisitos: condición vacía, tienda a y sin caducidad', () => {
+    expect(parseCampaignRequest({ condition: {}, discount: 15 })).toEqual({
+      store: 'a', condition: buildCondition(), reward: buildReward(), discount: 15n, expiry: 0n, sponsor: false,
+    });
+  });
+
+  it('lee todos los requisitos', () => {
+    const parsed = parseCampaignRequest({
+      store: 'b',
+      condition: {
+        subcategory: Subcategory.footwear, color: Color.blue, size: { scale: SizeScale.shoe, min: 41, max: 43 },
+        minAmount: '5000', purchasedAfter: '1700000000000', store: StoreRule.other,
+      },
+      reward: { subcategory: Subcategory.outerwear, color: Color.black },
+      discount: 100,
+      expiry: '1800000000000',
+      sponsor: true,
+    });
+    expect(parsed).toEqual({
+      store: 'b',
+      condition: buildCondition({
+        subcategory: Subcategory.footwear, color: Color.blue, size: { scale: SizeScale.shoe, min: 41n, max: 43n },
+        minAmount: 5000n, purchasedAfter: 1_700_000_000_000n, store: StoreRule.other,
+      }),
+      reward: buildReward({ subcategory: Subcategory.outerwear, color: Color.black }),
+      discount: 100n,
+      expiry: 1_800_000_000_000n,
+      sponsor: true,
+    });
+  });
+
+  it('la subcategoría 0 cuenta como requisito', () => {
+    expect(parseCampaignRequest({ condition: { subcategory: 0 }, discount: 1 }).condition.subcategory)
+      .toEqual({ is_some: true, value: Subcategory.mobile });
+  });
+
+  it.each<[string, unknown]>([
+    ['sin cuerpo', undefined],
+    ['sin condición', { discount: 10 }],
+    ['condición que no es un objeto', { condition: 'x', discount: 10 }],
+    ['sin descuento', { condition: {} }],
+    ['descuento 0', { condition: {}, discount: 0 }],
+    ['descuento 101', { condition: {}, discount: 101 }],
+    ['descuento con decimales', { condition: {}, discount: 10.5 }],
+    ['descuento en texto', { condition: {}, discount: '10' }],
+    ['caducidad numérica', { condition: {}, discount: 10, expiry: 5 }],
+    ['caducidad que no es un entero', { condition: {}, discount: 10, expiry: 'mañana' }],
+    ['tienda desconocida', { store: 'c', condition: {}, discount: 10 }],
+    ['subcategoría fuera del enum', { condition: { subcategory: 25 }, discount: 10 }],
+    ['subcategoría por nombre', { condition: { subcategory: 'footwear' }, discount: 10 }],
+    ['color fuera del enum', { condition: { color: -1 }, discount: 10 }],
+    ['talla sin escala', { condition: { size: { scale: 0, min: 1, max: 2 } }, discount: 10 }],
+    ['talla con escala desconocida', { condition: { size: { scale: 3, min: 1, max: 2 } }, discount: 10 }],
+    ['rango de tallas vacío', { condition: { size: { scale: 1, min: 43, max: 41 } }, discount: 10 }],
+    ['talla fuera de rango', { condition: { size: { scale: 1, min: 0, max: 256 } }, discount: 10 }],
+    ['importe mínimo numérico', { condition: { minAmount: 5000 }, discount: 10 }],
+    ['fecha mínima negativa', { condition: { purchasedAfter: '-5' }, discount: 10 }],
+    ['regla de tienda fuera del enum', { condition: { store: 3 }, discount: 10 }],
+  ])('rechaza %s', (_name, body) => {
+    expect(() => parseCampaignRequest(body)).toThrow(RequestError);
+  });
+});
+
+describe('parseApplyRequest', () => {
+  const body = { campaignId: '3', receipt: RECEIPT_JSON, customerSecret: HEX_B };
+
+  it('lee la campaña, el recibo y el secreto', () => {
+    const parsed = parseApplyRequest({ ...body, sponsor: true });
+    expect(parsed.campaignId).toBe(3n);
+    expect(pureCircuits.receiptCommitment(parsed.receipt)).toEqual(pureCircuits.receiptCommitment(RECEIPT));
+    expect(parsed.customerSecret).toEqual(bytes(HEX_B));
+    expect(parsed.sponsor).toBe(true);
+  });
+
+  it.each<[string, unknown]>([
+    ['sin cuerpo', undefined],
+    ['campaña numérica', { ...body, campaignId: 3 }],
+    ['campaña que no es un entero', { ...body, campaignId: '3.5' }],
+    ['campaña vacía', { ...body, campaignId: '' }],
+    ['campaña que no cabe en 64 bits', { ...body, campaignId: (2n ** 64n).toString() }],
+    ['sin recibo', { ...body, receipt: null }],
+    ['sin secreto', { ...body, customerSecret: undefined }],
+    ['secreto corto', { ...body, customerSecret: '00' }],
+  ])('rechaza %s', (_name, bad) => {
+    expect(() => parseApplyRequest(bad)).toThrow(RequestError);
+  });
+
+  it('el error de un secreto inválido no lo repite', () => {
+    expect(() => parseApplyRequest({ ...body, customerSecret: 'mi-secreto' })).toThrow(/^(?!.*mi-secreto)/);
+  });
+});
+
+describe('parseRedeemRequest', () => {
+  it('lee la campaña y la llave del cupón', () => {
+    expect(parseRedeemRequest({ campaignId: '0', key: HEX_A })).toEqual({ campaignId: 0n, key: bytes(HEX_A), sponsor: false });
+  });
+
+  it.each<[string, unknown]>([
+    ['sin cuerpo', undefined],
+    ['sin campaña', { key: HEX_A }],
+    ['sin llave', { campaignId: '0' }],
+    ['llave corta', { campaignId: '0', key: 'ab' }],
+  ])('rechaza %s', (_name, bad) => {
+    expect(() => parseRedeemRequest(bad)).toThrow(RequestError);
+  });
+});
+
+describe('parseCouponStatusQuery', () => {
+  it('lee la campaña y la llave de la URL', () => {
+    expect(parseCouponStatusQuery(new URLSearchParams(`campaign=12&key=${HEX_A}`))).toEqual({ campaignId: 12n, key: bytes(HEX_A) });
+  });
+
+  it.each(['', 'campaign=1', `key=${HEX_A}`, `campaign=x&key=${HEX_A}`, 'campaign=1&key=abc'])('rechaza "%s"', (query) => {
+    expect(() => parseCouponStatusQuery(new URLSearchParams(query))).toThrow(RequestError);
+  });
+});
+
+describe('parseReviewRequest', () => {
+  const body = { store: HEX_A, stars: 4, receipt: RECEIPT_JSON, customerSecret: HEX_B };
+
+  it('lee la tienda, las estrellas, el recibo y el secreto', () => {
+    const parsed = parseReviewRequest(body);
+    expect(parsed.store).toEqual(bytes(HEX_A));
+    expect(parsed.stars).toBe(4n);
+    expect(pureCircuits.receiptCommitment(parsed.receipt)).toEqual(pureCircuits.receiptCommitment(RECEIPT));
+    expect(parsed.customerSecret).toEqual(bytes(HEX_B));
+    expect(parsed.sponsor).toBe(false);
+  });
+
+  it.each<[string, unknown]>([
+    ['sin cuerpo', undefined],
+    ['tienda por id en vez de clave pública', { ...body, store: 'a' }],
+    ['0 estrellas', { ...body, stars: 0 }],
+    ['6 estrellas', { ...body, stars: 6 }],
+    ['estrellas con decimales', { ...body, stars: 4.5 }],
+    ['estrellas en texto', { ...body, stars: '4' }],
+    ['sin recibo', { ...body, receipt: undefined }],
+    ['sin secreto', { ...body, customerSecret: undefined }],
+  ])('rechaza %s', (_name, bad) => {
+    expect(() => parseReviewRequest(bad)).toThrow(RequestError);
+  });
+});

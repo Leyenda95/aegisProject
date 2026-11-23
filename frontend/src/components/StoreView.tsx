@@ -1,19 +1,21 @@
 ﻿import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import QRCode from 'qrcode';
-import { CATEGORIES, CATEGORY_LABELS, SUBCATEGORY_LABELS, type Category, type Lang } from '../api.ts';
+import { CATEGORY_LABELS, SUBCATEGORY_LABELS, type Category, type Lang } from '../api.ts';
 import { attestReceipt, explainTxError, type ReceiptJSON } from '../lace.ts';
 import { NETWORK_ID } from '../chainConfig.ts';
 import { explorerTxUrl } from '../explorer.ts';
 import { encodeReceiptForQr, receiptLink } from '../receiptCodec.ts';
 import {
-  MAX_RECEIPT_LINES, PRODUCTS, SUBCAT_TO_CATEGORY, cartLinesFrom, cartTotalCents, fitsReceipt, rollupBySubcategory, formatEUR,
+  MAX_RECEIPT_LINES, PRODUCTS, SIZE_OPTIONS, SUBCAT_TO_CATEGORY, cartLinesFrom, cartTotalCents, fitsReceipt, formatEUR,
+  rollupCart, sizeLabel, unitsBySubcategory,
 } from '../catalog.ts';
 import ProductImage from './ProductImage.tsx';
 import { preloadProductImages } from '../productImages.ts';
 import ReceiptTicket from './ReceiptTicket.tsx';
 import StoreRegistry from './StoreRegistry.tsx';
 import InsightsReport from './InsightsReport.tsx';
+import CampaignTool from './CampaignTool.tsx';
 import { T } from '../i18n.ts';
 import { cx } from '../cx.ts';
 import { addReceipt, useVault } from '../vault.ts';
@@ -55,13 +57,17 @@ export default function StoreView({ lang, onGoToUser, onNewSale }: Props) {
   const basketFocus = useTourFocus('basket');
   const receiptFocus = useTourFocus('receipt');
   const toolsFocus = useTourFocus('tools');
+  const reportFocus = useTourFocus('report');
+  const campaignFocus = useTourFocus('campaign');
   const inTour = useTourStep() !== null;
   useEffect(() => {
-    if (toolsFocus === 'selected') setStoreToolsOpen(true);
-  }, [toolsFocus]);
+    if (toolsFocus === 'selected' || reportFocus === 'selected' || campaignFocus === 'selected') setStoreToolsOpen(true);
+  }, [toolsFocus, reportFocus, campaignFocus]);
 
   const [browseCat, setBrowseCat] = useState<Category>('fashion');
   const [cart, setCart] = useState<Record<string, number>>({});
+  // Talla elegida de cada producto de la cesta que la tiene (sin elegir, la de por defecto).
+  const [sizes, setSizes] = useState<Record<string, number>>({});
   const [posSelling, setPosSelling] = useState(false);
   const [posError, setPosError] = useState<string | null>(null);
   const [posReceipt, setPosReceipt] = useState<ReceiptJSON | null>(null);
@@ -75,11 +81,11 @@ export default function StoreView({ lang, onGoToUser, onNewSale }: Props) {
   const vault = useVault();
   const reportFlow = useReportFlow();
 
-  const cartLines = cartLinesFrom(cart);
+  const cartLines = cartLinesFrom(cart, sizes);
   const cartCount = cartLines.reduce((n, l) => n + l.qty, 0);
   const totalCents = cartTotalCents(cartLines);
-  const rollup = rollupBySubcategory(cartLines);
-  const sealedSummary = rollup.map(r => `${subLabel[r.subcategory]} ×${r.qty}`).join(' · ');
+  const rollup = rollupCart(cartLines);
+  const sealedSummary = unitsBySubcategory(rollup).map(r => `${subLabel[r.subcategory]} ×${r.qty}`).join(' · ');
   const receiptFull = rollup.length >= MAX_RECEIPT_LINES;
 
   // Con el recibo lleno, la vista baja a la cesta para cobrar.
@@ -113,19 +119,29 @@ export default function StoreView({ lang, onGoToUser, onNewSale }: Props) {
     });
   }
 
+  /** Cambia la talla de un producto de la cesta, salvo que abra una línea que ya no cabe en el recibo. */
+  function chooseSize(id: string, size: number) {
+    const next = { ...sizes, [id]: size };
+    if (rollupCart(cartLinesFrom(cart, next)).length <= MAX_RECEIPT_LINES) setSizes(next);
+  }
+
   async function handleCheckout() {
     if ((!lace && !sponsored) || cartLines.length === 0 || confirmingMsg) return;
     setPosSelling(true);
     setPosError(null);
     try {
-      // Se sella una línea por subcategoría (rollup). El desglose por
+      // Se sella una línea por subcategoría, color y talla (rollup). El desglose por
       // producto viaja en el QR solo para pintar el ticket original.
       // No resuelve hasta que attestReceipt está confirmado on-chain (ver
       // pollUntil en lace.ts), así que al volver ya se puede publicar la
       // señal sin el assert de "Receipt not attested by a registered store".
       const { receipt, sponsored: paidBySponsor, txHash } = await attestReceipt(
         lace,
-        rollup.map(r => ({ subcategory: r.subcategory, qty: r.qty, amount: r.amountCents })),
+        rollup.map(r => ({
+          subcategory: r.subcategory, qty: r.qty, amount: r.amountCents,
+          ...(r.color !== 'none' ? { color: r.color } : {}),
+          ...(r.size ? { size: r.size } : {}),
+        })),
         lang,
         () => setConfirmingMsg(t.confirmSealing),
       );
@@ -154,6 +170,7 @@ export default function StoreView({ lang, onGoToUser, onNewSale }: Props) {
     setPosTxUrl(null);
     setPosError(null);
     setCart({});
+    setSizes({});
   }
 
   // En cuanto la señal de este mismo ticket se publica desde el móvil, ya no
@@ -249,7 +266,7 @@ export default function StoreView({ lang, onGoToUser, onNewSale }: Props) {
                       <div className={styles.productName}>{prod.name[lang]}</div>
                       <div className={styles.productPrice}>{formatEUR(prod.priceCents, lang)}</div>
                       {qty === 0 ? (
-                        <button className={styles.addBtn} onClick={() => addToCart(prod.id)} disabled={!fitsReceipt(rollup, prod.subcategory)}>
+                        <button className={styles.addBtn} onClick={() => addToCart(prod.id)} disabled={!fitsReceipt(rollup, { product: prod, qty: 1, size: sizes[prod.id] })}>
                           {t.posAdd}
                         </button>
                       ) : (
@@ -282,6 +299,16 @@ export default function StoreView({ lang, onGoToUser, onNewSale }: Props) {
                       <span className={styles.basketItem}>
                         {l.qty}× {l.product.name[lang]}
                       </span>
+                      {l.product.sizeKind && (
+                        <select
+                          className={styles.sizeSelect} value={l.size} aria-label={t.posSize(l.product.name[lang])}
+                          onChange={e => chooseSize(l.product.id, Number(e.target.value))}
+                        >
+                          {SIZE_OPTIONS[l.product.sizeKind].map(v => (
+                            <option key={v} value={v}>{sizeLabel(l.product.sizeKind!, v)}</option>
+                          ))}
+                        </select>
+                      )}
                       <span>{formatEUR(l.product.priceCents * l.qty, lang)}</span>
                       <button className={styles.removeBtn} onClick={() => setQty(l.product.id, 0)} aria-label={t.posRemove(l.product.name[lang])}>✕</button>
                     </div>
@@ -327,35 +354,7 @@ export default function StoreView({ lang, onGoToUser, onNewSale }: Props) {
           <div className={styles.toolsBody}>
             <InsightsReport lang={lang} />
 
-            {/* Crear campaña: se enseña apagado para que se vea en qué se
-                está trabajando, pero aún no funciona. Sin opacity en el
-                contenedor (afectaría también a "Próximamente"): el título y
-                el formulario llevan la suya, y la insignia se ve nítida. */}
-            <div className={cx(styles.tool, styles.campaignTool)}>
-              <div className={styles.campaignHeader}>
-                <h3 className={cx(styles.toolTitle, styles.dimmed)}>{t.campaignTitle}</h3>
-                <span className={styles.soon}>{t.campaignSoon}</span>
-              </div>
-              <fieldset className={cx(styles.campaignFields, styles.dimmed)} disabled>
-                <div className={styles.campaignGrid}>
-                  <div>
-                    <label>{t.campaignTargetLabel}</label>
-                    <select defaultValue="electronics">
-                      {CATEGORIES.map(c => <option key={c} value={c}>{catLabel[c]}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label>{t.campaignMinLabel}</label>
-                    <input type="number" min={1} defaultValue={2} />
-                  </div>
-                </div>
-                <div>
-                  <label>{t.campaignMessageLabel}</label>
-                  <input type="text" placeholder={t.campaignMessagePlaceholder} />
-                </div>
-                <button className={styles.campaignSubmit} type="button">{t.campaignSubmit}</button>
-              </fieldset>
-            </div>
+            <CampaignTool lang={lang} />
           </div>
         )}
       </div>

@@ -50,7 +50,7 @@ export function Receipt({ x, y, w, h, strong }: { x: number; y: number; w: numbe
   return (
     <Node x={x} y={y} w={w} h={h}>
       <Bar x={14} y={14} w={Math.round(w * 0.36)} />
-      <line x1={14} x2={w - 14} y1={30} y2={30} stroke="var(--art-line)" strokeOpacity={0.35} strokeDasharray="3 4" />
+      <Perforation x1={14} x2={w - 14} y={30} />
       {Array.from({ length: rows }, (_, i) => {
         const on = i === strong;
         return (
@@ -63,7 +63,7 @@ export function Receipt({ x, y, w, h, strong }: { x: number; y: number; w: numbe
           </g>
         );
       })}
-      <line x1={14} x2={w - 14} y1={h - 34} y2={h - 34} stroke="var(--art-line)" strokeOpacity={0.35} strokeDasharray="3 4" />
+      <Perforation x1={14} x2={w - 14} y={h - 34} />
       <Bar x={14} y={h - 24} w={26} />
       <Bar x={w - 44} y={h - 24} w={30} />
     </Node>
@@ -122,4 +122,32 @@ export function QrGrid({ x, y, size }: { x: number; y: number; size: number }) {
       ))}
     </g>
   );
+}
+
+/** Marca de «hecho» en un círculo: verificado, cumple, canjeado. */
+export function CheckBadge({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <circle r={10} fill="var(--art-badge)" />
+      <path d="M-4.2 0.4 L-1.2 3.4 L4.4 -2.8" fill="none" stroke="var(--art-on-badge)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </g>
+  );
+}
+
+/** Texto corto en un círculo, con la letra de los números: el «%» de una oferta, el «1×» de un cupón. */
+export function TextBadge({ x, y, r, children }: { x: number; y: number; r: number; children: string }) {
+  const size = r * (children.length > 1 ? 0.82 : 1.05);
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <circle r={r} fill="var(--art-badge)" />
+      <text y={size * 0.35} textAnchor="middle" fontFamily="var(--font-mono)" fontSize={size} fontWeight={600} fill="var(--art-on-badge)">
+        {children}
+      </text>
+    </g>
+  );
+}
+
+/** Línea de corte punteada de un recibo, una oferta o un cupón (coordenadas del nodo). */
+export function Perforation({ x1, x2, y }: { x1: number; x2: number; y: number }) {
+  return <line x1={x1} x2={x2} y1={y} y2={y} stroke="var(--art-line)" strokeOpacity={0.35} strokeDasharray="3 4" />;
 }

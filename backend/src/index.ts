@@ -8,7 +8,8 @@ import { createServer } from './api.js';
 import { startProofServerWarmup } from './proofWarmup.js';
 
 const NETWORK = process.env['MIDNIGHT_NETWORK'] ?? 'local';
-const ADDRESS_FILE = `.contract-address-${NETWORK}`;
+// Rama experimental: su contrato va en su propio archivo, y el de main no se toca.
+const ADDRESS_FILE = `.contract-address-${NETWORK}-experimental`;
 
 const logger = pino({ level: 'info', transport: { target: 'pino-pretty' } });
 

@@ -1,0 +1,46 @@
+/* Valorar la tienda, bajo una compra propia ya publicada (ver StoreReview.tsx). */
+.root {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+
+.label {
+  font-size: var(--text-xs);
+  color: var(--ink-dim);
+}
+
+.stars {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.star {
+  padding: 0 2px;
+  font-size: var(--text-lg);
+  line-height: 1;
+  color: var(--line);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.star[data-on],
+.stars:not(:has(:disabled)) .star:hover,
+.stars:not(:has(:disabled)) .star:has(~ .star:hover) {
+  color: var(--accent-strong);
+}
+
+.star:disabled {
+  cursor: default;
+}
+
+.error {
+  flex-basis: 100%;
+  font-size: var(--text-xs);
+  color: var(--warn-ink);
+}

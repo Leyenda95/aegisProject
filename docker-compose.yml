@@ -1,11 +1,12 @@
 # Midnight local development network (node + indexer + proof server)
-# Generated: 2026-08-21
+# Versiones de la pila Ledger 9 (matriz de compatibilidad del 9-11-2026):
+# nodo 2.1.101, indexer 4.4.101 y proof server 9.0.0.
 
 name: aegis-devnet
 
 services:
   node:
-    image: midnightntwrk/midnight-node:0.22.5
+    image: midnightntwrk/midnight-node:2.1.101
     container_name: aegis-devnet-node
     ports:
       - '9944:9944'
@@ -20,7 +21,7 @@ services:
       SIDECHAIN_BLOCK_BENEFICIARY: '04bcf7ad3be7a5c790460be82a713af570f22e0f801f6659ab8e84a52be6969e'
 
   indexer:
-    image: midnightntwrk/indexer-standalone:4.2.1
+    image: midnightntwrk/indexer-standalone:4.4.101
     container_name: aegis-devnet-indexer
     ports:
       - '8088:8088'
@@ -32,6 +33,12 @@ services:
       APP__INFRA__PUB_SUB__PASSWORD: 'indexer'
       APP__INFRA__LEDGER_STATE_STORAGE__PASSWORD: 'indexer'
       APP__INFRA__SECRET: '303132333435363738393031323334353637383930313233343536373839303132'
+      # Desde la 4.3 el indexer lleva dentro el de SPO, que exige una clave de
+      # Blockfrost aunque no se use: vale cualquier texto. En local no hay
+      # nodo de SPO al que conectarse, y cuando se cansa de reintentar apaga
+      # el indexer entero; con 24 h entre intentos aguanta toda la sesión.
+      APP__INFRA__SPO_NODE__BLOCKFROST_ID: 'dummy-not-using-spo'
+      APP__INFRA__SPO_NODE__RECONNECT_MAX_DELAY: '24h'
     healthcheck:
       test: ['CMD-SHELL', 'cat /var/run/indexer-standalone/running']
       interval: 10s
@@ -43,7 +50,7 @@ services:
         condition: service_healthy
 
   proof-server:
-    image: midnightntwrk/proof-server:9.0.0
+    image: midnightntwrk/proof-server:9.0.2
     container_name: aegis-devnet-proof-server
     command: ['midnight-proof-server -v']
     ports:

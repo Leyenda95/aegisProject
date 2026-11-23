@@ -1,0 +1,212 @@
+/* Pestaña Ofertas del móvil (ver OffersPanel.tsx). */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Resaltada en el tour: el marco va por su borde, así que deja aire para que no pise el texto. */
+.panel[data-tour="selected"] { padding: 12px; }
+
+.intro {
+  margin: 0 0 2px;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--ink-dim);
+}
+
+.empty {
+  margin: 0;
+  padding: 18px 16px;
+  font-size: var(--text-sm);
+  text-align: center;
+  color: var(--ink-dim);
+  border: 1.5px dashed var(--line);
+  border-radius: 18px;
+}
+
+.offer {
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+/* Con el cupón en la mano, la tarjeta se distingue de las demás. */
+.offerCoupon {
+  border-color: var(--accent-strong);
+  background: var(--accent-wash);
+}
+
+.offerDone {
+  opacity: 0.7;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.store {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--ink-bright);
+}
+
+.rating {
+  font-family: var(--font-body);
+  font-size: var(--text-3xs);
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.discount {
+  flex-shrink: 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  white-space: nowrap;
+  color: var(--accent-strong);
+}
+
+.proveLabel {
+  margin-top: 12px;
+  font-size: var(--text-3xs);
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.clauses {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.clauses li {
+  padding-left: 14px;
+  position: relative;
+}
+
+.clauses li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.55em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-strong);
+}
+
+.action {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.eligible {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+
+.offerDone .eligible {
+  margin-top: 12px;
+}
+
+.hidden,
+.note,
+.applications {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--ink-dim);
+}
+
+.note {
+  margin-top: 12px;
+}
+
+.applications {
+  margin-top: 10px;
+}
+
+.apply {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--on-accent);
+  background: var(--accent-fill);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.apply:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.error {
+  margin: 10px 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--warn-ink);
+}
+
+.coupon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px dashed var(--accent-strong);
+  border-radius: 12px;
+}
+
+.qr {
+  display: block;
+  border-radius: 8px;
+}
+
+.code {
+  max-width: 100%;
+  font-size: var(--text-3xs);
+  overflow-wrap: anywhere;
+  color: var(--ink-dim);
+}
+
+/* Lo que ofrece la tienda: «En abrigos de color negro», bajo la tienda y el descuento. */
+.reward {
+  margin: -4px 0 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink-bright);
+}

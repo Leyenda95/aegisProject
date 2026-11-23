@@ -1,7 +1,8 @@
 {
-  "compiler-version": "0.31.1",
-  "language-version": "0.23.0",
-  "runtime-version": "0.16.0",
+  "compiler-version": "0.36.0",
+  "compiler-commit": "b5d9e4dfc532fe47011c4f6296e254f4853eb469",
+  "language-version": "0.28.0",
+  "runtime-version": "0.21.0",
   "circuits": [
     {
       "name": "storePublicKey",
@@ -10,6 +11,24 @@
       "arguments": [
         {
           "name": "sk",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "customerPublicKey",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "secret",
           "type": {
             "type-name": "Bytes",
             "length": 32
@@ -33,13 +52,20 @@
             "name": "Receipt",
             "elements": [
               {
+                "name": "store",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              },
+              {
                 "name": "lines",
                 "type": {
                   "type-name": "Vector",
                   "length": 8,
                   "type": {
                     "type-name": "Struct",
-                    "name": "SubcatLine",
+                    "name": "ReceiptLine",
                     "elements": [
                       {
                         "name": "subcategory",
@@ -73,6 +99,48 @@
                             "tools",
                             "other"
                           ]
+                        }
+                      },
+                      {
+                        "name": "color",
+                        "type": {
+                          "type-name": "Enum",
+                          "name": "Color",
+                          "elements": [
+                            "none",
+                            "black",
+                            "white",
+                            "grey",
+                            "blue",
+                            "red",
+                            "green",
+                            "yellow",
+                            "orange",
+                            "pink",
+                            "purple",
+                            "brown",
+                            "beige",
+                            "multicolor"
+                          ]
+                        }
+                      },
+                      {
+                        "name": "sizeScale",
+                        "type": {
+                          "type-name": "Enum",
+                          "name": "SizeScale",
+                          "elements": [
+                            "none",
+                            "shoe",
+                            "apparel"
+                          ]
+                        }
+                      },
+                      {
+                        "name": "size",
+                        "type": {
+                          "type-name": "Uint",
+                          "maxval": 255
                         }
                       },
                       {
@@ -124,6 +192,696 @@
       }
     },
     {
+      "name": "creditCommitment",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "receipt",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "owner",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "rand",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "creditRand",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "secret",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "receipt",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "couponKey",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "secret",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "campaignId",
+          "type": {
+            "type-name": "Uint",
+            "maxval": 18446744073709551615
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "couponId",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "campaignId",
+          "type": {
+            "type-name": "Uint",
+            "maxval": 18446744073709551615
+          }
+        },
+        {
+          "name": "key",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "meets",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "line",
+          "type": {
+            "type-name": "Struct",
+            "name": "ReceiptLine",
+            "elements": [
+              {
+                "name": "subcategory",
+                "type": {
+                  "type-name": "Enum",
+                  "name": "Subcategory",
+                  "elements": [
+                    "mobile",
+                    "tablet",
+                    "computer",
+                    "camera",
+                    "audio",
+                    "gaming",
+                    "shoes",
+                    "tops",
+                    "bottoms",
+                    "accessories",
+                    "outerwear",
+                    "groceries",
+                    "restaurant",
+                    "cafes",
+                    "fastfood",
+                    "localshops",
+                    "equipment",
+                    "clothing",
+                    "footwear",
+                    "supplements",
+                    "furniture",
+                    "appliances",
+                    "decor",
+                    "tools",
+                    "other"
+                  ]
+                }
+              },
+              {
+                "name": "color",
+                "type": {
+                  "type-name": "Enum",
+                  "name": "Color",
+                  "elements": [
+                    "none",
+                    "black",
+                    "white",
+                    "grey",
+                    "blue",
+                    "red",
+                    "green",
+                    "yellow",
+                    "orange",
+                    "pink",
+                    "purple",
+                    "brown",
+                    "beige",
+                    "multicolor"
+                  ]
+                }
+              },
+              {
+                "name": "sizeScale",
+                "type": {
+                  "type-name": "Enum",
+                  "name": "SizeScale",
+                  "elements": [
+                    "none",
+                    "shoe",
+                    "apparel"
+                  ]
+                }
+              },
+              {
+                "name": "size",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 255
+                }
+              },
+              {
+                "name": "qty",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 65535
+                }
+              },
+              {
+                "name": "amount",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 18446744073709551615
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "purchaseStore",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "timestamp",
+          "type": {
+            "type-name": "Uint",
+            "maxval": 18446744073709551615
+          }
+        },
+        {
+          "name": "campaignStore",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "c",
+          "type": {
+            "type-name": "Struct",
+            "name": "Condition",
+            "elements": [
+              {
+                "name": "subcategory",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "Maybe",
+                  "elements": [
+                    {
+                      "name": "is_some",
+                      "type": {
+                        "type-name": "Boolean"
+                      }
+                    },
+                    {
+                      "name": "value",
+                      "type": {
+                        "type-name": "Enum",
+                        "name": "Subcategory",
+                        "elements": [
+                          "mobile",
+                          "tablet",
+                          "computer",
+                          "camera",
+                          "audio",
+                          "gaming",
+                          "shoes",
+                          "tops",
+                          "bottoms",
+                          "accessories",
+                          "outerwear",
+                          "groceries",
+                          "restaurant",
+                          "cafes",
+                          "fastfood",
+                          "localshops",
+                          "equipment",
+                          "clothing",
+                          "footwear",
+                          "supplements",
+                          "furniture",
+                          "appliances",
+                          "decor",
+                          "tools",
+                          "other"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "color",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "Maybe",
+                  "elements": [
+                    {
+                      "name": "is_some",
+                      "type": {
+                        "type-name": "Boolean"
+                      }
+                    },
+                    {
+                      "name": "value",
+                      "type": {
+                        "type-name": "Enum",
+                        "name": "Color",
+                        "elements": [
+                          "none",
+                          "black",
+                          "white",
+                          "grey",
+                          "blue",
+                          "red",
+                          "green",
+                          "yellow",
+                          "orange",
+                          "pink",
+                          "purple",
+                          "brown",
+                          "beige",
+                          "multicolor"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "sizeScale",
+                "type": {
+                  "type-name": "Enum",
+                  "name": "SizeScale",
+                  "elements": [
+                    "none",
+                    "shoe",
+                    "apparel"
+                  ]
+                }
+              },
+              {
+                "name": "sizeMin",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 255
+                }
+              },
+              {
+                "name": "sizeMax",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 255
+                }
+              },
+              {
+                "name": "minAmount",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 18446744073709551615
+                }
+              },
+              {
+                "name": "purchasedAfter",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 18446744073709551615
+                }
+              },
+              {
+                "name": "store",
+                "type": {
+                  "type-name": "Enum",
+                  "name": "StoreRule",
+                  "elements": [
+                    "any",
+                    "same",
+                    "other"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Boolean"
+      }
+    },
+    {
+      "name": "receiptMeets",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "r",
+          "type": {
+            "type-name": "Struct",
+            "name": "Receipt",
+            "elements": [
+              {
+                "name": "store",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              },
+              {
+                "name": "lines",
+                "type": {
+                  "type-name": "Vector",
+                  "length": 8,
+                  "type": {
+                    "type-name": "Struct",
+                    "name": "ReceiptLine",
+                    "elements": [
+                      {
+                        "name": "subcategory",
+                        "type": {
+                          "type-name": "Enum",
+                          "name": "Subcategory",
+                          "elements": [
+                            "mobile",
+                            "tablet",
+                            "computer",
+                            "camera",
+                            "audio",
+                            "gaming",
+                            "shoes",
+                            "tops",
+                            "bottoms",
+                            "accessories",
+                            "outerwear",
+                            "groceries",
+                            "restaurant",
+                            "cafes",
+                            "fastfood",
+                            "localshops",
+                            "equipment",
+                            "clothing",
+                            "footwear",
+                            "supplements",
+                            "furniture",
+                            "appliances",
+                            "decor",
+                            "tools",
+                            "other"
+                          ]
+                        }
+                      },
+                      {
+                        "name": "color",
+                        "type": {
+                          "type-name": "Enum",
+                          "name": "Color",
+                          "elements": [
+                            "none",
+                            "black",
+                            "white",
+                            "grey",
+                            "blue",
+                            "red",
+                            "green",
+                            "yellow",
+                            "orange",
+                            "pink",
+                            "purple",
+                            "brown",
+                            "beige",
+                            "multicolor"
+                          ]
+                        }
+                      },
+                      {
+                        "name": "sizeScale",
+                        "type": {
+                          "type-name": "Enum",
+                          "name": "SizeScale",
+                          "elements": [
+                            "none",
+                            "shoe",
+                            "apparel"
+                          ]
+                        }
+                      },
+                      {
+                        "name": "size",
+                        "type": {
+                          "type-name": "Uint",
+                          "maxval": 255
+                        }
+                      },
+                      {
+                        "name": "qty",
+                        "type": {
+                          "type-name": "Uint",
+                          "maxval": 65535
+                        }
+                      },
+                      {
+                        "name": "amount",
+                        "type": {
+                          "type-name": "Uint",
+                          "maxval": 18446744073709551615
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "lineCount",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 255
+                }
+              },
+              {
+                "name": "timestamp",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 18446744073709551615
+                }
+              },
+              {
+                "name": "nonce",
+                "type": {
+                  "type-name": "Bytes",
+                  "length": 32
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaignStore",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "c",
+          "type": {
+            "type-name": "Struct",
+            "name": "Condition",
+            "elements": [
+              {
+                "name": "subcategory",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "Maybe",
+                  "elements": [
+                    {
+                      "name": "is_some",
+                      "type": {
+                        "type-name": "Boolean"
+                      }
+                    },
+                    {
+                      "name": "value",
+                      "type": {
+                        "type-name": "Enum",
+                        "name": "Subcategory",
+                        "elements": [
+                          "mobile",
+                          "tablet",
+                          "computer",
+                          "camera",
+                          "audio",
+                          "gaming",
+                          "shoes",
+                          "tops",
+                          "bottoms",
+                          "accessories",
+                          "outerwear",
+                          "groceries",
+                          "restaurant",
+                          "cafes",
+                          "fastfood",
+                          "localshops",
+                          "equipment",
+                          "clothing",
+                          "footwear",
+                          "supplements",
+                          "furniture",
+                          "appliances",
+                          "decor",
+                          "tools",
+                          "other"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "color",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "Maybe",
+                  "elements": [
+                    {
+                      "name": "is_some",
+                      "type": {
+                        "type-name": "Boolean"
+                      }
+                    },
+                    {
+                      "name": "value",
+                      "type": {
+                        "type-name": "Enum",
+                        "name": "Color",
+                        "elements": [
+                          "none",
+                          "black",
+                          "white",
+                          "grey",
+                          "blue",
+                          "red",
+                          "green",
+                          "yellow",
+                          "orange",
+                          "pink",
+                          "purple",
+                          "brown",
+                          "beige",
+                          "multicolor"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "sizeScale",
+                "type": {
+                  "type-name": "Enum",
+                  "name": "SizeScale",
+                  "elements": [
+                    "none",
+                    "shoe",
+                    "apparel"
+                  ]
+                }
+              },
+              {
+                "name": "sizeMin",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 255
+                }
+              },
+              {
+                "name": "sizeMax",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 255
+                }
+              },
+              {
+                "name": "minAmount",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 18446744073709551615
+                }
+              },
+              {
+                "name": "purchasedAfter",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 18446744073709551615
+                }
+              },
+              {
+                "name": "store",
+                "type": {
+                  "type-name": "Enum",
+                  "name": "StoreRule",
+                  "elements": [
+                    "any",
+                    "same",
+                    "other"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Boolean"
+      }
+    },
+    {
       "name": "registerStore",
       "pure": false,
       "proof": true,
@@ -147,13 +905,6 @@
       "pure": false,
       "proof": true,
       "arguments": [
-        {
-          "name": "commitment",
-          "type": {
-            "type-name": "Bytes",
-            "length": 32
-          }
-        }
       ],
       "result-type": {
         "type-name": "Tuple",
@@ -403,14 +1154,343 @@
       }
     },
     {
-      "name": "registerCampaign",
+      "name": "createCampaign",
       "pure": false,
       "proof": true,
       "arguments": [
+        {
+          "name": "condition",
+          "type": {
+            "type-name": "Struct",
+            "name": "Condition",
+            "elements": [
+              {
+                "name": "subcategory",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "Maybe",
+                  "elements": [
+                    {
+                      "name": "is_some",
+                      "type": {
+                        "type-name": "Boolean"
+                      }
+                    },
+                    {
+                      "name": "value",
+                      "type": {
+                        "type-name": "Enum",
+                        "name": "Subcategory",
+                        "elements": [
+                          "mobile",
+                          "tablet",
+                          "computer",
+                          "camera",
+                          "audio",
+                          "gaming",
+                          "shoes",
+                          "tops",
+                          "bottoms",
+                          "accessories",
+                          "outerwear",
+                          "groceries",
+                          "restaurant",
+                          "cafes",
+                          "fastfood",
+                          "localshops",
+                          "equipment",
+                          "clothing",
+                          "footwear",
+                          "supplements",
+                          "furniture",
+                          "appliances",
+                          "decor",
+                          "tools",
+                          "other"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "color",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "Maybe",
+                  "elements": [
+                    {
+                      "name": "is_some",
+                      "type": {
+                        "type-name": "Boolean"
+                      }
+                    },
+                    {
+                      "name": "value",
+                      "type": {
+                        "type-name": "Enum",
+                        "name": "Color",
+                        "elements": [
+                          "none",
+                          "black",
+                          "white",
+                          "grey",
+                          "blue",
+                          "red",
+                          "green",
+                          "yellow",
+                          "orange",
+                          "pink",
+                          "purple",
+                          "brown",
+                          "beige",
+                          "multicolor"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "sizeScale",
+                "type": {
+                  "type-name": "Enum",
+                  "name": "SizeScale",
+                  "elements": [
+                    "none",
+                    "shoe",
+                    "apparel"
+                  ]
+                }
+              },
+              {
+                "name": "sizeMin",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 255
+                }
+              },
+              {
+                "name": "sizeMax",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 255
+                }
+              },
+              {
+                "name": "minAmount",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 18446744073709551615
+                }
+              },
+              {
+                "name": "purchasedAfter",
+                "type": {
+                  "type-name": "Uint",
+                  "maxval": 18446744073709551615
+                }
+              },
+              {
+                "name": "store",
+                "type": {
+                  "type-name": "Enum",
+                  "name": "StoreRule",
+                  "elements": [
+                    "any",
+                    "same",
+                    "other"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "reward",
+          "type": {
+            "type-name": "Struct",
+            "name": "Reward",
+            "elements": [
+              {
+                "name": "subcategory",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "Maybe",
+                  "elements": [
+                    {
+                      "name": "is_some",
+                      "type": {
+                        "type-name": "Boolean"
+                      }
+                    },
+                    {
+                      "name": "value",
+                      "type": {
+                        "type-name": "Enum",
+                        "name": "Subcategory",
+                        "elements": [
+                          "mobile",
+                          "tablet",
+                          "computer",
+                          "camera",
+                          "audio",
+                          "gaming",
+                          "shoes",
+                          "tops",
+                          "bottoms",
+                          "accessories",
+                          "outerwear",
+                          "groceries",
+                          "restaurant",
+                          "cafes",
+                          "fastfood",
+                          "localshops",
+                          "equipment",
+                          "clothing",
+                          "footwear",
+                          "supplements",
+                          "furniture",
+                          "appliances",
+                          "decor",
+                          "tools",
+                          "other"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "color",
+                "type": {
+                  "type-name": "Struct",
+                  "name": "Maybe",
+                  "elements": [
+                    {
+                      "name": "is_some",
+                      "type": {
+                        "type-name": "Boolean"
+                      }
+                    },
+                    {
+                      "name": "value",
+                      "type": {
+                        "type-name": "Enum",
+                        "name": "Color",
+                        "elements": [
+                          "none",
+                          "black",
+                          "white",
+                          "grey",
+                          "blue",
+                          "red",
+                          "green",
+                          "yellow",
+                          "orange",
+                          "pink",
+                          "purple",
+                          "brown",
+                          "beige",
+                          "multicolor"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "discount",
+          "type": {
+            "type-name": "Uint",
+            "maxval": 255
+          }
+        },
+        {
+          "name": "expiry",
+          "type": {
+            "type-name": "Uint",
+            "maxval": 18446744073709551615
+          }
+        }
       ],
       "result-type": {
         "type-name": "Uint",
         "maxval": 18446744073709551615
+      }
+    },
+    {
+      "name": "applyOffer",
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "campaignId",
+          "type": {
+            "type-name": "Uint",
+            "maxval": 18446744073709551615
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      }
+    },
+    {
+      "name": "redeemCoupon",
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "campaignId",
+          "type": {
+            "type-name": "Uint",
+            "maxval": 18446744073709551615
+          }
+        },
+        {
+          "name": "key",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
+      }
+    },
+    {
+      "name": "postReview",
+      "pure": false,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "store",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "stars",
+          "type": {
+            "type-name": "Uint",
+            "maxval": 255
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+        ]
       }
     }
   ],
@@ -492,13 +1572,20 @@
         "name": "Receipt",
         "elements": [
           {
+            "name": "store",
+            "type": {
+              "type-name": "Bytes",
+              "length": 32
+            }
+          },
+          {
             "name": "lines",
             "type": {
               "type-name": "Vector",
               "length": 8,
               "type": {
                 "type-name": "Struct",
-                "name": "SubcatLine",
+                "name": "ReceiptLine",
                 "elements": [
                   {
                     "name": "subcategory",
@@ -532,6 +1619,48 @@
                         "tools",
                         "other"
                       ]
+                    }
+                  },
+                  {
+                    "name": "color",
+                    "type": {
+                      "type-name": "Enum",
+                      "name": "Color",
+                      "elements": [
+                        "none",
+                        "black",
+                        "white",
+                        "grey",
+                        "blue",
+                        "red",
+                        "green",
+                        "yellow",
+                        "orange",
+                        "pink",
+                        "purple",
+                        "brown",
+                        "beige",
+                        "multicolor"
+                      ]
+                    }
+                  },
+                  {
+                    "name": "sizeScale",
+                    "type": {
+                      "type-name": "Enum",
+                      "name": "SizeScale",
+                      "elements": [
+                        "none",
+                        "shoe",
+                        "apparel"
+                      ]
+                    }
+                  },
+                  {
+                    "name": "size",
+                    "type": {
+                      "type-name": "Uint",
+                      "maxval": 255
                     }
                   },
                   {
@@ -571,6 +1700,92 @@
             "type": {
               "type-name": "Bytes",
               "length": 32
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "getCustomerKey",
+      "arguments": [
+      ],
+      "result type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "getCreditRand",
+      "arguments": [
+      ],
+      "result type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "getCustomerSecret",
+      "arguments": [
+      ],
+      "result type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "getCreditPath",
+      "arguments": [
+        {
+          "name": "leaf",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ],
+      "result type": {
+        "type-name": "Struct",
+        "name": "MerkleTreePath",
+        "elements": [
+          {
+            "name": "leaf",
+            "type": {
+              "type-name": "Bytes",
+              "length": 32
+            }
+          },
+          {
+            "name": "path",
+            "type": {
+              "type-name": "Vector",
+              "length": 20,
+              "type": {
+                "type-name": "Struct",
+                "name": "MerkleTreePathEntry",
+                "elements": [
+                  {
+                    "name": "sibling",
+                    "type": {
+                      "type-name": "Struct",
+                      "name": "MerkleTreeDigest",
+                      "elements": [
+                        {
+                          "name": "field",
+                          "type": {
+                            "type-name": "Field"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "goes_left",
+                    "type": {
+                      "type-name": "Boolean"
+                    }
+                  }
+                ]
+              }
             }
           }
         ]
@@ -646,8 +1861,8 @@
     {
       "name": "signalsTablet",
       "index": [
-        1,
-        0
+        0,
+        7
       ],
       "exported": true,
       "storage": "Counter"
@@ -655,8 +1870,8 @@
     {
       "name": "signalsComputer",
       "index": [
-        1,
-        1
+        0,
+        8
       ],
       "exported": true,
       "storage": "Counter"
@@ -664,8 +1879,8 @@
     {
       "name": "signalsCamera",
       "index": [
-        1,
-        2
+        0,
+        9
       ],
       "exported": true,
       "storage": "Counter"
@@ -673,8 +1888,8 @@
     {
       "name": "signalsAudio",
       "index": [
-        1,
-        3
+        0,
+        10
       ],
       "exported": true,
       "storage": "Counter"
@@ -682,8 +1897,8 @@
     {
       "name": "signalsGaming",
       "index": [
-        1,
-        4
+        0,
+        11
       ],
       "exported": true,
       "storage": "Counter"
@@ -691,8 +1906,8 @@
     {
       "name": "signalsShoes",
       "index": [
-        1,
-        5
+        0,
+        12
       ],
       "exported": true,
       "storage": "Counter"
@@ -700,8 +1915,8 @@
     {
       "name": "signalsTops",
       "index": [
-        1,
-        6
+        0,
+        13
       ],
       "exported": true,
       "storage": "Counter"
@@ -709,8 +1924,8 @@
     {
       "name": "signalsBottoms",
       "index": [
-        1,
-        7
+        0,
+        14
       ],
       "exported": true,
       "storage": "Counter"
@@ -719,7 +1934,7 @@
       "name": "signalsAccessories",
       "index": [
         1,
-        8
+        0
       ],
       "exported": true,
       "storage": "Counter"
@@ -728,7 +1943,7 @@
       "name": "signalsOuterwear",
       "index": [
         1,
-        9
+        1
       ],
       "exported": true,
       "storage": "Counter"
@@ -737,7 +1952,7 @@
       "name": "signalsGroceries",
       "index": [
         1,
-        10
+        2
       ],
       "exported": true,
       "storage": "Counter"
@@ -746,7 +1961,7 @@
       "name": "signalsRestaurant",
       "index": [
         1,
-        11
+        3
       ],
       "exported": true,
       "storage": "Counter"
@@ -755,7 +1970,7 @@
       "name": "signalsCafes",
       "index": [
         1,
-        12
+        4
       ],
       "exported": true,
       "storage": "Counter"
@@ -764,7 +1979,7 @@
       "name": "signalsFastfood",
       "index": [
         1,
-        13
+        5
       ],
       "exported": true,
       "storage": "Counter"
@@ -773,7 +1988,7 @@
       "name": "signalsLocalshops",
       "index": [
         1,
-        14
+        6
       ],
       "exported": true,
       "storage": "Counter"
@@ -781,8 +1996,8 @@
     {
       "name": "signalsEquipment",
       "index": [
-        2,
-        0
+        1,
+        7
       ],
       "exported": true,
       "storage": "Counter"
@@ -790,8 +2005,8 @@
     {
       "name": "signalsClothing",
       "index": [
-        2,
-        1
+        1,
+        8
       ],
       "exported": true,
       "storage": "Counter"
@@ -799,8 +2014,8 @@
     {
       "name": "signalsFootwear",
       "index": [
-        2,
-        2
+        1,
+        9
       ],
       "exported": true,
       "storage": "Counter"
@@ -808,8 +2023,8 @@
     {
       "name": "signalsSupplements",
       "index": [
-        2,
-        3
+        1,
+        10
       ],
       "exported": true,
       "storage": "Counter"
@@ -817,8 +2032,8 @@
     {
       "name": "signalsFurniture",
       "index": [
-        2,
-        4
+        1,
+        11
       ],
       "exported": true,
       "storage": "Counter"
@@ -826,8 +2041,8 @@
     {
       "name": "signalsAppliances",
       "index": [
-        2,
-        5
+        1,
+        12
       ],
       "exported": true,
       "storage": "Counter"
@@ -835,8 +2050,8 @@
     {
       "name": "signalsDecor",
       "index": [
-        2,
-        6
+        1,
+        13
       ],
       "exported": true,
       "storage": "Counter"
@@ -844,8 +2059,8 @@
     {
       "name": "signalsTools",
       "index": [
-        2,
-        7
+        1,
+        14
       ],
       "exported": true,
       "storage": "Counter"
@@ -854,7 +2069,7 @@
       "name": "totalSignals",
       "index": [
         2,
-        8
+        0
       ],
       "exported": true,
       "storage": "Counter"
@@ -863,7 +2078,7 @@
       "name": "campaignCount",
       "index": [
         2,
-        9
+        1
       ],
       "exported": true,
       "storage": "Counter"
@@ -872,7 +2087,7 @@
       "name": "isSeeded",
       "index": [
         2,
-        10
+        2
       ],
       "exported": true,
       "storage": "Counter"
@@ -881,7 +2096,7 @@
       "name": "admin",
       "index": [
         2,
-        11
+        3
       ],
       "exported": true,
       "storage": "Cell",
@@ -894,7 +2109,7 @@
       "name": "registeredStores",
       "index": [
         2,
-        12
+        4
       ],
       "exported": true,
       "storage": "HistoricMerkleTree",
@@ -908,7 +2123,7 @@
       "name": "sealedReceipts",
       "index": [
         2,
-        13
+        5
       ],
       "exported": true,
       "storage": "Set",
@@ -921,13 +2136,398 @@
       "name": "usedReceipts",
       "index": [
         2,
-        14
+        6
       ],
       "exported": true,
       "storage": "Set",
       "type": {
         "type-name": "Bytes",
         "length": 32
+      }
+    },
+    {
+      "name": "credits",
+      "index": [
+        2,
+        7
+      ],
+      "exported": true,
+      "storage": "HistoricMerkleTree",
+      "depth": 20,
+      "type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "campaigns",
+      "index": [
+        2,
+        8
+      ],
+      "exported": true,
+      "storage": "Map",
+      "key": {
+        "type-name": "Uint",
+        "maxval": 18446744073709551615
+      },
+      "value": {
+        "type-name": "Struct",
+        "name": "Campaign",
+        "elements": [
+          {
+            "name": "store",
+            "type": {
+              "type-name": "Bytes",
+              "length": 32
+            }
+          },
+          {
+            "name": "condition",
+            "type": {
+              "type-name": "Struct",
+              "name": "Condition",
+              "elements": [
+                {
+                  "name": "subcategory",
+                  "type": {
+                    "type-name": "Struct",
+                    "name": "Maybe",
+                    "elements": [
+                      {
+                        "name": "is_some",
+                        "type": {
+                          "type-name": "Boolean"
+                        }
+                      },
+                      {
+                        "name": "value",
+                        "type": {
+                          "type-name": "Enum",
+                          "name": "Subcategory",
+                          "elements": [
+                            "mobile",
+                            "tablet",
+                            "computer",
+                            "camera",
+                            "audio",
+                            "gaming",
+                            "shoes",
+                            "tops",
+                            "bottoms",
+                            "accessories",
+                            "outerwear",
+                            "groceries",
+                            "restaurant",
+                            "cafes",
+                            "fastfood",
+                            "localshops",
+                            "equipment",
+                            "clothing",
+                            "footwear",
+                            "supplements",
+                            "furniture",
+                            "appliances",
+                            "decor",
+                            "tools",
+                            "other"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "color",
+                  "type": {
+                    "type-name": "Struct",
+                    "name": "Maybe",
+                    "elements": [
+                      {
+                        "name": "is_some",
+                        "type": {
+                          "type-name": "Boolean"
+                        }
+                      },
+                      {
+                        "name": "value",
+                        "type": {
+                          "type-name": "Enum",
+                          "name": "Color",
+                          "elements": [
+                            "none",
+                            "black",
+                            "white",
+                            "grey",
+                            "blue",
+                            "red",
+                            "green",
+                            "yellow",
+                            "orange",
+                            "pink",
+                            "purple",
+                            "brown",
+                            "beige",
+                            "multicolor"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "sizeScale",
+                  "type": {
+                    "type-name": "Enum",
+                    "name": "SizeScale",
+                    "elements": [
+                      "none",
+                      "shoe",
+                      "apparel"
+                    ]
+                  }
+                },
+                {
+                  "name": "sizeMin",
+                  "type": {
+                    "type-name": "Uint",
+                    "maxval": 255
+                  }
+                },
+                {
+                  "name": "sizeMax",
+                  "type": {
+                    "type-name": "Uint",
+                    "maxval": 255
+                  }
+                },
+                {
+                  "name": "minAmount",
+                  "type": {
+                    "type-name": "Uint",
+                    "maxval": 18446744073709551615
+                  }
+                },
+                {
+                  "name": "purchasedAfter",
+                  "type": {
+                    "type-name": "Uint",
+                    "maxval": 18446744073709551615
+                  }
+                },
+                {
+                  "name": "store",
+                  "type": {
+                    "type-name": "Enum",
+                    "name": "StoreRule",
+                    "elements": [
+                      "any",
+                      "same",
+                      "other"
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "reward",
+            "type": {
+              "type-name": "Struct",
+              "name": "Reward",
+              "elements": [
+                {
+                  "name": "subcategory",
+                  "type": {
+                    "type-name": "Struct",
+                    "name": "Maybe",
+                    "elements": [
+                      {
+                        "name": "is_some",
+                        "type": {
+                          "type-name": "Boolean"
+                        }
+                      },
+                      {
+                        "name": "value",
+                        "type": {
+                          "type-name": "Enum",
+                          "name": "Subcategory",
+                          "elements": [
+                            "mobile",
+                            "tablet",
+                            "computer",
+                            "camera",
+                            "audio",
+                            "gaming",
+                            "shoes",
+                            "tops",
+                            "bottoms",
+                            "accessories",
+                            "outerwear",
+                            "groceries",
+                            "restaurant",
+                            "cafes",
+                            "fastfood",
+                            "localshops",
+                            "equipment",
+                            "clothing",
+                            "footwear",
+                            "supplements",
+                            "furniture",
+                            "appliances",
+                            "decor",
+                            "tools",
+                            "other"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "color",
+                  "type": {
+                    "type-name": "Struct",
+                    "name": "Maybe",
+                    "elements": [
+                      {
+                        "name": "is_some",
+                        "type": {
+                          "type-name": "Boolean"
+                        }
+                      },
+                      {
+                        "name": "value",
+                        "type": {
+                          "type-name": "Enum",
+                          "name": "Color",
+                          "elements": [
+                            "none",
+                            "black",
+                            "white",
+                            "grey",
+                            "blue",
+                            "red",
+                            "green",
+                            "yellow",
+                            "orange",
+                            "pink",
+                            "purple",
+                            "brown",
+                            "beige",
+                            "multicolor"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "discount",
+            "type": {
+              "type-name": "Uint",
+              "maxval": 255
+            }
+          },
+          {
+            "name": "expiry",
+            "type": {
+              "type-name": "Uint",
+              "maxval": 18446744073709551615
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "applications",
+      "index": [
+        2,
+        9
+      ],
+      "exported": true,
+      "storage": "Map",
+      "key": {
+        "type-name": "Uint",
+        "maxval": 18446744073709551615
+      },
+      "value": {
+        "type-name": "Counter"
+      }
+    },
+    {
+      "name": "coupons",
+      "index": [
+        2,
+        10
+      ],
+      "exported": true,
+      "storage": "Set",
+      "type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "redeemedCoupons",
+      "index": [
+        2,
+        11
+      ],
+      "exported": true,
+      "storage": "Set",
+      "type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "reviewed",
+      "index": [
+        2,
+        12
+      ],
+      "exported": true,
+      "storage": "Set",
+      "type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "storeReviews",
+      "index": [
+        2,
+        13
+      ],
+      "exported": true,
+      "storage": "Map",
+      "key": {
+        "type-name": "Bytes",
+        "length": 32
+      },
+      "value": {
+        "type-name": "Counter"
+      }
+    },
+    {
+      "name": "storeStars",
+      "index": [
+        2,
+        14
+      ],
+      "exported": true,
+      "storage": "Map",
+      "key": {
+        "type-name": "Bytes",
+        "length": 32
+      },
+      "value": {
+        "type-name": "Counter"
       }
     }
   ]

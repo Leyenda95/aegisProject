@@ -30,7 +30,7 @@ export const storyEs: StoryCopy = {
     welcome: {
       kicker: 'Te damos la bienvenida a',
       title: 'Aegis',
-      body: 'Cada compra dice algo de ti. Hoy el producto no es lo que compras: **eres tú**. ¿Y si el mercado pudiera saber **qué se vende** sin saber **quién lo compra**?',
+      body: 'Cada compra dice algo de ti, y hoy ese dato lo venden otros. ¿Y si el mercado supiera **qué se vende** sin saber **quién lo compra**? ¿Y si las ofertas te encontraran a ti **sin que nadie te busque**?',
     },
     disclaimer: {
       title: 'Antes de empezar',
@@ -38,17 +38,17 @@ export const storyEs: StoryCopy = {
     },
     problem: {
       title: 'Tus compras tienen dueño, y no eres tú',
-      body: 'Cada compra, cada tarjeta de fidelidad, cada clic: intermediarios de datos y grandes plataformas crean **perfiles sobre ti** y los venden al mejor postor. Quien los compra no es el pequeño comercio, que **compite a ciegas**.',
+      body: 'Cada compra, cada tarjeta de fidelidad, cada clic: intermediarios de datos y grandes plataformas crean **perfiles sobre ti** y los venden al mejor postor. El pequeño comercio, que no puede pagarlos, **compite a ciegas**.',
     },
     idea: {
       title: 'Una compra, una señal anónima',
-      body: '*Aegis* convierte cada compra en una **señal anónima**: solo se revela lo que el cliente decide. Sumadas, las señales **dibujan el mercado**. Por separado, no dicen nada de nadie.',
+      body: '*Aegis* convierte cada compra en una **señal anónima**: sumadas, **dibujan el mercado**. Por separado, no dicen nada de nadie. El cliente siempre decide qué se revela.',
     },
     players: {
       title: 'Quién participa',
       body: 'Cinco piezas, cada una con su papel y sin ver más de lo que necesita.',
       items: [
-        { title: 'Tienda', text: 'Cobra y sella el recibo. Demuestra que es una tienda registrada sin mostrar su identidad.' },
+        { title: 'Tienda', text: 'Cobra y sella el recibo sin mostrar su identidad. Publica ofertas con condiciones para llegar a su cliente ideal.' },
         { title: 'Cliente', text: 'Guarda sus tickets en el móvil y decide cuándo publicar la señal y qué se publica.' },
         { title: 'Midnight', text: 'Ejecuta el contrato y verifica las pruebas. Guarda el registro de tiendas y los contadores públicos.' },
         { title: 'Mercado público', text: 'Cualquiera puede ver lo que ocurre en el mercado en tiempo real.' },
@@ -77,6 +77,7 @@ export const storyEs: StoryCopy = {
             'El compromiso del recibo',
             'La información de cada recibo que el cliente decide publicar',
             'Los contadores de cada categoría',
+            'Las ofertas de las tiendas y cuántas personas han aplicado',
           ],
         },
         {
@@ -90,13 +91,59 @@ export const storyEs: StoryCopy = {
         },
       ],
     },
-    builtWith: {
-      title: 'Construido sobre Midnight',
-      body: '*Aegis* usa la infraestructura de Midnight para que la privacidad la garantice la criptografía, y no una promesa.',
+    rewards: {
+      kicker: 'Un cambio de paradigma',
+      title: 'Las ofertas te encuentran a ti',
+      body: 'Hasta hoy, para hacerte una oferta, una tienda tenía que saber quién eres: tu nombre, tu edad, qué compras y dónde. Con *Aegis* no necesita saber nada de eso. Tu móvil le **demuestra** que cumples sus condiciones, y tus datos no salen nunca de él.',
+      profile: {
+        before: 'Hoy: tus intereses y tu historial',
+        after: 'Con Aegis: no sale de tu móvil',
+        name: 'Charles H.',
+        details: '39 años · Wyoming, EE. UU. · charles@ejemplo.com',
+        fields: [
+          { label: 'Intereses', value: 'Moda, deporte, electrónica' },
+          { label: 'Historial', value: '48 compras este año' },
+          { label: 'Compró', value: 'Camisetas' },
+          { label: 'Color', value: 'Blanco' },
+          { label: 'Talla', value: 'M' },
+          { label: 'Cuándo', value: 'Hace 12 días' },
+        ],
+        proof: 'Cumple',
+        note: 'Lo único que sale de tu móvil',
+        offers: [
+          {
+            offer: 'Chaqueta negra',
+            discount: '−20 %',
+            clauses: [
+              { text: 'Compró camisetas', field: 2 },
+              { text: 'De color blanco', field: 3 },
+              { text: 'Talla M o L', field: 4 },
+              { text: 'En los últimos 30 días', field: 5 },
+            ],
+          },
+          {
+            offer: 'Zapatillas',
+            discount: '−15 %',
+            clauses: [
+              { text: 'Más de 20 compras este año', field: 1 },
+              { text: 'Compró en los últimos 30 días', field: 5 },
+            ],
+          },
+          {
+            offer: 'Vaqueros',
+            discount: '−10 %',
+            clauses: [
+              { text: 'Compró camisetas', field: 2 },
+              { text: 'Talla M', field: 4 },
+            ],
+          },
+        ],
+        granted: 'Cupón concedido',
+      },
     },
     mission: {
       title: 'Tu misión en esta demo',
-      body: 'Vas a hacer una compra en la tienda de la demo y a convertirla en una **señal anónima**. Por el camino verás qué pasa detrás de cada paso.',
+      body: 'Compra, publica una **señal anónima** y consigue una oferta sin revelar quién eres. Por el camino verás qué pasa detrás de cada paso.',
     },
     ready: {
       title: '¿Empezamos?',
@@ -107,19 +154,18 @@ export const storyEs: StoryCopy = {
   recap: {
     experienced: {
       title: 'Lo que acabas de hacer',
-      body: 'Has convertido una compra en dato de mercado sin dar tus datos. Así, los pequeños comercios compiten con los grandes y tú conservas la propiedad de tu información:',
+      body: 'Has convertido una compra en dato de mercado y en credencial, sin dar tus datos. Así los pequeños comercios compiten con los grandes, y tú conservas la propiedad de tu información:',
       steps: [
-        'Conectaste tu wallet, o usaste el patrocinio de *Aegis*',
         'Comprobaste en Midnight que la tienda está registrada',
-        'La tienda selló tu recibo sin decir cuál es',
-        'Te llevaste el ticket al móvil con un QR',
+        'La tienda selló tu recibo sin decir cuál es, y te lo llevaste al móvil',
         'Elegiste qué compartir y una prueba ZK publicó la señal',
         'Tu señal sumó a las cifras públicas, y el agente solo leyó el conjunto',
+        'Otra tienda publicó una oferta, y demostraste que la cumplías sin enseñar tu compra',
       ],
     },
     beyond: {
       title: 'Más allá del comercio',
-      body: 'La compra es solo el ejemplo. La misma idea sirve donde haga falta **contar sin vigilar**: un emisor registrado sella un hecho y la persona decide cuándo publicarlo y qué compartir. Encuestas, transporte público o asistencia a eventos.',
+      body: 'La compra es solo el ejemplo. La misma idea sirve donde haga falta **contar sin vigilar** y **demostrar sin enseñar**: un emisor registrado sella un hecho, y la persona decide cuándo publicarlo y qué probar con él. Encuestas, transporte público, asistencia a eventos o los requisitos de un ensayo clínico.',
     },
     pieces: {
       title: 'Construido sobre Midnight',
@@ -135,7 +181,7 @@ export const storyEs: StoryCopy = {
   stack: {
     compact: { title: 'Compact', text: 'El lenguaje del contrato: los circuitos que prueban cada paso y los contadores públicos.' },
     proofServer: { title: 'Proof server', text: 'Genera las pruebas de conocimiento cero, en *Aegis* o en tu propio equipo.' },
-    disclosure: { title: 'Revelación selectiva', text: 'Cada cliente decide qué parte de su compra se hace pública. El resto se queda en su móvil.' },
+    disclosure: { title: 'Revelación selectiva', text: 'Cada cliente decide qué se hace público de su compra y qué demuestra con ella. El resto se queda en su móvil.' },
     indexer: { title: 'Indexer', text: 'Lee el estado público del contrato y sigue cada transacción en directo.' },
     dust: { title: 'Comisiones patrocinadas', text: 'El recurso con el que se pagan las comisiones. Aquí puede pagarlas *Aegis* por ti.' },
     midnightJs: { title: 'Midnight.js', text: 'El SDK con el que se construyen, prueban y envían las transacciones.' },
@@ -144,9 +190,9 @@ export const storyEs: StoryCopy = {
 
   mission: {
     buy: { title: 'Compra', text: 'en la caja de la tienda' },
-    scan: { title: 'Recibe el ticket', text: 'en tu móvil, con un QR' },
     choose: { title: 'Elige qué compartir', text: 'y publica la señal' },
     watch: { title: 'Mira el mercado', text: 'con tu compra dentro' },
+    offer: { title: 'Consigue una oferta', text: 'demostrando que la cumples' },
   },
 
   resources: {
@@ -160,10 +206,6 @@ export const storyEs: StoryCopy = {
       title: 'Conecta tu wallet (opcional)',
       body: 'Vas a seguir una compra desde la caja de una tienda hasta el mercado público, y cada paso será una **transacción real** en Midnight.\n\nPuedes firmarlas tú con **Lace** o **1AM** desde el ordenador, o seguir sin conectar nada: *Aegis* paga las comisiones por ti.',
     },
-    ribbon: {
-      title: 'Las cifras del mercado',
-      body: 'Estas son las **cifras públicas** del mercado. Viven en Midnight y cualquiera puede leerlas y comprobarlas.\n\nDetrás no hay nombres ni recibos, solo lo que cada cliente decidió compartir. Fíjate en el total: al final del recorrido, tu compra sumará una más.',
-    },
     registry: {
       title: 'Un registro de confianza',
       body: 'Si cualquiera pudiera sellar recibos, cualquiera podría inventarse compras y falsear el mercado. Por eso las tiendas se dan de alta, y su **clave pública** entra en un **árbol de Merkle**, una lista compacta guardada en el contrato.\n\nAsí, cada pequeño comercio sabe que las cifras que consulta salen de compras de verdad.',
@@ -171,7 +213,7 @@ export const storyEs: StoryCopy = {
     },
     addToCart: {
       title: 'Añade algo a la cesta',
-      body: 'Todo empieza como siempre: alguien compra algo. Cada producto lleva una **categoría** y una **subcategoría**, por ejemplo Moda › Calzado.\n\nEso es lo mínimo que llegará al mercado, y basta para saber qué se vende. Al publicar, el cliente podrá añadir más, como su franja de edad o lo que gastó, a cambio de ofertas de las tiendas.',
+      body: 'Todo empieza como siempre: alguien compra algo. Cada producto lleva una **categoría** y una **subcategoría**, por ejemplo Moda › Calzado.\n\nEso es lo mínimo que llegará al mercado, y basta para saber qué se vende. Lo demás no se pierde: la talla, el color y el importe se quedan en tu recibo, y más adelante te servirán para **demostrar** que cumples una oferta, sin enseñarlos.',
       todo: 'Añade un producto a la cesta',
     },
     charge: {
@@ -190,25 +232,30 @@ export const storyEs: StoryCopy = {
     },
     share: {
       title: 'Tus datos, tu decisión',
-      body: 'Hoy, otros deciden qué se sabe de tus compras. Aquí decides **tú**, y lo que no quieras compartir se queda contigo.\n\nEs la **revelación selectiva**: nadie podrá construir un perfil sobre ti a tus espaldas. Cuanto más compartas, mejores ofertas recibirás. Las tiendas sabrán **qué te gusta**, pero nunca **quién eres**.',
+      body: 'Hoy, otros deciden qué se sabe de tus compras. Aquí decides **tú**: es la **revelación selectiva**, y lo que no compartas se queda en tu móvil.\n\nA Midnight no llega tu recibo, sino una **prueba ZK** de que lo selló una tienda registrada y nadie lo ha usado. Midnight la verifica sin ver nada más, y desde ese momento la compra es también tu **credencial** para conseguir ofertas.',
       todo: 'Publica la señal',
-    },
-    publish: {
-      title: 'La prueba, en marcha',
-      body: 'A Midnight no llega tu recibo, sino una **prueba ZK**: lo selló una tienda registrada y nadie lo ha usado todavía. Midnight la verifica sin ver nada más.\n\nDespués marca ese sobre como usado, para evitar el doble uso, y suma tu compra a las cifras del mercado.',
-      todo: 'Espera a que la señal llegue al agregado',
     },
     market: {
       title: 'Tu señal ya cuenta',
-      body: 'En unos segundos, tu señal formará parte de las **cifras públicas**, y el mercado se dibujará con ella. Aquí puedes comparar por periodos y ver las últimas señales en directo.\n\nCualquiera ve que ha llegado una señal más. Nadie sabe que fuiste tú. Y una tienda pequeña, en algún sitio, sabe un poco mejor qué vender.',
+      body: 'En unos segundos, tu señal formará parte de las **cifras públicas**, que viven en Midnight y cualquiera puede comprobar. Aquí puedes comparar por periodos y ver las últimas señales en directo.\n\nCualquiera ve que ha llegado una señal más. Nadie sabe que fuiste tú. Y una tienda pequeña, en algún sitio, sabe un poco mejor qué vender.',
     },
     report: {
       title: 'Una tienda pequeña, con la visión de una grande',
       body: 'Para esto sirve todo lo anterior. Un **agente de IA** lee las cifras públicas y le explica a cada tienda qué sube, qué baja y qué hacer para vender más.\n\nLo que antes solo podían permitirse las grandes cadenas, ahora está al alcance de cualquier tienda. Y sin que ningún cliente renuncie a su privacidad.',
     },
+    offer: {
+      title: 'Del informe a la oferta',
+      body: 'Saber qué se vende es la mitad. La otra mitad es **llegar a quien lo compra**.\n\nPonte en la piel de **Bazar Olmo**, una tienda local que quiere clientes nuevos. Puede ofrecer zapatos a quien compró pantalones en los últimos 30 días, o una chaqueta negra a quien compró camisetas blancas, **en cualquier tienda**. Publica su oferta y di a quién busca: no recibirá ninguna lista, serán los clientes quienes demuestren que cumplen.',
+      todo: 'Pulsa «Publicar oferta»',
+    },
+    apply: {
+      title: 'Tu recibo es tu credencial',
+      body: 'Tu móvil ha comparado la oferta con tus compras **sin enviar nada**, y una la cumple. Al aplicar, una **prueba ZK** le dice a Midnight «tengo una compra verificada que cumple», sin decir cuál, ni tu talla, ni quién eres.\n\nA cambio recibes un **cupón** que vale una sola vez, y solo en la tienda que hizo la oferta. Bazar Olmo gana un cliente nuevo sin comprarle datos a nadie.',
+      todo: 'Pulsa «Aplicar» en la oferta',
+    },
     explore: {
       title: 'Ahora, por tu cuenta',
-      body: 'Ya has seguido el recorrido completo. Ahora la demo es tuya: haz más compras, cambia qué compartes, genera la prueba en tu equipo o mira cómo se mueve el mercado.\n\nCuando quieras, el resumen repasa todo lo que has visto.',
+      body: 'Ya has seguido el recorrido completo. Ahora la demo es tuya: canjea tu cupón en la tienda, publica otra oferta, valora la tienda con una reseña verificada o haz más compras.\n\nCuando quieras, el resumen repasa todo lo que has visto.',
     },
   },
 };

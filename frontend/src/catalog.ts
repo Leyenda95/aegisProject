@@ -1,10 +1,13 @@
-import { CATEGORIES, SUBCATEGORIES, SUBCATEGORY_INDEX, type Category, type Lang } from './api.ts';
+import { APPAREL_SIZES } from '../../contract/receipt.ts';
+import {
+  CATEGORIES, SUBCATEGORIES, SUBCATEGORY_INDEX, type Category, type ColorName, type Lang, type SizeKind,
+} from './api.ts';
 
 /**
  * Catálogo de productos de la tienda de demo. Es solo del frontend: nada de
  * esto viaja on-chain. Cuando la tienda cobra una cesta, el recibo sellado
- * lleva solo unidades e importe por subcategoría; el detalle de artículos se
- * queda en el ticket de papel (ver ReceiptTicket).
+ * lleva unidades e importe por subcategoría, color y talla; el detalle de
+ * artículos se queda en el ticket de papel (ver ReceiptTicket).
  *
  * Imágenes: deja las tuyas en `frontend/public/images/products/<id>.webp`
  * (también valen `.png` y `.jpg`). Mientras no exista la local, se usa una
@@ -20,10 +23,17 @@ export type Product = {
   image: string;
   /** Palabra(s) clave para la foto de stock temporal. */
   stockKeyword: string;
+  /** Color del producto; sin él, el recibo lleva "sin color". */
+  color?: ColorName;
+  /** Escala de tallas del producto; sin ella, no tiene talla. */
+  sizeKind?: SizeKind;
 };
 
-function mk(id: string, subcategory: string, es: string, en: string, priceCents: number, stockKeyword: string): Product {
-  return { id, subcategory, name: { es, en }, priceCents, image: `/images/products/${id}`, stockKeyword };
+function mk(
+  id: string, subcategory: string, es: string, en: string, priceCents: number, stockKeyword: string,
+  color?: ColorName, sizeKind?: SizeKind,
+): Product {
+  return { id, subcategory, name: { es, en }, priceCents, image: `/images/products/${id}`, stockKeyword, color, sizeKind };
 }
 
 export const PRODUCTS: Product[] = [
@@ -42,16 +52,16 @@ export const PRODUCTS: Product[] = [
   mk('mando-inalambrico', 'gaming', 'Mando inalámbrico', 'Wireless controller', 6900, 'gamepad'),
 
   // Moda
-  mk('zapatillas-urbanas', 'shoes', 'Zapatillas urbanas', 'Urban sneakers', 8900, 'sneakers'),
-  mk('botas-cuero', 'shoes', 'Botas de cuero', 'Leather boots', 12900, 'leather boots'),
-  mk('camiseta-algodon', 'tops', 'Camiseta de algodón', 'Cotton t-shirt', 1900, 't-shirt'),
-  mk('camisa-lino', 'tops', 'Camisa de lino', 'Linen shirt', 3900, 'shirt'),
-  mk('vaqueros-slim', 'bottoms', 'Vaqueros slim', 'Slim jeans', 5900, 'jeans'),
-  mk('pantalon-chino', 'bottoms', 'Pantalón chino', 'Chino trousers', 4500, 'chino trousers'),
-  mk('cinturon-piel', 'accessories', 'Cinturón de piel', 'Leather belt', 2900, 'belt'),
-  mk('gorra-bordada', 'accessories', 'Gorra bordada', 'Embroidered cap', 1900, 'cap'),
-  mk('chaqueta-vaquera', 'outerwear', 'Chaqueta vaquera', 'Denim jacket', 7900, 'denim jacket'),
-  mk('abrigo-lana', 'outerwear', 'Abrigo de lana', 'Wool coat', 14900, 'wool coat'),
+  mk('zapatillas-urbanas', 'shoes', 'Zapatillas urbanas', 'Urban sneakers', 8900, 'sneakers', 'white', 'shoe'),
+  mk('botas-cuero', 'shoes', 'Botas de cuero', 'Leather boots', 12900, 'leather boots', 'brown', 'shoe'),
+  mk('camiseta-algodon', 'tops', 'Camiseta de algodón', 'Cotton t-shirt', 1900, 't-shirt', 'white', 'apparel'),
+  mk('camisa-lino', 'tops', 'Camisa de lino', 'Linen shirt', 3900, 'shirt', 'beige', 'apparel'),
+  mk('vaqueros-slim', 'bottoms', 'Vaqueros slim', 'Slim jeans', 5900, 'jeans', 'blue', 'apparel'),
+  mk('pantalon-chino', 'bottoms', 'Pantalón chino', 'Chino trousers', 4500, 'chino trousers', 'beige', 'apparel'),
+  mk('cinturon-piel', 'accessories', 'Cinturón de piel', 'Leather belt', 2900, 'belt', 'brown'),
+  mk('gorra-bordada', 'accessories', 'Gorra bordada', 'Embroidered cap', 1900, 'cap', 'black'),
+  mk('chaqueta-vaquera', 'outerwear', 'Chaqueta vaquera', 'Denim jacket', 7900, 'denim jacket', 'blue', 'apparel'),
+  mk('abrigo-lana', 'outerwear', 'Abrigo de lana', 'Wool coat', 14900, 'wool coat', 'grey', 'apparel'),
 
   // Alimentación
   mk('supermercado', 'groceries', 'Supermercado', 'Groceries', 3450, 'supermarket groceries'),
@@ -63,10 +73,10 @@ export const PRODUCTS: Product[] = [
   // Deportes
   mk('esterilla-yoga', 'equipment', 'Esterilla de yoga', 'Yoga mat', 2490, 'yoga mat'),
   mk('mancuernas-set', 'equipment', 'Juego de mancuernas', 'Dumbbell set', 5990, 'dumbbell'),
-  mk('camiseta-tecnica', 'clothing', 'Camiseta técnica', 'Technical tee', 2490, 'sportswear'),
-  mk('mallas-running', 'clothing', 'Mallas de running', 'Running tights', 3490, 'running tights'),
-  mk('zapatillas-running', 'footwear', 'Zapatillas de running', 'Running shoes', 9900, 'running shoes'),
-  mk('botas-trekking', 'footwear', 'Botas de trekking', 'Trekking boots', 11900, 'hiking boots'),
+  mk('camiseta-tecnica', 'clothing', 'Camiseta técnica', 'Technical tee', 2490, 'sportswear', 'red', 'apparel'),
+  mk('mallas-running', 'clothing', 'Mallas de running', 'Running tights', 3490, 'running tights', 'black', 'apparel'),
+  mk('zapatillas-running', 'footwear', 'Zapatillas de running', 'Running shoes', 9900, 'running shoes', 'blue', 'shoe'),
+  mk('botas-trekking', 'footwear', 'Botas de trekking', 'Trekking boots', 11900, 'hiking boots', 'brown', 'shoe'),
   mk('proteina-1kg', 'supplements', 'Proteína en polvo 1 kg', 'Protein powder 1kg', 2990, 'protein powder'),
   mk('barritas-x12', 'supplements', 'Barritas energéticas x12', 'Energy bars x12', 1590, 'energy bar'),
 
@@ -103,47 +113,89 @@ export function stockImageUrl(p: Product): string {
   return `https://loremflickr.com/320/240/${encodeURIComponent(p.stockKeyword)}?lock=${hashId(p.id)}`;
 }
 
-export type CartLine = { product: Product; qty: number };
+/** Tallas que ofrece la caja en cada escala: número de calzado, o posición en APPAREL_SIZES. */
+export const SIZE_OPTIONS: Record<SizeKind, readonly number[]> = {
+  shoe: [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47],
+  apparel: [1, 2, 3, 4, 5, 6],
+};
 
-export function cartLinesFrom(cart: Record<string, number>): CartLine[] {
+/** La talla que lleva un producto si en la caja no se elige otra. */
+export const DEFAULT_SIZE: Record<SizeKind, number> = { shoe: 42, apparel: 3 };
+
+/** Cómo se escribe una talla: el número en calzado, la letra en ropa. */
+export function sizeLabel(kind: SizeKind, value: number): string {
+  return kind === 'shoe' ? String(value) : APPAREL_SIZES[value] ?? String(value);
+}
+
+export type CartLine = { product: Product; qty: number; /** Talla elegida, si el producto tiene. */ size?: number };
+
+/** La cesta (unidades por producto) con la talla elegida de cada uno; sin elegir, la talla por defecto. */
+export function cartLinesFrom(cart: Record<string, number>, sizes: Record<string, number> = {}): CartLine[] {
   return Object.entries(cart)
     .filter(([, qty]) => qty > 0)
-    .map(([id, qty]) => ({ product: PRODUCTS_BY_ID[id], qty }))
-    .filter((l): l is CartLine => Boolean(l.product));
+    .map(([id, qty]) => ({ product: PRODUCTS_BY_ID[id], qty, id }))
+    .filter(l => Boolean(l.product))
+    .map(({ product, qty, id }): CartLine => (
+      product.sizeKind ? { product, qty, size: sizes[id] ?? DEFAULT_SIZE[product.sizeKind] } : { product, qty }
+    ));
 }
 
 export function cartTotalCents(lines: CartLine[]): number {
   return lines.reduce((sum, l) => sum + l.product.priceCents * l.qty, 0);
 }
 
-/** Cuántas líneas (subcategorías distintas) caben en el recibo sellado. Debe coincidir con MAX_RECEIPT_LINES del backend/contrato. */
+/** Cuántas líneas caben en el recibo sellado. Debe coincidir con MAX_RECEIPT_LINES del contrato. */
 export const MAX_RECEIPT_LINES = 8;
 
-export type RollupLine = { subcategory: string; qty: number; amountCents: number };
+/** Lo que distingue una línea del recibo de otra: subcategoría, color y talla. */
+export type LineVariant = { subcategory: string; color: ColorName; size: { scale: SizeKind; value: number } | null };
+
+export type RollupLine = LineVariant & { qty: number; amountCents: number };
+
+function variantOf(l: CartLine): LineVariant {
+  const { product } = l;
+  return {
+    subcategory: product.subcategory,
+    color: product.color ?? 'none',
+    size: product.sizeKind ? { scale: product.sizeKind, value: l.size ?? DEFAULT_SIZE[product.sizeKind] } : null,
+  };
+}
+
+function variantKey(v: LineVariant): string {
+  return [v.subcategory, v.color, v.size?.scale ?? '', v.size?.value ?? ''].join('|');
+}
 
 /**
- * "Enrolla" la cesta por subcategoría: una línea por subcategoría distinta
- * con unidades e importe sumados. Ordenada por importe descendente (empates
- * por orden del enum del contrato).
+ * "Enrolla" la cesta: una línea por cada combinación distinta de
+ * subcategoría, color y talla, con unidades e importe sumados. Ordenada por
+ * importe descendente (empates por orden del enum del contrato).
  */
-export function rollupBySubcategory(lines: CartLine[]): RollupLine[] {
-  const bySub = new Map<string, RollupLine>();
+export function rollupCart(lines: CartLine[]): RollupLine[] {
+  const byVariant = new Map<string, RollupLine>();
   for (const l of lines) {
-    const cur = bySub.get(l.product.subcategory)
-      ?? { subcategory: l.product.subcategory, qty: 0, amountCents: 0 };
+    const variant = variantOf(l);
+    const cur = byVariant.get(variantKey(variant)) ?? { ...variant, qty: 0, amountCents: 0 };
     cur.qty += l.qty;
     cur.amountCents += l.product.priceCents * l.qty;
-    bySub.set(l.product.subcategory, cur);
+    byVariant.set(variantKey(variant), cur);
   }
-  return [...bySub.values()].sort((a, b) =>
+  return [...byVariant.values()].sort((a, b) =>
     (b.amountCents - a.amountCents)
     || (SUBCATEGORY_INDEX.indexOf(a.subcategory) - SUBCATEGORY_INDEX.indexOf(b.subcategory)),
   );
 }
 
-/** Si cabe un producto de esta subcategoría: una ya presente en la cesta siempre cabe, una nueva solo si queda línea libre. */
-export function fitsReceipt(rollup: RollupLine[], subcategory: string): boolean {
-  return rollup.length < MAX_RECEIPT_LINES || rollup.some(r => r.subcategory === subcategory);
+/** Unidades por subcategoría: lo que la señal hará público de esta cesta. */
+export function unitsBySubcategory(rollup: RollupLine[]): { subcategory: string; qty: number }[] {
+  const units = new Map<string, number>();
+  for (const r of rollup) units.set(r.subcategory, (units.get(r.subcategory) ?? 0) + r.qty);
+  return [...units].map(([subcategory, qty]) => ({ subcategory, qty }));
+}
+
+/** Si la cesta cabe en el recibo: una línea ya presente siempre cabe, una nueva solo si queda sitio. */
+export function fitsReceipt(rollup: RollupLine[], line: CartLine): boolean {
+  const key = variantKey(variantOf(line));
+  return rollup.length < MAX_RECEIPT_LINES || rollup.some(r => variantKey(r) === key);
 }
 
 export function formatEUR(cents: number, lang: Lang): string {
@@ -151,4 +203,9 @@ export function formatEUR(cents: number, lang: Lang): string {
     style: 'currency',
     currency: 'EUR',
   }).format(cents / 100);
+}
+
+/** La escala de tallas de los productos de una subcategoría, si tienen talla. */
+export function sizeKindOf(subcategory: string): SizeKind | undefined {
+  return PRODUCTS.find(p => p.subcategory === subcategory && p.sizeKind)?.sizeKind;
 }

@@ -12,10 +12,14 @@ import { useTourFocus } from '../story/tourFocus.ts';
 import styles from './UserPhone.module.css';
 import VerifiedMark from './VerifiedMark.tsx';
 
-type Tab = 'tickets' | 'spending' | 'privacy';
-const TABS: Tab[] = ['tickets', 'spending', 'privacy'];
+type Tab = 'tickets' | 'offers' | 'spending' | 'privacy';
+const TABS: Tab[] = ['tickets', 'offers', 'spending', 'privacy'];
 
-type Purchase = { key: string; store: string; date: Date; cents: number; subcategory: string; signaled: boolean };
+type Purchase = {
+  key: string; store: string; date: Date; cents: number; subcategory: string; signaled: boolean;
+  /** El recibo, en las compras propias (las de ejemplo no tienen). */
+  receipt?: ReceiptJSON;
+};
 
 const DAY_MS = 86_400_000;
 
@@ -52,6 +56,7 @@ function purchaseFromEntry(e: VaultEntry): Purchase {
   return {
     key: e.receipt.nonce, store: 'Aegis Store', date: new Date(Number(e.receipt.timestamp)),
     cents: receiptCents(e.receipt), subcategory: mainSubcategory(e.receipt), signaled: Boolean(e.publishedAt),
+    receipt: e.receipt,
   };
 }
 
@@ -59,6 +64,7 @@ function TabIcon({ tab }: { tab: Tab }) {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {tab === 'tickets' && <path d="M5 3h14v18l-2.3-1.6L14.3 21 12 19.4 9.7 21l-2.4-1.6L5 21zM9 8h6M9 12h6" />}
+      {tab === 'offers' && <path d="M3 12V4h8l10 10-8 8zM7.5 8.5h.01" />}
       {tab === 'spending' && <path d="M5 20V11M10 20V5M15 20v-7M20 20V8" />}
       {tab === 'privacy' && <path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" />}
     </svg>
@@ -77,8 +83,14 @@ type Props = {
   onScan: () => void;
   /** Avisos del envío en curso (confirmando, publicado, error). */
   messages?: ReactNode;
+  /** Contenido de la pestaña Ofertas. */
+  offers: ReactNode;
   /** Contenido de la pestaña Privacidad. */
   privacy: ReactNode;
+  /** Lo que acompaña a una compra propia ya publicada (valorar la tienda). */
+  purchaseExtra?: (receipt: ReceiptJSON) => ReactNode;
+  /** El tour guiado está en un paso sobre las ofertas: se abre su pestaña. */
+  showOffers?: boolean;
   /** Cambia cuando hay que volver al ticket nuevo (p. ej. al llegar desde la caja). */
   scrollTopSignal?: number;
   /** A pantalla completa, sin el marco del teléfono: la app en /app. */
@@ -86,7 +98,8 @@ type Props = {
 };
 
 export default function UserPhone({
-  lang, entries, needsLace, needsDeploy, busy, onOpenTicket, onScan, messages, privacy, scrollTopSignal, bare = false,
+  lang, entries, needsLace, needsDeploy, busy, onOpenTicket, onScan, messages, offers, privacy, purchaseExtra,
+  scrollTopSignal, showOffers = false, bare = false,
 }: Props) {
   const t = T[lang];
   const screenRef = useRef<HTMLDivElement>(null);
@@ -102,6 +115,10 @@ export default function UserPhone({
     setTab('tickets');
     screenRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   }, [scrollTopSignal]);
+
+  useEffect(() => {
+    if (showOffers) chooseTab('offers');
+  }, [showOffers]);
 
   function chooseTab(next: Tab) {
     setTab(next);
@@ -151,6 +168,7 @@ export default function UserPhone({
           </span>
         )}
       </span>
+      {p.signaled && p.receipt && purchaseExtra && <div className={styles.purchaseExtra}>{purchaseExtra(p.receipt)}</div>}
     </div>
   );
 
@@ -261,6 +279,8 @@ export default function UserPhone({
             <p className={styles.footnote}>{t.profilePrivateSub}</p>
           </>
         )}
+
+        {tab === 'offers' && offers}
 
         {tab === 'privacy' && privacy}
       </div>

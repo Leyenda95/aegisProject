@@ -5,6 +5,7 @@
  * sin nodo, sin indexer y sin proof server.
  */
 import {
+  type CircuitResults,
   type CircuitContext,
   createCircuitContext,
   createConstructorContext,
@@ -12,38 +13,61 @@ import {
 } from '@midnight-ntwrk/compact-runtime';
 import {
   Contract,
+  type Condition,
+  type ImpureCircuits,
   type Ledger,
   ledger,
   pureCircuits,
   type Receipt,
-  type Subcategory,
+  type Reward,
 } from './managed/aegis/contract/index.js';
-import { type AegisPrivateState, emptyPrivateState, witnesses } from './witnesses.js';
+import { buildReward } from './offer.js';
+import { buildReceipt, type ReceiptLineInput } from './receipt.js';
+import { type AegisPrivateState, buyerState, holderState, witnesses } from './witnesses.js';
+
+const COIN_PUBLIC_KEY = '0'.repeat(64);
+
+type CircuitName = keyof ImpureCircuits<AegisPrivateState>;
+type ContractState = CircuitContext['callContext']['currentQueryContext']['state'];
+
+export type SeedCounts = {
+  initMobile?: bigint; initTablet?: bigint; initComputer?: bigint;
+  initCamera?: bigint; initAudio?: bigint; initGaming?: bigint;
+  initShoes?: bigint; initTops?: bigint; initBottoms?: bigint;
+  initAccessories?: bigint; initOuterwear?: bigint;
+  initGroceries?: bigint; initRestaurant?: bigint; initCafes?: bigint; initFastfood?: bigint; initLocalshops?: bigint;
+  initEquipment?: bigint; initClothing?: bigint; initFootwear?: bigint; initSupplements?: bigint;
+  initFurniture?: bigint; initAppliances?: bigint; initDecor?: bigint; initTools?: bigint;
+  initOther?: bigint;
+  totalElectronics?: bigint; totalFashion?: bigint; totalFood?: bigint;
+  totalSports?: bigint; totalHome?: bigint;
+  grandTotal?: bigint;
+};
 
 export class AegisSimulator {
-  readonly contract: Contract<AegisPrivateState>;
-  readonly contractAddress: string;
-  private circuitContext: CircuitContext<AegisPrivateState>;
+  private constructor(
+    readonly contract: Contract<AegisPrivateState>,
+    readonly contractAddress: string,
+    private state: ContractState,
+    private privateState: AegisPrivateState,
+  ) {}
 
-  constructor(adminSecretKey: Uint8Array = new Uint8Array(32).fill(1), contractAddress: string = sampleContractAddress()) {
-    this.contract = new Contract<AegisPrivateState>(witnesses);
-    this.contractAddress = contractAddress;
-
-    const coinPublicKey = '0'.repeat(64);
-    const initial = this.contract.initialState(
-      createConstructorContext({ ...emptyPrivateState, secretKey: adminSecretKey }, coinPublicKey),
-    );
-    this.circuitContext = createCircuitContext(
-      contractAddress,
-      initial.currentZswapLocalState,
-      initial.currentContractState,
-      initial.currentPrivateState,
-    );
+  /** Despliega el contrato en memoria; quien despliega queda como admin. */
+  static async deploy(
+    adminSecretKey: Uint8Array = new Uint8Array(32).fill(1),
+    contractAddress: string = sampleContractAddress(),
+  ): Promise<AegisSimulator> {
+    // Copia de los testigos: un test puede sustituir uno (un probador que
+    // intenta hacer trampa) sin afectar a los demás simuladores.
+    const contract = new Contract<AegisPrivateState>({ ...witnesses });
+    const admin: AegisPrivateState = { as: 'admin', secretKey: adminSecretKey };
+    const initial = await contract.initialState(createConstructorContext(admin, COIN_PUBLIC_KEY));
+    return new AegisSimulator(contract, contractAddress, initial.currentContractState.data, admin);
   }
 
   /** Estado público actual, tipado. */
   get ledger(): Ledger {
-    return ledger(this.circuitContext.currentQueryContext.state);
+    return ledger(this.state);
   }
 
   /** Hash público de una clave secreta de tienda/admin, cálculo local, sin transacción. */
@@ -56,53 +80,68 @@ export class AegisSimulator {
     return pureCircuits.receiptCommitment(receipt);
   }
 
-  /** Cambia qué clave secreta usan los siguientes circuitos que la requieran (admin o tienda). */
-  actingAs(secretKey: Uint8Array): void {
-    this.circuitContext.currentPrivateState = {
-      ...this.circuitContext.currentPrivateState,
-      secretKey,
-    };
+  // Quién ejecuta los siguientes circuitos. Cada papel lleva solo sus datos.
+  asAdmin(secretKey: Uint8Array): this { return this.actingAs({ as: 'admin', secretKey }); }
+  asStore(secretKey: Uint8Array, receipt: Receipt | null = null): this { return this.actingAs({ as: 'store', secretKey, receipt }); }
+  asBuyer(receipt: Receipt, customerSecret: Uint8Array): this { return this.actingAs(buyerState(receipt, customerSecret)); }
+  asHolder(receipt: Receipt, customerSecret: Uint8Array): this { return this.actingAs(holderState(receipt, customerSecret)); }
+  actingAs(privateState: AegisPrivateState): this {
+    this.privateState = privateState;
+    return this;
   }
 
-  /** Deja preparado el recibo que leerá el siguiente submitPurchase(). */
-  holdingReceipt(receipt: Receipt | null): void {
-    this.circuitContext.currentPrivateState = {
-      ...this.circuitContext.currentPrivateState,
-      receipt,
-    };
+  private async run<R>(
+    circuitId: CircuitName,
+    call: (context: CircuitContext<AegisPrivateState>) => Promise<CircuitResults<AegisPrivateState, R>>,
+  ): Promise<R> {
+    const results = await call(createCircuitContext({
+      circuitId,
+      contractAddress: this.contractAddress,
+      coinPublicKeyOrZswapState: COIN_PUBLIC_KEY,
+      contractState: this.state,
+      privateState: this.privateState,
+    }));
+    this.state = results.context.callContext.currentQueryContext.state;
+    return results.result;
   }
 
-  registerStore(storePk: Uint8Array): void {
-    const result = this.contract.impureCircuits.registerStore(this.circuitContext, storePk);
-    this.circuitContext = result.context;
+  registerStore(storePk: Uint8Array): Promise<[]> {
+    return this.run('registerStore', c => this.contract.impureCircuits.registerStore(c, storePk));
   }
 
-  attestReceipt(commitment: Uint8Array): void {
-    const result = this.contract.impureCircuits.attestReceipt(this.circuitContext, commitment);
-    this.circuitContext = result.context;
+  /** Sella el recibo con el que se llamó a asStore(). */
+  attestReceipt(): Promise<[]> {
+    return this.run('attestReceipt', c => this.contract.impureCircuits.attestReceipt(c));
   }
 
-  submitPurchase(): void {
-    const result = this.contract.impureCircuits.submitPurchase(this.circuitContext);
-    this.circuitContext = result.context;
+  /** Publica la señal del recibo con el que se llamó a asBuyer(). */
+  submitPurchase(): Promise<[]> {
+    return this.run('submitPurchase', c => this.contract.impureCircuits.submitPurchase(c));
   }
 
-  seed(counts: {
-    initMobile?: bigint; initTablet?: bigint; initComputer?: bigint;
-    initCamera?: bigint; initAudio?: bigint; initGaming?: bigint;
-    initShoes?: bigint; initTops?: bigint; initBottoms?: bigint;
-    initAccessories?: bigint; initOuterwear?: bigint;
-    initGroceries?: bigint; initRestaurant?: bigint; initCafes?: bigint; initFastfood?: bigint; initLocalshops?: bigint;
-    initEquipment?: bigint; initClothing?: bigint; initFootwear?: bigint; initSupplements?: bigint;
-    initFurniture?: bigint; initAppliances?: bigint; initDecor?: bigint; initTools?: bigint;
-    initOther?: bigint;
-    totalElectronics?: bigint; totalFashion?: bigint; totalFood?: bigint;
-    totalSports?: bigint; totalHome?: bigint;
-    grandTotal?: bigint;
-  } = {}): void {
+  /** Sin reward, el descuento vale en toda la tienda. */
+  createCampaign(condition: Condition, discount: bigint, expiry: bigint, reward: Reward = buildReward()): Promise<bigint> {
+    return this.run('createCampaign', c => this.contract.impureCircuits.createCampaign(c, condition, reward, discount, expiry));
+  }
+
+  /** Aplica a una campaña con la compra con la que se llamó a asHolder(). */
+  applyOffer(campaignId: bigint): Promise<[]> {
+    return this.run('applyOffer', c => this.contract.impureCircuits.applyOffer(c, campaignId));
+  }
+
+  redeemCoupon(campaignId: bigint, key: Uint8Array): Promise<[]> {
+    return this.run('redeemCoupon', c => this.contract.impureCircuits.redeemCoupon(c, campaignId, key));
+  }
+
+  /** Reseña una tienda con la compra con la que se llamó a asHolder(). */
+  postReview(store: Uint8Array, stars: bigint): Promise<[]> {
+    return this.run('postReview', c => this.contract.impureCircuits.postReview(c, store, stars));
+  }
+
+  seed(counts: SeedCounts = {}): Promise<[]> {
     const z = 0n;
-    const result = this.contract.impureCircuits.seed(
-      this.circuitContext,
+    return this.run('seed', c => this.contract.impureCircuits.seed(
+      c,
       counts.initMobile ?? z, counts.initTablet ?? z, counts.initComputer ?? z,
       counts.initCamera ?? z, counts.initAudio ?? z, counts.initGaming ?? z,
       counts.initShoes ?? z, counts.initTops ?? z, counts.initBottoms ?? z,
@@ -114,40 +153,16 @@ export class AegisSimulator {
       counts.totalElectronics ?? z, counts.totalFashion ?? z, counts.totalFood ?? z,
       counts.totalSports ?? z, counts.totalHome ?? z,
       counts.grandTotal ?? z,
-    );
-    this.circuitContext = result.context;
-  }
-
-  registerCampaign(): bigint {
-    const result = this.contract.impureCircuits.registerCampaign(this.circuitContext);
-    this.circuitContext = result.context;
-    return result.result;
+    ));
   }
 }
 
-const MAX_LINES = 8;
-
-export type ReceiptLineInput = { subcategory: Subcategory; qty: bigint; amount: bigint };
-
-function padLines(active: ReceiptLineInput[]): Receipt['lines'] {
-  const zeroSub = 0 as unknown as Subcategory; // relleno: enum 0, se ignora porque i >= lineCount
-  const out = active.slice(0, MAX_LINES).map(l => ({ subcategory: l.subcategory, qty: l.qty, amount: l.amount }));
-  while (out.length < MAX_LINES) out.push({ subcategory: zeroSub, qty: 0n, amount: 0n });
-  return out;
-}
-
-/** Recibo de una sola subcategoría (qty 1), atajo para los tests que solo comprueban el mapeo a contadores. */
-export function makeReceipt(subcategory: Subcategory, amount: bigint, timestamp: bigint, nonce?: Uint8Array): Receipt {
-  return makeMultiReceipt([{ subcategory, qty: 1n, amount }], timestamp, nonce);
-}
-
-/** Recibo con varias subcategorías (rollup), hasta 8 líneas. */
-export function makeMultiReceipt(lines: ReceiptLineInput[], timestamp: bigint, nonce?: Uint8Array): Receipt {
-  const active = lines.slice(0, MAX_LINES);
-  return {
-    lines: padLines(active),
-    lineCount: BigInt(active.length),
-    timestamp,
-    nonce: nonce ?? crypto.getRandomValues(new Uint8Array(32)),
-  };
+/** Recibo de prueba con nonce aleatorio. */
+export function makeReceipt(
+  store: Uint8Array,
+  lines: readonly ReceiptLineInput[],
+  timestamp = 1n,
+  nonce: Uint8Array = crypto.getRandomValues(new Uint8Array(32)),
+): Receipt {
+  return buildReceipt(store, lines, timestamp, nonce);
 }

@@ -44,7 +44,34 @@ export type Subcategory = typeof SUBCATEGORIES[Category][number];
 // el índice numérico que llega en un recibo escaneado se traduce con esto.
 export const SUBCATEGORY_INDEX: readonly string[] = CATEGORIES.flatMap(c => SUBCATEGORIES[c]);
 
+// Mismo orden que el enum Color del contrato: en un recibo y en una
+// condición el color viaja como su posición en esta lista.
+export const COLORS = [
+  'none', 'black', 'white', 'grey', 'blue', 'red', 'green', 'yellow', 'orange', 'pink', 'purple', 'brown', 'beige', 'multicolor',
+] as const;
+export type ColorName = typeof COLORS[number];
+
+// Mismo orden que el enum SizeScale del contrato. Las dos escalas de talla
+// nunca se comparan entre sí: número de calzado y talla de ropa.
+export const SIZE_SCALES = ['none', 'shoe', 'apparel'] as const;
+export type SizeKind = Exclude<typeof SIZE_SCALES[number], 'none'>;
+
+// Mismo orden que el enum StoreRule del contrato.
+export const STORE_RULES = ['any', 'same', 'other'] as const;
+export type StoreRuleName = typeof STORE_RULES[number];
+
 export type Lang = 'en' | 'es';
+
+export const COLOR_LABELS: Record<Lang, Record<ColorName, string>> = {
+  en: {
+    none: 'No colour', black: 'Black', white: 'White', grey: 'Grey', blue: 'Blue', red: 'Red', green: 'Green',
+    yellow: 'Yellow', orange: 'Orange', pink: 'Pink', purple: 'Purple', brown: 'Brown', beige: 'Beige', multicolor: 'Multicolour',
+  },
+  es: {
+    none: 'Sin color', black: 'Negro', white: 'Blanco', grey: 'Gris', blue: 'Azul', red: 'Rojo', green: 'Verde',
+    yellow: 'Amarillo', orange: 'Naranja', pink: 'Rosa', purple: 'Morado', brown: 'Marrón', beige: 'Beis', multicolor: 'Multicolor',
+  },
+};
 
 export const CATEGORY_LABELS: Record<Lang, Record<Category, string>> = {
   en: { electronics: 'Electronics', fashion: 'Fashion', food: 'Food', sports: 'Sports', home: 'Home', other: 'Other' },

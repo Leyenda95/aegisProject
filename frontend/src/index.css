@@ -192,6 +192,9 @@
   --slide-list-on-dark: #E4EBF3;
   --slide-chip-shadow-a: rgba(24, 37, 49, 0.02);
   --slide-chip-shadow-b: rgba(24, 37, 49, 0.015);
+  /* La recompensa (diapositiva del cupón): el dorado del brillo, las chispas y el descuento */
+  --slide-reward: #E8A93A;
+  --slide-reward-light: #FFE3A1;
   /* Textura de aros: sombras y relleno/trazo translúcidos */
   --ring-shadow-a: rgba(6, 12, 22, 0.5);
   --ring-shadow-b: rgba(6, 12, 22, 0.3);

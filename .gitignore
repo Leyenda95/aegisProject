@@ -21,6 +21,7 @@ frontend/playwright-report/
 .contract-address-*
 .admin-key-*
 .store-key-*
+.maintenance-key-*
 .operator-wallet-seed-*
 .operator-wallet-state-*
 # Historial del contrato que guarda el backend (ver backend/src/history.ts)

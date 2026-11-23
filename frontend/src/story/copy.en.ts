@@ -30,7 +30,7 @@ export const storyEn: StoryCopy = {
     welcome: {
       kicker: 'Welcome to',
       title: 'Aegis',
-      body: 'Every purchase says something about you. Today the product is not what you buy: it is **you**. What if the market could know **what sells** without knowing **who bought it**?',
+      body: 'Every purchase says something about you, and today others sell that data. What if the market knew **what sells** without knowing **who bought it**? What if offers found you **without anyone looking for you**?',
     },
     disclaimer: {
       title: 'Before we start',
@@ -38,18 +38,18 @@ export const storyEn: StoryCopy = {
     },
     problem: {
       title: 'Your purchases have an owner, and it is not you',
-      body: 'Every purchase, every loyalty card, every click: data brokers and big platforms build **profiles about you** and sell them to the highest bidder. The ones buying them are not small shops, which **compete blind**.',
+      body: 'Every purchase, every loyalty card, every click: data brokers and big platforms build **profiles about you** and sell them to the highest bidder. Small shops, which cannot afford them, **compete blind**.',
     },
     idea: {
       title: 'One purchase, one anonymous signal',
-      body: '*Aegis* turns every purchase into an **anonymous signal**: only what the customer decides is revealed. Added together, signals **draw the market**. On their own, they say nothing about anyone.',
+      body: '*Aegis* turns every purchase into an **anonymous signal**: added together, they **draw the market**. On their own, they say nothing about anyone. The customer always decides what is revealed.',
     },
     players: {
       title: 'Who takes part',
       body: 'Five pieces, each with its own role, and none sees more than it needs.',
       items: [
-        { title: 'Store', text: 'Charges and seals the receipt. Proves it is a registered store without saying which one.' },
-        { title: 'Customer', text: 'Keeps their receipts on their phone and decides when to publish the signal and what it shows.' },
+        { title: 'Store', text: 'Charges and seals the receipt without showing its identity. Publishes offers with conditions to reach its ideal customer.' },
+        { title: 'Customer', text: 'Keeps their tickets on their phone and decides when to publish the signal and what gets published.' },
         { title: 'Midnight', text: 'Runs the contract and verifies the proofs. Keeps the store registry and the public counters.' },
         { title: 'Public market', text: 'Anyone can see what is happening in the market, in real time.' },
         { title: 'AI agent', text: 'Reads only the anonymous signals and writes a personalised report for each store.' },
@@ -77,6 +77,7 @@ export const storyEn: StoryCopy = {
             'The receipt commitment',
             'The information from each receipt that the customer decides to publish',
             'The counters for each category',
+            'Store offers and how many people have applied',
           ],
         },
         {
@@ -90,13 +91,59 @@ export const storyEn: StoryCopy = {
         },
       ],
     },
-    builtWith: {
-      title: 'Built on Midnight',
-      body: '*Aegis* uses the Midnight infrastructure so privacy is guaranteed by cryptography, not by a promise.',
+    rewards: {
+      kicker: 'A paradigm shift',
+      title: 'Offers find you',
+      body: 'Until now, to make you an offer, a store had to know who you are: your name, your age, what you buy and where. With *Aegis* it needs none of that. Your phone **proves** you meet its conditions, and your data never leaves it.',
+      profile: {
+        before: 'Today: your interests and your history',
+        after: 'With Aegis: it never leaves your phone',
+        name: 'Charles H.',
+        details: '39 · Wyoming, USA · charles@example.com',
+        fields: [
+          { label: 'Interests', value: 'Fashion, sports, electronics' },
+          { label: 'History', value: '48 purchases this year' },
+          { label: 'Bought', value: 'T-shirts' },
+          { label: 'Colour', value: 'White' },
+          { label: 'Size', value: 'M' },
+          { label: 'When', value: '12 days ago' },
+        ],
+        proof: 'Qualifies',
+        note: 'The only thing that leaves your phone',
+        offers: [
+          {
+            offer: 'Black jacket',
+            discount: '−20%',
+            clauses: [
+              { text: 'Bought T-shirts', field: 2 },
+              { text: 'In white', field: 3 },
+              { text: 'Size M or L', field: 4 },
+              { text: 'In the last 30 days', field: 5 },
+            ],
+          },
+          {
+            offer: 'Trainers',
+            discount: '−15%',
+            clauses: [
+              { text: 'Over 20 purchases this year', field: 1 },
+              { text: 'Bought in the last 30 days', field: 5 },
+            ],
+          },
+          {
+            offer: 'Jeans',
+            discount: '−10%',
+            clauses: [
+              { text: 'Bought T-shirts', field: 2 },
+              { text: 'Size M', field: 4 },
+            ],
+          },
+        ],
+        granted: 'Coupon granted',
+      },
     },
     mission: {
       title: 'Your mission in this demo',
-      body: 'You will make a purchase in the demo store and turn it into an **anonymous signal**. Along the way you will see what happens behind each step.',
+      body: 'Buy, publish an **anonymous signal** and get an offer without revealing who you are. Along the way you will see what happens behind each step.',
     },
     ready: {
       title: 'Ready to begin?',
@@ -107,19 +154,18 @@ export const storyEn: StoryCopy = {
   recap: {
     experienced: {
       title: 'What you just did',
-      body: 'You turned a purchase into market data without giving away your data. That is how small shops compete with the big ones and you keep ownership of your information:',
+      body: 'You turned a purchase into market data and into a credential, without giving away your data. That is how small shops compete with the big ones, and you keep ownership of your information:',
       steps: [
-        'You connected your wallet, or used the *Aegis* sponsorship',
         'You checked on Midnight that the store is registered',
-        'The store sealed your receipt without saying which one it is',
-        'You took the receipt to your phone with a QR',
+        'The store sealed your receipt without saying which one it is, and you took it to your phone',
         'You chose what to share and a ZK proof published the signal',
         'Your signal added to the public figures, and the agent only read the whole',
+        'Another store published an offer, and you proved you met it without showing your purchase',
       ],
     },
     beyond: {
       title: 'Beyond commerce',
-      body: 'The purchase is just the example. The same idea works wherever you need to **count without watching**: a registered issuer seals a fact and the person decides when to publish it and what to share. Surveys, public transport or event attendance.',
+      body: 'The purchase is just the example. The same idea works wherever you need to **count without watching** and **prove without showing**: a registered issuer seals a fact, and the person decides when to publish it and what to prove with it. Surveys, public transport, event attendance or the requirements of a clinical trial.',
     },
     pieces: {
       title: 'Built on Midnight',
@@ -135,7 +181,7 @@ export const storyEn: StoryCopy = {
   stack: {
     compact: { title: 'Compact', text: 'The contract language: the circuits that prove each step and the public counters.' },
     proofServer: { title: 'Proof server', text: 'Generates the zero-knowledge proofs, at *Aegis* or on your own machine.' },
-    disclosure: { title: 'Selective disclosure', text: 'Each customer decides which part of their purchase becomes public. The rest stays on their phone.' },
+    disclosure: { title: 'Selective disclosure', text: 'Each customer decides what becomes public about their purchase and what they prove with it. The rest stays on their phone.' },
     indexer: { title: 'Indexer', text: 'Reads the public contract state and follows every transaction live.' },
     dust: { title: 'Sponsored fees', text: 'The resource that pays the fees. Here *Aegis* can pay them for you.' },
     midnightJs: { title: 'Midnight.js', text: 'The SDK used to build, prove and send the transactions.' },
@@ -144,9 +190,9 @@ export const storyEn: StoryCopy = {
 
   mission: {
     buy: { title: 'Buy', text: 'at the store till' },
-    scan: { title: 'Get the receipt', text: 'on your phone, with a QR' },
     choose: { title: 'Choose what to share', text: 'and publish the signal' },
     watch: { title: 'Watch the market', text: 'with your purchase in it' },
+    offer: { title: 'Get an offer', text: 'by proving you qualify' },
   },
 
   resources: {
@@ -160,10 +206,6 @@ export const storyEn: StoryCopy = {
       title: 'Connect your wallet (optional)',
       body: 'You are about to follow a purchase from a store\'s till all the way to the public market, and every step will be a **real transaction** on Midnight.\n\nYou can sign them yourself with **Lace** or **1AM** on a computer, or carry on without connecting anything: *Aegis* pays the fees for you.',
     },
-    ribbon: {
-      title: 'The market figures',
-      body: 'These are the market\'s **public figures**. They live on Midnight and anyone can read and check them.\n\nThere are no names or receipts behind them, only what each customer chose to share. Look at the total: by the end of the journey, your purchase will add one more.',
-    },
     registry: {
       title: 'A registry you can trust',
       body: 'If anyone could seal receipts, anyone could make up purchases and fake the market. That is why stores sign up, and their **public key** goes into a **Merkle tree**, a compact list kept in the contract.\n\nThat way, every small shop knows the figures it reads come from real purchases.',
@@ -171,7 +213,7 @@ export const storyEn: StoryCopy = {
     },
     addToCart: {
       title: 'Add something to the basket',
-      body: 'It all starts as usual: someone buys something. Each product carries a **category** and a **subcategory**, for example Fashion › Shoes.\n\nThat is the minimum that will reach the market, and it is enough to know what sells. When publishing, the customer can add more, such as their age range or how much they spent, in exchange for offers from the stores.',
+      body: 'It all starts as usual: someone buys something. Every product carries a **category** and a **subcategory**, for example Fashion › Shoes.\n\nThat is the minimum that will reach the market, and it is enough to know what sells. The rest is not lost: size, colour and amount stay in your receipt, and later they will let you **prove** you meet an offer, without showing them.',
       todo: 'Add a product to the basket',
     },
     charge: {
@@ -190,25 +232,30 @@ export const storyEn: StoryCopy = {
     },
     share: {
       title: 'Your data, your decision',
-      body: 'Today, others decide what is known about your purchases. Here **you** decide, and whatever you do not want to share stays with you.\n\nThis is **selective disclosure**: nobody can build a profile of you behind your back. The more you share, the better the offers you get. Stores will know **what you like**, but never **who you are**.',
+      body: 'Today, others decide what is known about your purchases. Here **you** decide: this is **selective disclosure**, and whatever you do not share stays on your phone.\n\nWhat reaches Midnight is not your receipt but a **ZK proof** that a registered store sealed it and nobody has used it. Midnight verifies it without seeing anything else, and from then on the purchase is also your **credential** for offers.',
       todo: 'Publish the signal',
-    },
-    publish: {
-      title: 'The proof, under way',
-      body: 'What reaches Midnight is not your receipt but a **ZK proof**: a registered store sealed it and nobody has used it yet. Midnight verifies it without seeing anything else.\n\nThen it marks that envelope as used, to prevent double use, and adds your purchase to the market figures.',
-      todo: 'Wait for the signal to reach the aggregate',
     },
     market: {
       title: 'Your signal now counts',
-      body: 'In a few seconds, your signal will be part of the **public figures**, and the market will draw itself with it. Here you can compare periods and watch the latest signals live.\n\nAnyone can see that one more signal has arrived. Nobody knows it was you. And a small shop, somewhere, knows a little better what to sell.',
+      body: 'In a few seconds, your signal will be part of the **public figures**, which live on Midnight and anyone can check. Here you can compare periods and watch the latest signals live.\n\nAnyone can see that one more signal has arrived. Nobody knows it was you. And a small shop, somewhere, knows a little better what to sell.',
     },
     report: {
       title: 'A small store, with the vision of a big one',
       body: 'This is what everything before is for. An **AI agent** reads the public figures and tells each store what is rising, what is falling and what to do to sell more.\n\nWhat only the big chains could afford before is now within reach of any store. And without any customer giving up their privacy.',
     },
+    offer: {
+      title: 'From the report to the offer',
+      body: 'Knowing what sells is half of it. The other half is **reaching whoever buys it**.\n\nStep into the shoes of **Elm Bazaar**, a local shop that wants new customers. It can offer shoes to anyone who bought trousers in the last 30 days, or a black jacket to anyone who bought white T-shirts, **at any store**. Publish its offer and say who it is looking for: it will get no list, the customers will be the ones proving they qualify.',
+      todo: 'Press "Publish offer"',
+    },
+    apply: {
+      title: 'Your receipt is your credential',
+      body: 'Your phone compared the offer with your purchases **without sending anything**, and one of them meets it. When you apply, a **ZK proof** tells Midnight "I hold a verified purchase that meets this", without saying which one, your size or who you are.\n\nIn return you get a **coupon** that works only once, and only at the store that made the offer. Elm Bazaar wins a new customer without buying anyone\'s data.',
+      todo: 'Press "Apply" on the offer',
+    },
     explore: {
       title: 'Now, on your own',
-      body: 'You have followed the whole journey. Now the demo is yours: make more purchases, change what you share, generate the proof on your own machine or watch the market move.\n\nWhenever you want, the recap goes over everything you saw.',
+      body: 'You have followed the whole journey. Now the demo is yours: redeem your coupon at the store, publish another offer, rate the store with a verified review or make more purchases.\n\nWhenever you want, the recap goes over everything you saw.',
     },
   },
 };

@@ -4,7 +4,9 @@ import type { ArtId } from '../ids.ts';
 import AgentArt from './AgentArt.tsx';
 import BeyondArt from './BeyondArt.tsx';
 import CartArt from './CartArt.tsx';
+import CouponArt from './CouponArt.tsx';
 import CountersArt from './CountersArt.tsx';
+import CredentialArt from './CredentialArt.tsx';
 import DisclaimerArt from './DisclaimerArt.tsx';
 import DisclosureArt from './DisclosureArt.tsx';
 import DocsArt from './DocsArt.tsx';
@@ -12,6 +14,7 @@ import ExploreArt from './ExploreArt.tsx';
 import FlowArt from './FlowArt.tsx';
 import IdeaArt from './IdeaArt.tsx';
 import MarketArt from './MarketArt.tsx';
+import OfferArt from './OfferArt.tsx';
 import PlayersArt from './PlayersArt.tsx';
 import ProblemArt from './ProblemArt.tsx';
 import ProofArt from './ProofArt.tsx';
@@ -45,6 +48,9 @@ const ART: Record<ArtId, ComponentType> = {
   proof: ProofArt,
   market: MarketArt,
   agent: AgentArt,
+  offer: OfferArt,
+  credential: CredentialArt,
+  coupon: CouponArt,
   explore: ExploreArt,
 };
 

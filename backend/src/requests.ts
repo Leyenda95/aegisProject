@@ -1,0 +1,247 @@
+/**
+ * Lectura y validación de los cuerpos de las peticiones de la API. Funciones
+ * puras: reciben el JSON ya decodificado y devuelven los valores con la forma
+ * que espera el contrato, o lanzan RequestError (un 400).
+ *
+ * Que lleguen bien formados al circuito no es solo cortesía: el runtime de
+ * Compact, ante un valor con la forma equivocada, lo escribe entero en el
+ * mensaje de error. Aquí los errores dicen qué campo falla y nunca su valor,
+ * así un recibo o un secreto no acaban en un log.
+ */
+import {
+  Color, SizeScale, StoreRule, Subcategory, type Condition, type Receipt, type Reward,
+} from '../../contract/managed/aegis/contract/index.js';
+import { conditionFromJSON, rewardFromJSON, type ConditionJSON, type RewardJSON } from '../../contract/offer.js';
+import { MAX_RECEIPT_LINES, receiptFromJSON, type ReceiptLineInput } from '../../contract/receipt.js';
+import type { StoreId } from './contract.js';
+
+/** Petición mal formada: la API responde 400 con este mensaje. */
+export class RequestError extends Error {}
+
+const MAX_UINT8 = 255;
+const MAX_UINT16 = 65_535;
+const MAX_UINT64 = 2n ** 64n - 1n;
+
+type Fields = Record<string, unknown>;
+
+function fail(message: string): never {
+  throw new RequestError(message);
+}
+
+function isObject(value: unknown): value is Fields {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function objectOf(value: unknown, name: string): Fields {
+  return isObject(value) ? value : fail(`Invalid ${name}`);
+}
+
+/** Posición de `name` en un enum del contrato. Solo valen los nombres: un enum de TypeScript también responde a sus índices. */
+function enumByName(members: object, name: unknown, field: string): number {
+  if (typeof name !== 'string' || !Object.hasOwn(members, name)) return fail(`Invalid ${field}`);
+  const value = (members as Fields)[name];
+  return typeof value === 'number' ? value : fail(`Invalid ${field}`);
+}
+
+/** Comprueba que `value` es la posición de algún miembro del enum. */
+function enumByIndex(members: object, value: unknown, field: string): number {
+  return typeof value === 'number' && typeof (members as Fields)[String(value)] === 'string' ? value : fail(`Invalid ${field}`);
+}
+
+function integer(value: unknown, min: number, max: number, field: string): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : fail(`Invalid ${field}`);
+}
+
+/** Entero sin signo de 64 bits escrito en decimal. */
+function uint64(value: unknown, field: string): bigint {
+  if (typeof value !== 'string' || !/^\d{1,20}$/.test(value)) return fail(`Invalid ${field}`);
+  const n = BigInt(value);
+  return n <= MAX_UINT64 ? n : fail(`Invalid ${field}`);
+}
+
+/** 32 bytes en hexadecimal, sin 0x. */
+function bytes32(value: unknown, field: string): Uint8Array {
+  if (typeof value !== 'string' || !/^[0-9a-f]{64}$/i.test(value)) return fail(`Invalid ${field}`);
+  return new Uint8Array(Buffer.from(value, 'hex'));
+}
+
+function storeId(value: unknown): StoreId {
+  if (value === undefined) return 'a';
+  return value === 'a' || value === 'b' ? value : fail('Invalid store');
+}
+
+const sponsored = (body: Fields): boolean => body['sponsor'] === true;
+
+/** POST /register-store: el cuerpo puede faltar o venir vacío. */
+export function parseRegisterStoreRequest(body: unknown): { store: StoreId } {
+  if (body === undefined || body === null || body === '') return { store: 'a' };
+  return { store: storeId(objectOf(body, 'body')['store']) };
+}
+
+const SIZE_SCALES: Record<string, SizeScale> = { shoe: SizeScale.shoe, apparel: SizeScale.apparel };
+
+function attestLine(raw: unknown): Required<ReceiptLineInput> {
+  const line = objectOf(raw, 'line');
+  const subcategory = enumByName(Subcategory, line['subcategory'], 'subcategory') as Subcategory;
+  const qty = typeof line['qty'] === 'number' ? Math.round(line['qty']) : NaN;
+  if (!(qty >= 1 && qty <= MAX_UINT16)) fail('Invalid qty');
+  const amount = typeof line['amount'] === 'number' ? Math.round(line['amount']) : NaN;
+  if (!(amount >= 0 && Number.isSafeInteger(amount))) fail('Invalid amount');
+  const color = line['color'] === undefined ? Color.none : enumByName(Color, line['color'], 'color') as Color;
+
+  let sizeScale = SizeScale.none;
+  let size = 0;
+  if (line['size'] !== undefined) {
+    const rawSize = objectOf(line['size'], 'size');
+    const scale = rawSize['scale'];
+    sizeScale = typeof scale === 'string' && Object.hasOwn(SIZE_SCALES, scale) ? SIZE_SCALES[scale]! : fail('Invalid size scale');
+    size = integer(rawSize['value'], 0, MAX_UINT8, 'size value');
+  }
+  return { subcategory, qty: BigInt(qty), amount: BigInt(amount), color, sizeScale, size: BigInt(size) };
+}
+
+/**
+ * POST /attest-receipt: las líneas del recibo que va a sellar la tienda. Se
+ * ordenan por importe de mayor a menor y se queda con las 8 de más valor (lo
+ * que cabe en un recibo); el resto no se sella.
+ */
+export function parseAttestRequest(body: unknown): { store: StoreId; sponsor: boolean; lines: Required<ReceiptLineInput>[] } {
+  const fields = objectOf(body, 'body');
+  const store = storeId(fields['store']);
+  const rawLines = Array.isArray(fields['lines']) ? fields['lines'] : fail('Invalid lines');
+  if (rawLines.length === 0) fail('Empty receipt');
+  const lines = rawLines
+    .map(attestLine)
+    .sort((a, b) => Number(b.amount - a.amount) || a.subcategory - b.subcategory)
+    .slice(0, MAX_RECEIPT_LINES);
+  return { store, sponsor: sponsored(fields), lines };
+}
+
+/** Un recibo con la forma de ReceiptJSON (contract/receipt.ts), tal y como lo devolvió /attest-receipt. */
+function receipt(value: unknown): Receipt {
+  const r = objectOf(value, 'receipt');
+  const rawLines = r['lines'];
+  if (!Array.isArray(rawLines) || rawLines.length === 0 || rawLines.length > MAX_RECEIPT_LINES) fail('Invalid receipt: lines');
+  // Se valida todo antes de construir nada: un recibo a medias no sale de aquí.
+  const store = bytes32(r['store'], 'receipt: store');
+  const nonce = bytes32(r['nonce'], 'receipt: nonce');
+  const timestamp = uint64(r['timestamp'], 'receipt: timestamp');
+  const lines = (rawLines as unknown[]).map((raw, i) => {
+    const at = `receipt: lines[${i}]`;
+    const line = objectOf(raw, at);
+    return {
+      subcategory: enumByIndex(Subcategory, line['subcategory'], `${at}.subcategory`),
+      color: enumByIndex(Color, line['color'], `${at}.color`),
+      sizeScale: enumByIndex(SizeScale, line['sizeScale'], `${at}.sizeScale`),
+      size: integer(line['size'], 0, MAX_UINT8, `${at}.size`),
+      qty: integer(line['qty'], 0, MAX_UINT16, `${at}.qty`),
+      amount: uint64(line['amount'], `${at}.amount`).toString(),
+    };
+  });
+  return receiptFromJSON({
+    store: Buffer.from(store).toString('hex'),
+    lines,
+    timestamp: timestamp.toString(),
+    nonce: Buffer.from(nonce).toString('hex'),
+  });
+}
+
+/**
+ * POST /build-tx/signal: el recibo y, del cliente, solo su clave PÚBLICA y la
+ * aleatoriedad del crédito. El secreto no viaja en esta llamada.
+ */
+export function parseSignalRequest(body: unknown): { receipt: Receipt; customerKey: Uint8Array; creditRand: Uint8Array; sponsor: boolean } {
+  const fields = objectOf(body, 'body');
+  return {
+    receipt: receipt(fields['receipt']),
+    customerKey: bytes32(fields['customerKey'], 'customerKey'),
+    creditRand: bytes32(fields['creditRand'], 'creditRand'),
+    sponsor: sponsored(fields),
+  };
+}
+
+/** Una condición con la forma de ConditionJSON (contract/offer.ts): lo que no se indica no se exige. */
+function condition(value: unknown): Condition {
+  const c = objectOf(value, 'condition');
+  const json: ConditionJSON = {};
+  if (c['subcategory'] !== undefined) json.subcategory = enumByIndex(Subcategory, c['subcategory'], 'condition: subcategory');
+  if (c['color'] !== undefined) json.color = enumByIndex(Color, c['color'], 'condition: color');
+  if (c['size'] !== undefined) {
+    const size = objectOf(c['size'], 'condition: size');
+    const scale = enumByIndex(SizeScale, size['scale'], 'condition: size.scale');
+    if (scale === SizeScale.none) fail('Invalid condition: size.scale');
+    const min = integer(size['min'], 0, MAX_UINT8, 'condition: size.min');
+    const max = integer(size['max'], min, MAX_UINT8, 'condition: size.max');
+    json.size = { scale, min, max };
+  }
+  if (c['minAmount'] !== undefined) json.minAmount = uint64(c['minAmount'], 'condition: minAmount').toString();
+  if (c['purchasedAfter'] !== undefined) json.purchasedAfter = uint64(c['purchasedAfter'], 'condition: purchasedAfter').toString();
+  if (c['store'] !== undefined) json.store = enumByIndex(StoreRule, c['store'], 'condition: store');
+  return conditionFromJSON(json);
+}
+
+/** Lo que ofrece una campaña, con la forma de RewardJSON: sin nada (o sin el campo), toda la tienda. */
+function reward(value: unknown): Reward {
+  if (value === undefined) return rewardFromJSON({});
+  const r = objectOf(value, 'reward');
+  const json: RewardJSON = {};
+  if (r['subcategory'] !== undefined) json.subcategory = enumByIndex(Subcategory, r['subcategory'], 'reward: subcategory');
+  if (r['color'] !== undefined) json.color = enumByIndex(Color, r['color'], 'reward: color');
+  return rewardFromJSON(json);
+}
+
+/** POST /campaigns: una tienda de demo publica una oferta. */
+export function parseCampaignRequest(body: unknown): {
+  store: StoreId; condition: Condition; reward: Reward; discount: bigint; expiry: bigint; sponsor: boolean;
+} {
+  const fields = objectOf(body, 'body');
+  return {
+    store: storeId(fields['store']),
+    condition: condition(fields['condition']),
+    reward: reward(fields['reward']),
+    discount: BigInt(integer(fields['discount'], 1, 100, 'discount')),
+    expiry: fields['expiry'] === undefined ? 0n : uint64(fields['expiry'], 'expiry'),
+    sponsor: sponsored(fields),
+  };
+}
+
+/** POST /build-tx/apply: aquí sí viaja el secreto del cliente, hace falta para usar su crédito. */
+export function parseApplyRequest(body: unknown): { campaignId: bigint; receipt: Receipt; customerSecret: Uint8Array; sponsor: boolean } {
+  const fields = objectOf(body, 'body');
+  return {
+    campaignId: uint64(fields['campaignId'], 'campaignId'),
+    receipt: receipt(fields['receipt']),
+    customerSecret: bytes32(fields['customerSecret'], 'customerSecret'),
+    sponsor: sponsored(fields),
+  };
+}
+
+/** POST /redeem-coupon: la tienda canjea con la llave que le enseña el cliente. */
+export function parseRedeemRequest(body: unknown): { campaignId: bigint; key: Uint8Array; sponsor: boolean } {
+  const fields = objectOf(body, 'body');
+  return {
+    campaignId: uint64(fields['campaignId'], 'campaignId'),
+    key: bytes32(fields['key'], 'key'),
+    sponsor: sponsored(fields),
+  };
+}
+
+/** GET /coupon-status?campaign=<id>&key=<hex> */
+export function parseCouponStatusQuery(params: URLSearchParams): { campaignId: bigint; key: Uint8Array } {
+  return {
+    campaignId: uint64(params.get('campaign') ?? undefined, 'campaign'),
+    key: bytes32(params.get('key') ?? undefined, 'key'),
+  };
+}
+
+/** POST /build-tx/review: reseña de una tienda (por su clave pública) con el crédito de una compra en ella. */
+export function parseReviewRequest(body: unknown): { store: Uint8Array; stars: bigint; receipt: Receipt; customerSecret: Uint8Array; sponsor: boolean } {
+  const fields = objectOf(body, 'body');
+  return {
+    store: bytes32(fields['store'], 'store'),
+    stars: BigInt(integer(fields['stars'], 1, 5, 'stars')),
+    receipt: receipt(fields['receipt']),
+    customerSecret: bytes32(fields['customerSecret'], 'customerSecret'),
+    sponsor: sponsored(fields),
+  };
+}

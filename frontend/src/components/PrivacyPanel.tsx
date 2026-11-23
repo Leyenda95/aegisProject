@@ -3,6 +3,8 @@ import type { Lang } from '../api.ts';
 import { T } from '../i18n.ts';
 import { SHARE_FIELDS, setShareDefault, useShareDefaults, type ShareField } from '../sharePrefs.ts';
 import { clearVault } from '../vault.ts';
+import { clearCoupons } from '../coupons.ts';
+import { forgetCustomer } from '../customer.ts';
 import styles from './PrivacyPanel.module.css';
 
 type Props = {
@@ -65,7 +67,7 @@ export default function PrivacyPanel({ lang, count, proofPicker }: Props) {
           <div className={styles.confirm} role="alertdialog" aria-label={t.privacyClearConfirm}>
             <p>{t.privacyClearConfirm}</p>
             <div className={styles.confirmActions}>
-              <button type="button" className={styles.danger} onClick={() => { clearVault(); setConfirming(false); setCleared(true); }}>
+              <button type="button" className={styles.danger} onClick={() => { clearVault(); clearCoupons(); forgetCustomer(); setConfirming(false); setCleared(true); }}>
                 {t.privacyClearYes}
               </button>
               <button type="button" className={styles.secondary} onClick={() => setConfirming(false)}>{t.privacyClearNo}</button>

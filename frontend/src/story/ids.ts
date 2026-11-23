@@ -7,7 +7,8 @@
 /** Ilustraciones (ver story/art). Las grandes van en la intro y el recap; las pequeñas, en el panel del tour. */
 export type ArtId =
   | 'disclaimer' | 'problem' | 'idea' | 'players' | 'flow' | 'ready' | 'beyond'
-  | 'repo' | 'docs' | 'wallet' | 'registry' | 'counters' | 'vault' | 'cart' | 'seal' | 'qr' | 'disclosure' | 'proof' | 'market' | 'agent' | 'explore';
+  | 'repo' | 'docs' | 'wallet' | 'registry' | 'counters' | 'vault' | 'cart' | 'seal' | 'qr' | 'disclosure' | 'proof' | 'market' | 'agent'
+  | 'offer' | 'credential' | 'coupon' | 'explore';
 
 /** Iconos de línea (ver story/Icon.tsx). */
 export type IconId =

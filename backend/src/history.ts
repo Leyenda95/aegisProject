@@ -24,8 +24,6 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createClient } from 'graphql-ws';
 import WebSocket from 'ws';
 import { ContractState, type ContractAddress } from '@midnight-ntwrk/compact-runtime';
-import { ledgerVersionOfContractState } from '@midnight-ntwrk/midnight-js-utils';
-import * as ledger8Runtime from '../../contract/runtime.js';
 import { ledger } from '../../contract/managed/aegis/contract/index.js';
 import type { AegisState } from './contract.js';
 import type { NetworkConfig } from './config.js';
@@ -48,7 +46,8 @@ const RECENT_LIMIT = 20;
 
 // El historial guardado, en el directorio de trabajo (en Railway, el volumen
 // /data, ver el Dockerfile), como la dirección del contrato.
-const HISTORY_FILE = `.history-${process.env['MIDNIGHT_NETWORK'] ?? 'local'}.json`;
+// Rama experimental: su propio historial, separado del de main.
+const HISTORY_FILE = `.history-${process.env['MIDNIGHT_NETWORK'] ?? 'local'}-experimental.json`;
 const SAVE_EVERY_MS = 60_000;
 // Lo de hace más de dos días se guarda compactado por horas (ver compactSnapshots).
 const KEEP_EXACT_MS = 2 * DAY_MS;
@@ -83,27 +82,15 @@ const SUBSCRIPTION = `
  * libera por su cuenta. Sin el free(), unas mil transacciones superan 1 GB.
  */
 function readCounters(stateHex: string): AegisState {
-  const bytes = new Uint8Array(Buffer.from(stateHex, 'hex'));
-  // Cada transacción trae el estado en el formato de la ledger que la grabó:
-  // v8 (antes del fork) o v9. El contrato es ledger 8, así que su ledger() solo
-  // acepta objetos del runtime 0.16 (ver decodeAegisState en contract.ts).
-  const era = ledgerVersionOfContractState(bytes);
   const toFree: unknown[] = [];
   try {
-    let stateValue;
-    if (era === 'v8') {
-      const old = ledger8Runtime.ContractState.deserialize(bytes);
-      toFree.push(old);
-      stateValue = old.data.state;
-    } else {
-      const current = ContractState.deserialize(bytes);
-      toFree.push(current);
-      stateValue = ledger8Runtime.StateValue.decode(current.data.state.encode());
-    }
-    toFree.push(stateValue);
-    const l = ledger(stateValue as any) as unknown as Record<string, bigint>;
+    const contractState = ContractState.deserialize(new Uint8Array(Buffer.from(stateHex, 'hex')));
+    toFree.push(contractState);
+    const data = contractState.data;
+    toFree.push(data);
+    const l = ledger(data);
     const counters: Record<string, bigint> = {};
-    for (const field of COUNTER_FIELDS) counters[field] = l[field]!;
+    for (const field of COUNTER_FIELDS) counters[field] = l[field];
     return counters as AegisState;
   } finally {
     // free() existe en tiempo de ejecución (lo genera wasm-bindgen), pero no

@@ -23,7 +23,6 @@ export default function ReceiptTicket({ lang, lines, totalCents, receipt, qr }: 
   const ticketNo = receipt.nonce.slice(0, 8).toUpperCase();
   const base = Math.round(totalCents / 1.21);
   const vat = totalCents - base;
-  const bars = receipt.nonce.slice(0, 34).split('').map(ch => (parseInt(ch, 16) % 4) + 1);
 
   return (
     <div className={styles.wrap}>
@@ -52,10 +51,6 @@ export default function ReceiptTicket({ lang, lines, totalCents, receipt, qr }: 
         <div className={styles.seal}>
           <div className={styles.sealHead}>◆ {t.receiptSealed} ◆</div>
           <div className={styles.note}>{t.receiptProof}: {ticketNo}...</div>
-        </div>
-
-        <div className={styles.barcode}>
-          {bars.map((w, i) => <span key={i} className={styles.bar} style={{ width: w }} />)}
         </div>
 
         {qr && (

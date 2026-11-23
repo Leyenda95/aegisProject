@@ -1,23 +1,24 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  submitCallTx,
-  createUnprovenDeployTx,
-  createUnprovenCallTx,
+  createUnprovenCallTx, createUnprovenDeployTx, type Ledger9CallTxOptionsWithPrivateStateId,
 } from '@midnight-ntwrk/midnight-js-contracts';
-import { ContractState } from '@midnight-ntwrk/compact-runtime';
-import type { ContractAddress } from '@midnight-ntwrk/compact-runtime';
+import { CompiledContract, type Contract as CompactContract } from '@midnight-ntwrk/compact-js';
+import { ContractState, sampleSigningKey } from '@midnight-ntwrk/compact-runtime';
+import type { ContractAddress, SigningKey } from '@midnight-ntwrk/compact-runtime';
 import type { SerializedContractState } from '@midnight-ntwrk/midnight-js-types';
-import * as ledger8Runtime from '../../contract/runtime.js';
+import { isValidSigningKey } from '@midnight-ntwrk/midnight-js-utils';
 import { ContractCall, Transaction } from '@midnightntwrk/ledger-v9';
-import { Contract, ledger, pureCircuits, Subcategory, type Receipt } from '../../contract/managed/aegis/contract/index.js';
-import { witnesses, type AegisPrivateState } from '../../contract/witnesses.js';
+import {
+  Contract, ledger, pureCircuits,
+  type Condition, type Ledger, type Receipt, type Reward,
+} from '../../contract/managed/aegis/contract/index.js';
+import { campaignToJSON, type CampaignJSON } from '../../contract/offer.js';
+import { buildReceipt, toHex, type ReceiptLineInput } from '../../contract/receipt.js';
+import { holderState, witnesses, type AegisPrivateState } from '../../contract/witnesses.js';
 import type { AegisProviders } from './providers.js';
-
-export { Subcategory };
-export type { Receipt };
 
 const NETWORK = process.env['MIDNIGHT_NETWORK'] ?? 'local';
 
@@ -25,131 +26,101 @@ const NETWORK = process.env['MIDNIGHT_NETWORK'] ?? 'local';
  * Con MOCK_CHAIN=true, buildRegisterStoreTx/buildAttestReceiptTx no tocan
  * la red de Midnight en absoluto (ni prueban ni construyen nada), sirve
  * para seguir probando el flujo/UI de tienda sin depender del proof
- * server. isStoreRegistered también responde en local en ese modo, con
- * un flag en memoria, se resetea al reiniciar el backend.
+ * server. areStoresRegistered/readStores también responden en local en ese
+ * modo, con las altas en memoria, se resetean al reiniciar el backend.
  */
 const MOCK_CHAIN = process.env['MOCK_CHAIN'] === 'true';
-let mockStoreRegistered = false;
+const mockRegistered = new Set<StoreId>();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const zkConfigPath = path.resolve(__dirname, '../../contract/managed/aegis');
 
-// El contrato desplegado está compilado con compactc 0.31 (runtime 0.16, ledger
-// 8). midnight-js 5 lo recibe como instancia, no envuelto en CompiledContract
-// (eso solo vale para contratos ledger 9). Los artefactos los sirve el
-// zkConfigProvider (ver providers.ts).
-export const CompiledAegisContract = new Contract(witnesses);
+type AegisContract = Contract<AegisPrivateState>;
 
-/**
- * Decodifica el estado de un contrato ledger 8 leído del indexer. Antes del
- * fork llega como v8 y lo lee el runtime 0.16 del propio contrato; tras el
- * fork llega como v9, se decodifica con el runtime 0.21 y se pasa como dato
- * plano al 0.16, único que acepta `ledger()`.
- */
-export function decodeAegisState(contractState: SerializedContractState) {
-  const stateValue = contractState.deserialize({
-    v8: { deserialize: (bytes: Uint8Array) => ledger8Runtime.ContractState.deserialize(bytes).data.state },
-    v9: {
-      deserialize: (bytes: Uint8Array) =>
-        ledger8Runtime.StateValue.decode(ContractState.deserialize(bytes).data.state.encode()),
-    },
-  });
-  return ledger(stateValue as any);
+// El contrato compilado (compactc 0.36, runtime 0.21) con sus testigos, como
+// lo espera midnight-js para un contrato ledger 9: envuelto en
+// CompiledContract, nunca la instancia `new Contract(...)` a secas. Las
+// claves y el zkir los sirve el zkConfigProvider (ver providers.ts).
+export const CompiledAegisContract = CompiledContract.make<AegisContract>('aegis', Contract).pipe(
+  CompiledContract.withWitnesses(witnesses),
+  CompiledContract.withCompiledFileAssets(zkConfigPath),
+);
+
+/** Estado público del contrato, tipado, a partir de lo que devuelve el indexer. */
+export function decodeAegisState(contractState: SerializedContractState): Ledger {
+  return ledger(contractState.deserialize({ v9: ContractState }).data);
 }
 
-// Único identificador bajo el que este backend guarda el estado privado del
-// contrato en su privateStateProvider en memoria (ver providers.ts). Como el
-// backend solo maneja una instancia de contrato a la vez, un id fijo basta.
-const PRIVATE_STATE_ID = 'aegis';
+async function readLedger(providers: AegisProviders, contractAddress: ContractAddress): Promise<Ledger | null> {
+  const read = await providers.publicDataProvider.queryContractState(contractAddress);
+  return read ? decodeAegisState(read.contractState) : null;
+}
 
 /**
- * Claves operativas del backend (admin del registro de tiendas, y la propia
- * tienda de demo). Se generan una vez y se guardan en disco para que sean
+ * Claves operativas del backend (admin del registro de tiendas, y las
+ * tiendas de demo). Se generan una vez y se guardan en disco para que sean
  * estables entre reinicios, nunca se commitean (ver .gitignore).
  */
+function loadOrCreate(fileName: string, create: () => string): string {
+  if (existsSync(fileName)) return readFileSync(fileName, 'utf8').trim();
+  const value = create();
+  writeFileSync(fileName, value);
+  return value;
+}
+
 function loadOrCreateKey(fileName: string): Uint8Array {
-  if (existsSync(fileName)) {
-    return new Uint8Array(Buffer.from(readFileSync(fileName, 'utf8').trim(), 'hex'));
-  }
-  const key = randomBytes(32);
-  writeFileSync(fileName, Buffer.from(key).toString('hex'));
-  return new Uint8Array(key);
+  return new Uint8Array(Buffer.from(loadOrCreate(fileName, () => randomBytes(32).toString('hex')), 'hex'));
 }
 
 export function getAdminKey(): Uint8Array {
   return loadOrCreateKey(`.admin-key-${NETWORK}`);
 }
 
-export function getStoreKey(): Uint8Array {
-  return loadOrCreateKey(`.store-key-${NETWORK}`);
+/** Las tiendas de demo que gestiona el backend. */
+export const STORE_IDS = ['a', 'b'] as const;
+export type StoreId = (typeof STORE_IDS)[number];
+
+// La tienda `a` conserva el fichero de cuando solo había una.
+const STORE_KEY_FILES: Record<StoreId, string> = {
+  a: `.store-key-${NETWORK}`,
+  b: `.store-key-b-${NETWORK}`,
+};
+
+export function getStoreKey(id: StoreId): Uint8Array {
+  return loadOrCreateKey(STORE_KEY_FILES[id]);
 }
 
-// Un recibo sella hasta 8 líneas (rollup por subcategoría). El circuito ZK
-// tiene tamaño fijo: siempre son 8 entradas; las no usadas van a cero y
-// lineCount dice cuántas cuentan.
-export const MAX_RECEIPT_LINES = 8;
+const storePublicKeys = new Map<StoreId, Uint8Array>();
 
-/** Línea del rollup tal y como la manda el frontend (ya agrupada por subcategoría). */
-export type ReceiptLineInput = { subcategory: number; qty: number; amount: number };
-
-/** Forma de un Receipt apta para JSON (bigint/Uint8Array no lo son). */
-export type ReceiptLineJSON = { subcategory: number; qty: number; amount: string };
-export type ReceiptJSON = { lines: ReceiptLineJSON[]; timestamp: string; nonce: string };
-
-type RtLine = Receipt['lines'][number];
-
-/** Rellena hasta 8 líneas con ceros, mismo padding en la tienda (sella) y en el comprador (gasta), para que el commitment coincida. */
-function padLines(lines: { subcategory: number; qty: number | bigint; amount: number | bigint | string }[]): RtLine[] {
-  const out: RtLine[] = lines.slice(0, MAX_RECEIPT_LINES).map(l => ({
-    subcategory: l.subcategory as unknown as RtLine['subcategory'],
-    qty: BigInt(l.qty),
-    amount: BigInt(l.amount as any),
-  }));
-  while (out.length < MAX_RECEIPT_LINES) {
-    out.push({ subcategory: 0 as unknown as RtLine['subcategory'], qty: 0n, amount: 0n });
+/** Clave pública de una tienda de demo: con ella figura en el árbol, en sus recibos y en sus campañas. */
+export function getStorePublicKey(id: StoreId): Uint8Array {
+  let pk = storePublicKeys.get(id);
+  if (!pk) {
+    pk = pureCircuits.storePublicKey(getStoreKey(id));
+    storePublicKeys.set(id, pk);
   }
-  return out;
-}
-
-export function receiptToJSON(r: Receipt): ReceiptJSON {
-  const count = Number(r.lineCount);
-  return {
-    lines: r.lines.slice(0, count).map(l => ({
-      subcategory: l.subcategory as unknown as number,
-      qty: Number(l.qty),
-      amount: l.amount.toString(),
-    })),
-    timestamp: r.timestamp.toString(),
-    nonce: Buffer.from(r.nonce).toString('hex'),
-  };
+  return pk;
 }
 
 /**
- * Genera un recibo nuevo con timestamp y nonce frescos, lo llama la tienda
- * al vender. Recibe el rollup por subcategoría; se ordena por importe
- * descendente y se queda con las 8 de mayor valor (el resto no se sella).
+ * Clave de mantenimiento del contrato que se despliegue (la autoridad que
+ * puede cambiar sus claves verificadoras). Se guarda como las demás: con una
+ * clave de usar y tirar el contrato desplegado no se podría actualizar nunca.
  */
-export function makeReceipt(lines: ReceiptLineInput[]): Receipt {
-  const active = lines
-    .filter(l => l.qty > 0 && l.amount >= 0)
-    .sort((a, b) => (b.amount - a.amount) || (a.subcategory - b.subcategory))
-    .slice(0, MAX_RECEIPT_LINES);
-  return {
-    lines: padLines(active),
-    lineCount: BigInt(active.length),
-    timestamp: BigInt(Date.now()),
-    nonce: new Uint8Array(randomBytes(32)),
-  };
+function getMaintenanceKey(): SigningKey {
+  const fileName = `.maintenance-key-${NETWORK}`;
+  const key: unknown = JSON.parse(loadOrCreate(fileName, () => JSON.stringify(sampleSigningKey())));
+  if (!isValidSigningKey(key)) throw new Error(`${fileName} does not hold a signing key`);
+  return key;
 }
 
-export function receiptFromJSON(j: ReceiptJSON): Receipt {
-  const active = (j.lines ?? []).slice(0, MAX_RECEIPT_LINES);
-  return {
-    lines: padLines(active),
-    lineCount: BigInt(active.length),
-    timestamp: BigInt(j.timestamp),
-    nonce: new Uint8Array(Buffer.from(j.nonce, 'hex')),
-  };
+/**
+ * Recibo nuevo de una tienda de demo, con timestamp y nonce frescos: el
+ * backend hace de "caja" en esta demo. Lleva la clave pública de la tienda,
+ * que es lo que attestReceipt exige a quien lo sella.
+ */
+export function newReceipt(store: StoreId, lines: readonly ReceiptLineInput[]): Receipt {
+  return buildReceipt(getStorePublicKey(store), lines, BigInt(Date.now()), new Uint8Array(randomBytes(32)));
 }
 
 export type AegisState = {
@@ -167,43 +138,75 @@ export type AegisState = {
   isSeeded: bigint;
 };
 
-export async function registerCampaign(
-  providers: AegisProviders,
-  contractAddress: ContractAddress,
-): Promise<void> {
-  await (submitCallTx as any)(providers, {
-    compiledContract: CompiledAegisContract,
-    contractAddress,
-    circuitId: 'registerCampaign',
-    args: [],
-  });
-}
-
 export async function readState(
   providers: AegisProviders,
   contractAddress: ContractAddress,
 ): Promise<AegisState> {
-  const state = await providers.publicDataProvider.queryContractState(contractAddress);
-  if (!state) throw new Error('Contract state not found');
-  return decodeAegisState(state.contractState) as unknown as AegisState;
+  const l = await readLedger(providers, contractAddress);
+  if (!l) throw new Error('Contract state not found');
+  return l;
 }
 
-function txToHex(tx: any): string {
-  return Buffer.from((tx as any).serialize()).toString('hex');
+function txToHex(tx: { serialize(): Uint8Array }): string {
+  return Buffer.from(tx.serialize()).toString('hex');
+}
+
+type CircuitId = CompactContract.ProvableCircuitId<AegisContract>;
+type CircuitArgs<K extends CircuitId> = CompactContract.CircuitParameters<AegisContract, K>;
+
+/**
+ * Ejecuta un circuito con el estado privado de quien actúa y devuelve la
+ * transacción probada (en hex), sin pagarla ni enviarla: eso lo hace la
+ * wallet conectada en el navegador o el patrocinio (ver sponsor.ts).
+ *
+ * El estado privado (claves, recibo, secreto del cliente) se guarda bajo un
+ * id propio de esta llamada y se borra al terminar: así dos peticiones a la
+ * vez no se pisan el papel, y nada de eso queda en memoria después.
+ */
+async function proveCall<K extends CircuitId>(
+  providers: AegisProviders,
+  contractAddress: ContractAddress,
+  circuitId: K,
+  actingAs: AegisPrivateState,
+  ...args: CircuitArgs<K>
+): Promise<string> {
+  const privateStates = providers.privateStateProvider.forContract(contractAddress);
+  const privateStateId = `call-${randomUUID()}`;
+  await privateStates.set(privateStateId, actingAs);
+  try {
+    // midnight-js solo admite `args` en los circuitos que tienen argumentos, y
+    // lo decide por el circuito concreto; con uno genérico (K) TypeScript no
+    // puede comprobarlo, de ahí el cast. CircuitArgs<K> ya obliga a quien
+    // llama a pasar los de ese circuito.
+    const options = {
+      compiledContract: CompiledAegisContract,
+      contractAddress,
+      circuitId,
+      privateStateId,
+      ...(args.length > 0 ? { args } : {}),
+    } as unknown as Ledger9CallTxOptionsWithPrivateStateId<AegisContract, K>;
+    const call = await createUnprovenCallTx(providers, options);
+    return txToHex(await providers.proofProvider.proveTx(call.private.unprovenTx));
+  } finally {
+    await privateStates.remove(privateStateId);
+  }
 }
 
 /**
- * Un contrato ledger 8 ya no se puede desplegar: Preprod corre ledger 9 y
- * midnight-js 5 lo rechaza (EraMismatchError, ledger8-deploy-on-ledger9-network).
- * Desplegar uno nuevo exige recompilar con compactc 0.36 (contrato ledger 9).
+ * Construye y prueba la transacción de despliegue, sin firmarla: la wallet
+ * conectada la firma y la envía. El constructor deja como admin a quien
+ * despliega, de ahí el secreto de admin como estado privado.
  */
 export async function buildDeployTx(
-  _providers: AegisProviders,
+  providers: AegisProviders,
 ): Promise<{ tx: string; contractAddress: ContractAddress }> {
-  throw new Error(
-    'Desplegar un contrato nuevo requiere recompilarlo con compactc 0.36.0 (ledger 9). ' +
-    'El contrato actual (compactc 0.31) solo admite llamadas.',
-  );
+  const deploy = await createUnprovenDeployTx(providers, {
+    compiledContract: CompiledAegisContract,
+    signingKey: getMaintenanceKey(),
+    initialPrivateState: { as: 'admin', secretKey: getAdminKey() },
+  });
+  const proven = await providers.proofProvider.proveTx(deploy.private.unprovenTx);
+  return { tx: txToHex(proven), contractAddress: deploy.public.contractAddress };
 }
 
 export type SeedData = {
@@ -228,56 +231,80 @@ export async function buildSeedTx(
   const totalHome = b(data.furniture + data.appliances + data.decor + data.tools);
   const grandTotal = totalElectronics + totalFashion + totalFood + totalSports + totalHome + b(data.other);
 
-  const unprovenData = await (createUnprovenCallTx as any)(providers, {
-    compiledContract: CompiledAegisContract,
-    contractAddress,
-    circuitId: 'seed',
-    args: [
-      b(data.mobile), b(data.tablet), b(data.computer), b(data.camera), b(data.audio), b(data.gaming),
-      b(data.shoes), b(data.tops), b(data.bottoms), b(data.accessories), b(data.outerwear),
-      b(data.groceries), b(data.restaurant), b(data.cafes), b(data.fastfood), b(data.localshops),
-      b(data.equipment), b(data.clothing), b(data.footwear), b(data.supplements),
-      b(data.furniture), b(data.appliances), b(data.decor), b(data.tools),
-      b(data.other),
-      totalElectronics, totalFashion, totalFood, totalSports, totalHome,
-      grandTotal,
-    ],
-  });
-  const provenTx = await providers.proofProvider.proveTx(unprovenData.private.unprovenTx);
-  return txToHex(provenTx);
+  return proveCall(
+    providers, contractAddress, 'seed', { as: 'nobody' },
+    b(data.mobile), b(data.tablet), b(data.computer), b(data.camera), b(data.audio), b(data.gaming),
+    b(data.shoes), b(data.tops), b(data.bottoms), b(data.accessories), b(data.outerwear),
+    b(data.groceries), b(data.restaurant), b(data.cafes), b(data.fastfood), b(data.localshops),
+    b(data.equipment), b(data.clothing), b(data.footwear), b(data.supplements),
+    b(data.furniture), b(data.appliances), b(data.decor), b(data.tools),
+    b(data.other),
+    totalElectronics, totalFashion, totalFood, totalSports, totalHome,
+    grandTotal,
+  );
 }
 
-// El contrato en el que ya se ha visto registrada la tienda de demo.
-let contractWithStore: ContractAddress | null = null;
+export type StoreInfo = {
+  id: StoreId;
+  /** Clave pública en hex. */
+  publicKey: string;
+  registered: boolean;
+  /** Número de reseñas y suma de sus estrellas. */
+  reviews: number;
+  stars: number;
+};
+
+/** Lo que el contrato sabe de cada tienda de demo; sin contrato, ninguna está dada de alta. */
+export function storesOf(l: Ledger | null): StoreInfo[] {
+  return STORE_IDS.map((id) => {
+    const pk = getStorePublicKey(id);
+    const inTree = l ? l.registeredStores.findPathForLeaf(pk) !== undefined : false;
+    // registerStore crea los dos contadores de la tienda a la vez.
+    const counted = l?.storeReviews.member(pk) ? l : null;
+    return {
+      id,
+      publicKey: toHex(pk),
+      registered: MOCK_CHAIN ? mockRegistered.has(id) : inTree,
+      reviews: counted ? Number(counted.storeReviews.lookup(pk).read()) : 0,
+      stars: counted ? Number(counted.storeStars.lookup(pk).read()) : 0,
+    };
+  });
+}
+
+export async function readStores(
+  providers: AegisProviders,
+  contractAddress: ContractAddress | null,
+): Promise<StoreInfo[]> {
+  return storesOf(contractAddress && !MOCK_CHAIN ? await readLedger(providers, contractAddress) : null);
+}
+
+// El contrato en el que ya se han visto registradas las dos tiendas de demo.
+let contractWithStores: ContractAddress | null = null;
 
 /**
- * ¿Ya está la tienda de demo en el árbol de tiendas registradas? El admin
- * y la tienda son claves que el propio backend gestiona (getAdminKey/
- * getStoreKey), así que puede comprobarlo contra el ledger público sin
- * necesitar ninguna wallet, es la misma comprobación de pertenencia que
- * hace el witness getStorePath (ver witnesses.ts).
+ * ¿Están ya las dos tiendas de demo en el árbol de tiendas registradas? El
+ * admin y las tiendas son claves que el propio backend gestiona
+ * (getAdminKey/getStoreKey), así que puede comprobarlo contra el ledger
+ * público sin necesitar ninguna wallet, es la misma comprobación de
+ * pertenencia que hace el witness getStorePath (ver witnesses.ts).
  *
  * El "sí" se recuerda: el contrato no permite quitar tiendas, y deserializar
  * su estado bloquea el proceso varios segundos en cada carga de la web. Con
  * `fresh` se lee igualmente: es lo que pide el botón de comprobar el registro.
  */
-export async function isStoreRegistered(
+export async function areStoresRegistered(
   providers: AegisProviders,
-  contractAddress: ContractAddress,
+  contractAddress: ContractAddress | null,
   fresh = false,
 ): Promise<boolean> {
-  if (MOCK_CHAIN) return mockStoreRegistered;
-  if (!fresh && contractWithStore === contractAddress) return true;
-  const state = await providers.publicDataProvider.queryContractState(contractAddress);
-  if (!state) return false;
-  const storePk = pureCircuits.storePublicKey(getStoreKey());
-  const registered = decodeAegisState(state.contractState).registeredStores.findPathForLeaf(storePk) !== undefined;
-  if (registered) contractWithStore = contractAddress;
+  if (!fresh && contractAddress !== null && contractWithStores === contractAddress) return true;
+  const registered = (await readStores(providers, contractAddress)).every((s) => s.registered);
+  if (registered && contractAddress !== null) contractWithStores = contractAddress;
   return registered;
 }
 
 /**
- * El admin da de alta la tienda de demo en el árbol Merkle de tiendas
+ * El admin da de alta una tienda de demo en el árbol Merkle de tiendas
  * registradas. La autorización del circuito la resuelve el secreto de admin
  * (server-side) y el backend prueba; la wallet conectada en el navegador
  * balancea, firma y envía, igual que en signal/deploy/seed.
@@ -285,80 +312,162 @@ export async function isStoreRegistered(
 export async function buildRegisterStoreTx(
   providers: AegisProviders,
   contractAddress: ContractAddress,
+  store: StoreId,
 ): Promise<string> {
   if (MOCK_CHAIN) {
-    mockStoreRegistered = true;
+    mockRegistered.add(store);
     return '';
   }
-  const adminKey = getAdminKey();
-  const storeKey = getStoreKey();
-  const storePk = pureCircuits.storePublicKey(storeKey);
-
-  await providers.privateStateProvider.forContract(contractAddress).set(PRIVATE_STATE_ID, { secretKey: adminKey, receipt: null } as AegisPrivateState);
-
-  const unprovenData = await (createUnprovenCallTx as any)(providers, {
-    compiledContract: CompiledAegisContract,
-    contractAddress,
-    circuitId: 'registerStore',
-    args: [storePk],
-    privateStateId: PRIVATE_STATE_ID,
-  });
-  const provenTx = await providers.proofProvider.proveTx(unprovenData.private.unprovenTx);
-  return txToHex(provenTx);
+  return proveCall(
+    providers, contractAddress, 'registerStore', { as: 'admin', secretKey: getAdminKey() },
+    getStorePublicKey(store),
+  );
 }
 
 /**
- * La tienda sella el compromiso de un recibo. Genera el recibo aquí mismo
- * (el backend hace de "caja" en esta demo) y lo devuelve junto a la
- * transacción probada: el llamador (Lace, en el navegador) es quien
- * balancea, firma y envía. Ver nota de buildRegisterStoreTx.
+ * La tienda sella el compromiso de un recibo suyo (ver newReceipt) y se
+ * devuelve la transacción probada: el llamador (Lace, en el navegador) es
+ * quien balancea, firma y envía. Ver nota de buildRegisterStoreTx.
  */
 export async function buildAttestReceiptTx(
   providers: AegisProviders,
   contractAddress: ContractAddress,
+  store: StoreId,
   receipt: Receipt,
 ): Promise<{ tx: string; commitmentHex: string }> {
-  const commitment = pureCircuits.receiptCommitment(receipt);
-  const commitmentHex = Buffer.from(commitment).toString('hex');
+  const commitmentHex = toHex(pureCircuits.receiptCommitment(receipt));
   if (MOCK_CHAIN) {
     return { tx: '', commitmentHex };
   }
-  const storeKey = getStoreKey();
-
-  await providers.privateStateProvider.forContract(contractAddress).set(PRIVATE_STATE_ID, { secretKey: storeKey, receipt: null } as AegisPrivateState);
-
-  const unprovenData = await (createUnprovenCallTx as any)(providers, {
-    compiledContract: CompiledAegisContract,
-    contractAddress,
-    circuitId: 'attestReceipt',
-    args: [commitment],
-    privateStateId: PRIVATE_STATE_ID,
-  });
-  const provenTx = await providers.proofProvider.proveTx(unprovenData.private.unprovenTx);
-  return { tx: txToHex(provenTx), commitmentHex };
+  const tx = await proveCall(
+    providers, contractAddress, 'attestReceipt', { as: 'store', secretKey: getStoreKey(store), receipt },
+  );
+  return { tx, commitmentHex };
 }
 
-/** El usuario envía como señal un recibo ya sellado por una tienda (escaneado de un QR). */
+/**
+ * El usuario envía como señal un recibo ya sellado por una tienda (escaneado
+ * de un QR). Del cliente llegan su clave PÚBLICA y la aleatoriedad del
+ * crédito que deja la compra: su secreto no hace falta aquí y no debe llegar.
+ */
 export async function buildSignalTx(
   providers: AegisProviders,
   contractAddress: ContractAddress,
   receipt: Receipt,
+  customerKey: Uint8Array,
+  creditRand: Uint8Array,
 ): Promise<{ tx: string; commitmentHex: string }> {
-  const commitment = pureCircuits.receiptCommitment(receipt);
-  const commitmentHex = Buffer.from(commitment).toString('hex');
+  const commitmentHex = toHex(pureCircuits.receiptCommitment(receipt));
+  const tx = await proveCall(
+    providers, contractAddress, 'submitPurchase', { as: 'buyer', receipt, customerKey, creditRand },
+  );
+  return { tx, commitmentHex };
+}
 
-  await providers.privateStateProvider.forContract(contractAddress).set(PRIVATE_STATE_ID, { secretKey: new Uint8Array(32), receipt } as AegisPrivateState);
+/** Una tienda de demo publica una oferta. El id de la campaña lo asigna el contrato. */
+export async function buildCreateCampaignTx(
+  providers: AegisProviders,
+  contractAddress: ContractAddress,
+  store: StoreId,
+  condition: Condition,
+  reward: Reward,
+  discount: bigint,
+  expiry: bigint,
+): Promise<string> {
+  return proveCall(
+    providers, contractAddress, 'createCampaign', { as: 'store', secretKey: getStoreKey(store), receipt: null },
+    condition, reward, discount, expiry,
+  );
+}
 
-  const unprovenData = await (createUnprovenCallTx as any)(providers, {
-    compiledContract: CompiledAegisContract,
-    contractAddress,
-    circuitId: 'submitPurchase',
-    privateStateId: PRIVATE_STATE_ID,
-  });
+/**
+ * El cliente aplica a una oferta demostrando que tiene una compra verificada
+ * que la cumple. Aquí sí hace falta su secreto (prueba que el crédito es
+ * suyo y de él sale el cupón): solo vive en esta llamada.
+ */
+export async function buildApplyOfferTx(
+  providers: AegisProviders,
+  contractAddress: ContractAddress,
+  campaignId: bigint,
+  receipt: Receipt,
+  customerSecret: Uint8Array,
+): Promise<string> {
+  return proveCall(
+    providers, contractAddress, 'applyOffer', holderState(receipt, customerSecret),
+    campaignId,
+  );
+}
 
-  const provenTx = await providers.proofProvider.proveTx(unprovenData.private.unprovenTx);
+/** La tienda de demo dueña de una campaña, o null si la campaña no existe o es de otra tienda. */
+export async function campaignStore(
+  providers: AegisProviders,
+  contractAddress: ContractAddress,
+  campaignId: bigint,
+): Promise<StoreId | null> {
+  const l = await readLedger(providers, contractAddress);
+  if (!l || !l.campaigns.member(campaignId)) return null;
+  const owner = toHex(l.campaigns.lookup(campaignId).store);
+  return STORE_IDS.find((id) => toHex(getStorePublicKey(id)) === owner) ?? null;
+}
 
-  return { tx: txToHex(provenTx), commitmentHex };
+/** La tienda de la campaña canjea un cupón con la llave que le enseña el cliente. */
+export async function buildRedeemCouponTx(
+  providers: AegisProviders,
+  contractAddress: ContractAddress,
+  store: StoreId,
+  campaignId: bigint,
+  key: Uint8Array,
+): Promise<string> {
+  return proveCall(
+    providers, contractAddress, 'redeemCoupon', { as: 'store', secretKey: getStoreKey(store), receipt: null },
+    campaignId, key,
+  );
+}
+
+/** Reseña anónima de una tienda con el crédito de una compra en ella. Como en buildApplyOfferTx, necesita el secreto del cliente. */
+export async function buildReviewTx(
+  providers: AegisProviders,
+  contractAddress: ContractAddress,
+  store: Uint8Array,
+  stars: bigint,
+  receipt: Receipt,
+  customerSecret: Uint8Array,
+): Promise<string> {
+  return proveCall(
+    providers, contractAddress, 'postReview', holderState(receipt, customerSecret),
+    store, stars,
+  );
+}
+
+/** Las campañas del contrato, de la más nueva a la más antigua. */
+export function campaignsOf(l: Ledger): CampaignJSON[] {
+  return [...l.campaigns]
+    .sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))
+    .map(([id, campaign]) => campaignToJSON(id, campaign, l.applications.lookup(id).read()));
+}
+
+export async function readCampaigns(
+  providers: AegisProviders,
+  contractAddress: ContractAddress,
+): Promise<CampaignJSON[]> {
+  const l = await readLedger(providers, contractAddress);
+  return l ? campaignsOf(l) : [];
+}
+
+/** Si el cupón de esa llave está emitido (se aplicó a la campaña) y si ya se canjeó. */
+export function couponStatusOf(l: Ledger, campaignId: bigint, key: Uint8Array): { issued: boolean; redeemed: boolean } {
+  const coupon = pureCircuits.couponId(campaignId, key);
+  return { issued: l.coupons.member(coupon), redeemed: l.redeemedCoupons.member(coupon) };
+}
+
+export async function getCouponStatus(
+  providers: AegisProviders,
+  contractAddress: ContractAddress,
+  campaignId: bigint,
+  key: Uint8Array,
+): Promise<{ issued: boolean; redeemed: boolean }> {
+  const l = await readLedger(providers, contractAddress);
+  return l ? couponStatusOf(l, campaignId, key) : { issued: false, redeemed: false };
 }
 
 /**
@@ -377,35 +486,38 @@ export async function getContractStatesHex(
 } | null> {
   const states = await providers.publicDataProvider.queryZSwapAndContractState(contractAddress);
   if (!states) return null;
-  const hex = (s: { serialize(): Uint8Array }) => Buffer.from(s.serialize()).toString('hex');
   return {
-    zswapState: hex(states.zswapChainState),
-    contractState: hex(states.contractState),
-    ledgerParameters: hex(states.ledgerParameters),
+    zswapState: txToHex(states.zswapChainState),
+    contractState: txToHex(states.contractState),
+    ledgerParameters: txToHex(states.ledgerParameters),
     zswapEra: states.zswapChainState.era,
     contractEra: states.contractState.era,
     ledgerParametersEra: states.ledgerParameters.era,
   };
 }
 
+/** Las llamadas al contrato que hace el cliente y que puede probar en su equipo (ver frontend/src/localProver.ts). */
+const CUSTOMER_CIRCUITS = new Set(['submitPurchase', 'applyOffer', 'postReview']);
+
 /**
- * ¿Es esta transacción (ya probada, sin pagar) una señal y nada más? Es
- * decir, una única llamada a submitPurchase de nuestro contrato, sin mover
- * tokens. Se comprueba antes de pasar al patrocinio una transacción que no ha
- * construido el backend, para que nadie use el DUST del bot para otra cosa.
+ * ¿Es esta transacción (ya probada, sin pagar) una llamada del cliente y
+ * nada más? Es decir, una única llamada a submitPurchase, applyOffer o
+ * postReview de nuestro contrato, sin mover tokens. Se comprueba antes de
+ * pasar al patrocinio una transacción que no ha construido el backend, para
+ * que nadie use el DUST del bot para otra cosa.
  */
-export function isSignalTx(txHex: string, contractAddress: ContractAddress): boolean {
+export function isCustomerTx(txHex: string, contractAddress: ContractAddress): boolean {
   let tx;
   try {
     tx = Transaction.deserialize('signature', 'proof', 'pre-binding', new Uint8Array(Buffer.from(txHex, 'hex')));
   } catch {
     return false;
   }
-  return isOnlySubmitPurchase(tx, contractAddress);
+  return isOnlyCustomerCall(tx, contractAddress);
 }
 
-/** La parte de isSignalTx que no depende de si la transacción ya está probada. */
-export function isOnlySubmitPurchase(tx: Transaction<any, any, any>, contractAddress: ContractAddress): boolean {
+/** La parte de isCustomerTx que no depende de si la transacción ya está probada. */
+export function isOnlyCustomerCall(tx: Transaction<any, any, any>, contractAddress: ContractAddress): boolean {
   if (tx.guaranteedOffer || tx.fallibleOffer?.size) return false;
   const intents = [...(tx.intents?.values() ?? [])];
   if (intents.length !== 1) return false;
@@ -415,7 +527,7 @@ export function isOnlySubmitPurchase(tx: Transaction<any, any, any>, contractAdd
   const [action] = intent.actions;
   if (!(action instanceof ContractCall) || action.address !== contractAddress) return false;
   const entryPoint = typeof action.entryPoint === 'string' ? action.entryPoint : new TextDecoder().decode(action.entryPoint);
-  return entryPoint === 'submitPurchase';
+  return CUSTOMER_CIRCUITS.has(entryPoint);
 }
 
 /**
@@ -431,8 +543,7 @@ export async function getReceiptStatus(
   commitmentHex: string,
 ): Promise<{ sealed: boolean; used: boolean }> {
   const commitment = new Uint8Array(Buffer.from(commitmentHex, 'hex'));
-  const state = await providers.publicDataProvider.queryContractState(contractAddress);
-  if (!state) return { sealed: false, used: false };
-  const l = decodeAegisState(state.contractState);
+  const l = await readLedger(providers, contractAddress);
+  if (!l) return { sealed: false, used: false };
   return { sealed: l.sealedReceipts.member(commitment), used: l.usedReceipts.member(commitment) };
 }

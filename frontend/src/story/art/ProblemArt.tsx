@@ -7,7 +7,7 @@ const DOTS = 11;
 /**
  * Los datos de compra tienen dueño (intro, "problem"): a la izquierda, una
  * plataforma enorme a la que convergen muchas personas; a la derecha, la
- * tienda de barrio sola, con una flecha discontinua que no lleva a nada.
+ * tienda local sola, con una flecha discontinua que no lleva a nada.
  */
 export default function ProblemArt() {
   const people = Array.from({ length: DOTS }, (_, i) => {

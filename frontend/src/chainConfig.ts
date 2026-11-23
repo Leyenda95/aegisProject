@@ -7,4 +7,5 @@ export const NETWORK_ID = 'preprod';
 // no revela nada que no se pudiera ver ya; evita depender del backend solo
 // para saber qué contrato consultar. Si algún día se despliega uno nuevo,
 // hay que actualizar esta constante a mano.
-export const CONTRACT_ADDRESS = '2f117c9e6be94b7e169625cfc2448b327e7129ad7bbf01ca8ebc17cc88e78b62';
+// Rama experimental: el contrato de las recompensas (el de main es 2f117c9e...).
+export const CONTRACT_ADDRESS = 'dd99d81e2edba64e212b9695d7a35b00cec15048302bd1accf5b51089c7b1b9c';

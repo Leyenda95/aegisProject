@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { deployViaLace, registerStoreViaLace, seedViaLace } from '../lace.ts';
+import { sampleOffers } from '../offers.ts';
+import { createCampaign, getCampaigns } from '../rewards.ts';
 import { cx } from '../cx.ts';
 import { usePreferences } from '../app/PreferencesProvider.tsx';
 import { useWallet } from '../app/WalletProvider.tsx';
@@ -24,8 +26,9 @@ function briefError(label: string, e: unknown): string {
 
 /**
  * Alta de la demo cuando se ejecuta en local con un contrato propio: conectar
- * la wallet, desplegar el contrato, registrar la tienda de demo y cargar
- * datos de partida. Cada paso es una transacción que firma la wallet.
+ * la wallet, desplegar el contrato, registrar las tiendas de demo y cargar
+ * datos de partida: los contadores y unas ofertas de muestra. Cada paso es
+ * una o varias transacciones que firma la wallet.
  */
 export default function SetupPage() {
   const { t, lang } = usePreferences();
@@ -80,10 +83,14 @@ export default function SetupPage() {
       }),
     },
     {
-      key: 'data', title: t.setupData, hint: t.setupDataHint, ready: done.wallet && done.contract,
+      // Las ofertas de muestra son de la tienda b: hace falta que ya esté registrada.
+      key: 'data', title: t.setupData, hint: t.setupDataHint, ready: done.wallet && done.contract && done.store,
       label: running === 'data' ? t.seeding : t.seedData,
       onClick: () => void run('data', async () => {
         await seedViaLace(wallet!, contractAddress!, lang, () => setConfirming(t.confirmSeeding));
+        if ((await getCampaigns()).length === 0) {
+          for (const offer of sampleOffers(Date.now())) await createCampaign(wallet!, offer, lang, () => setConfirming(t.confirmSeeding));
+        }
         setSeeded(true);
       }),
     },

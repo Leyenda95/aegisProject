@@ -40,7 +40,7 @@ async function deckShot(page: Page, name: string, options: { threshold?: number 
 
 for (const theme of ['light', 'dark'] as const) {
   test.describe(theme, () => {
-    test('intro: diapositivas 1, 5, 6 y 10', async ({ page }) => {
+    test('intro: diapositivas 1, 5, 6 y 11', async ({ page }) => {
       await open(page, theme, { path: '/intro/1' });
       await expect(page.getByText('1 de 10')).toBeVisible();
       // La cabecera de la web también tiene un h1 "AEGIS": se busca dentro de la intro.
@@ -102,43 +102,43 @@ for (const theme of ['light', 'dark'] as const) {
       await tourShot(page, `${theme}-tour-1`);
     });
 
-    test('tour: paso 5, tras añadir un producto', async ({ page }) => {
-      await open(page, theme, { path: '/tour/4' });
+    test('tour: paso 4, tras añadir un producto', async ({ page }) => {
+      await open(page, theme, { path: '/tour/3' });
       await tourReady(page);
       await expect(tourTitle(page, 'Añade algo a la cesta')).toBeVisible();
 
-      // El paso 4 avanza solo al añadir un producto a la cesta.
+      // El paso 3 avanza solo al añadir un producto a la cesta.
       await page.getByRole('button', { name: 'Añadir', exact: true }).first().click();
-      await expect(page).toHaveURL(/\/tour\/5$/);
+      await expect(page).toHaveURL(/\/tour\/4$/);
       await expect(tourTitle(page, 'Cobra y sella el recibo')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Cobrar y generar QR' })).toBeVisible();
-      await tourShot(page, `${theme}-tour-5`);
+      await tourShot(page, `${theme}-tour-4`);
     });
 
-    test('tour: paso 8, con la ventana de publicar abierta', async ({ page }) => {
-      await open(page, theme, { path: '/tour/4' });
+    test('tour: paso 7, con la ventana de publicar abierta', async ({ page }) => {
+      await open(page, theme, { path: '/tour/3' });
       await tourReady(page);
       await page.getByRole('button', { name: 'Añadir', exact: true }).first().click();
-      await expect(page).toHaveURL(/\/tour\/5$/);
+      await expect(page).toHaveURL(/\/tour\/4$/);
 
-      // Cobrar sella el recibo y lleva al paso 6, el recibo con su QR.
+      // Cobrar sella el recibo y lleva al paso 5, el recibo con su QR.
       await page.getByRole('button', { name: 'Cobrar y generar QR' }).click();
-      await expect(page).toHaveURL(/\/tour\/6$/);
+      await expect(page).toHaveURL(/\/tour\/5$/);
       await expect(tourTitle(page, 'El recibo y su QR')).toBeVisible();
 
       // Ese paso no tiene acción: se sigue con «Siguiente» hasta el móvil.
       await panel(page).getByRole('button', { name: 'Siguiente' }).click();
-      await expect(page).toHaveURL(/\/tour\/7$/);
+      await expect(page).toHaveURL(/\/tour\/6$/);
       await expect(tourTitle(page, 'El ticket, en tu móvil')).toBeVisible();
       // El ticket que vuela de la caja al móvil, ya aterrizado.
       await page.waitForTimeout(1300);
 
-      // Publicar la señal desde el ticket nuevo lleva al paso 8.
+      // Publicar la señal desde el ticket nuevo lleva al paso 7.
       await page.getByRole('button', { name: /Publicar señal/ }).click();
-      await expect(page).toHaveURL(/\/tour\/8$/);
+      await expect(page).toHaveURL(/\/tour\/7$/);
       await expect(page.getByRole('dialog')).toBeVisible();
       await expect(tourTitle(page, 'Tus datos, tu decisión')).toBeVisible();
-      await tourShot(page, `${theme}-tour-8`);
+      await tourShot(page, `${theme}-tour-7`);
     });
 
     test('tour: paso 12', async ({ page }) => {

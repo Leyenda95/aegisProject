@@ -5,13 +5,17 @@ import { parsePosition } from './position.ts';
 /**
  * Zonas que el tour puede resaltar. La caja (pos) contiene el catálogo, la
  * cesta, el recibo cobrado y el sello de tienda registrada; las demás no se
- * anidan. La wallet está en la cabecera, fuera de la demo.
+ * anidan, salvo el informe del agente (report) y crear oferta (campaign), que
+ * van dentro de las herramientas de tienda, y la pestaña de ofertas (offers),
+ * dentro del móvil. La wallet está en la cabecera, fuera de la demo.
  */
 export type TourTarget =
   | 'wallet' | 'ribbon' | 'pos' | 'registry' | 'catalog' | 'basket' | 'receipt'
-  | 'tools' | 'phone' | 'sheet' | 'market';
+  | 'tools' | 'report' | 'campaign' | 'phone' | 'sheet' | 'offers' | 'market';
 
-const PARENT: Partial<Record<TourTarget, TourTarget>> = { registry: 'pos', catalog: 'pos', basket: 'pos', receipt: 'pos' };
+const PARENT: Partial<Record<TourTarget, TourTarget>> = {
+  registry: 'pos', catalog: 'pos', basket: 'pos', receipt: 'pos', report: 'tools', campaign: 'tools', offers: 'phone',
+};
 
 /**
  * Lo que la demo ya ha hecho y que un paso con acción puede esperar: llegar
@@ -19,9 +23,13 @@ const PARENT: Partial<Record<TourTarget, TourTarget>> = { registry: 'pos', catal
  * Midnight que la tienda está registrada. El patrocinio no cuenta como
  * wallet: llega al poco de cargar y haría saltar el primer paso sin leerlo.
  * La cesta cuenta unidades, y cartGoal es cuántas la dan por llena (ver cartGoal).
+ * Las recompensas tienen sus dos hitos: oferta publicada y cupón obtenido.
  */
-export type TourFacts = { stage: Stage; wallet: boolean; storeChecked: boolean; cartCount: number; cartGoal: number };
-export type Milestone = Stage | 'wallet' | 'storeChecked';
+export type TourFacts = {
+  stage: Stage; wallet: boolean; storeChecked: boolean; cartCount: number; cartGoal: number;
+  offerPublished: boolean; couponIssued: boolean;
+};
+export type Milestone = Stage | 'wallet' | 'storeChecked' | 'offerPublished' | 'couponIssued';
 
 export type TourStep = {
   id: string;
@@ -35,29 +43,41 @@ export type TourStep = {
   waitFor?: Milestone;
   /** La acción solo adelanta el paso: «Siguiente» no espera a que se haga. */
   optional?: boolean;
+  /** «Siguiente» deja de esperar al llegar a esto, antes de que la acción termine. */
+  nextFrom?: Milestone;
+  /**
+   * El paso solo tiene sentido desde esta etapa: si la demo vuelve atrás (se
+   * cierra la ventana de publicar sin publicar), el tour vuelve al paso anterior.
+   */
+  needs?: Stage;
   /** Al entrar, la página vuelve arriba del todo en vez de encuadrar lo resaltado. */
   top?: boolean;
   art: ArtId;
 };
 
 /**
- * El tour empieza por la wallet y la cinta de contadores, comprueba el
- * registro de la tienda antes de vender, enseña el recibo antes de ir al
- * móvil y acaba la compra en el mercado.
+ * El tour empieza por la wallet, comprueba el registro de la tienda antes
+ * de vender, enseña el recibo antes de ir al móvil y lleva la compra al
+ * mercado. Publicar la señal es un solo paso: «Siguiente» se desbloquea en
+ * cuanto empieza la prueba, y el paso avanza solo cuando llega la señal.
+ * Después, la misma compra sirve de credencial: una tienda publica una
+ * oferta y el cliente demuestra que la cumple. Esos dos pasos son
+ * opcionales: cada uno es una transacción con su prueba, y «Siguiente» no
+ * espera por ellas. Canjear el cupón queda para la demo libre.
  */
 export const TOURS = {
   tour: [
     { id: 'wallet', view: 'demo', side: 'store', focus: ['wallet'], waitFor: 'wallet', optional: true, top: true, art: 'wallet' },
-    { id: 'ribbon', view: 'demo', side: 'store', focus: ['ribbon'], art: 'counters' },
     { id: 'registry', view: 'demo', side: 'store', focus: ['registry'], waitFor: 'storeChecked', art: 'registry' },
     { id: 'addToCart', view: 'demo', side: 'store', focus: ['catalog'], waitFor: 'cart', art: 'cart' },
     { id: 'charge', view: 'demo', side: 'store', focus: ['basket'], waitFor: 'sealed', art: 'seal' },
     { id: 'receipt', view: 'demo', side: 'store', focus: ['receipt'], art: 'qr' },
     { id: 'ticket', view: 'demo', side: 'user', focus: ['phone'], waitFor: 'sharing', art: 'vault' },
-    { id: 'share', view: 'demo', side: 'user', focus: ['sheet'], waitFor: 'proving', art: 'disclosure' },
-    { id: 'publish', view: 'demo', side: 'user', focus: ['sheet'], waitFor: 'sent', optional: true, art: 'proof' },
+    { id: 'share', view: 'demo', side: 'user', focus: ['sheet'], waitFor: 'sent', nextFrom: 'proving', needs: 'sharing', art: 'disclosure' },
     { id: 'market', view: 'market', side: 'store', focus: ['market'], top: true, art: 'market' },
-    { id: 'report', view: 'demo', side: 'store', focus: ['tools'], art: 'agent' },
+    { id: 'report', view: 'demo', side: 'store', focus: ['report'], art: 'agent' },
+    { id: 'offer', view: 'demo', side: 'store', focus: ['campaign'], waitFor: 'offerPublished', optional: true, art: 'offer' },
+    { id: 'apply', view: 'demo', side: 'user', focus: ['offers'], waitFor: 'couponIssued', optional: true, art: 'credential' },
     { id: 'explore', view: 'demo', side: 'store', focus: [], top: true, art: 'explore' },
   ],
 } as const satisfies Record<string, readonly TourStep[]>;
@@ -80,11 +100,16 @@ export function focusState(step: TourStep, target: TourTarget): 'selected' | 'mu
 
 /** Si la demo ya ha hecho lo que pide el paso (un paso sin acción nunca lo está). */
 export function isDone(step: TourStep, facts: TourFacts): boolean {
-  switch (step.waitFor) {
-    case undefined: return false;
+  return step.waitFor !== undefined && hasReached(step.waitFor, facts);
+}
+
+function hasReached(milestone: Milestone, facts: TourFacts): boolean {
+  switch (milestone) {
     case 'wallet': return facts.wallet;
     case 'storeChecked': return facts.storeChecked;
-    default: return reached(facts.stage, step.waitFor);
+    case 'offerPublished': return facts.offerPublished;
+    case 'couponIssued': return facts.couponIssued;
+    default: return reached(facts.stage, milestone);
   }
 }
 
@@ -113,14 +138,23 @@ export function advancesOn(step: TourStep, before: TourFacts, now: TourFacts): b
   return isComplete(step, now) && !isComplete(step, before);
 }
 
+/** El paso retrocede cuando la demo deja la etapa que necesita (ver needs). */
+export function retreatsOn(step: TourStep, before: TourFacts, now: TourFacts): boolean {
+  return step.needs !== undefined && reached(before.stage, step.needs) && !reached(now.stage, step.needs);
+}
+
 /** El paso (desde 1) donde empieza una venta: a él vuelve «Nueva venta». */
 export function saleStart(tour: TourId): number {
   return TOURS[tour].findIndex(s => s.id === 'addToCart') + 1;
 }
 
-/** Si «Siguiente» espera a que se haga la acción del paso (las opcionales no). */
+/**
+ * Si «Siguiente» espera a que se haga la acción del paso: las opcionales no
+ * esperan, y las que tienen nextFrom, solo hasta llegar a él.
+ */
 export function blocksNext(step: TourStep, facts: TourFacts): boolean {
-  return step.waitFor !== undefined && step.optional !== true && !isDone(step, facts);
+  if (step.waitFor === undefined || step.optional === true || isDone(step, facts)) return false;
+  return step.nextFrom === undefined || !hasReached(step.nextFrom, facts);
 }
 
 /**

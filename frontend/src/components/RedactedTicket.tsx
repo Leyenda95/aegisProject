@@ -1,8 +1,10 @@
 ﻿import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import QRCode from 'qrcode';
 import { SUBCATEGORY_INDEX, SUBCATEGORY_LABELS, CATEGORY_LABELS, type Lang } from '../api.ts';
 import { SUBCAT_TO_CATEGORY, formatEUR } from '../catalog.ts';
 import type { ReceiptJSON } from '../lace.ts';
+import { encodeReceiptForQr, receiptLink } from '../receiptCodec.ts';
 import type { ShareField } from '../sharePrefs.ts';
 import type { PublishStep } from '../routes/demoFlow.ts';
 import { T } from '../i18n.ts';
@@ -124,7 +126,16 @@ export default function RedactedTicket({
   const dateStr = when.toLocaleDateString(t.locale);
   const timeStr = when.toLocaleTimeString(t.locale, { hour: '2-digit', minute: '2-digit' });
   const ticketNo = receipt.nonce.slice(0, 8).toUpperCase();
-  const bars = receipt.nonce.slice(0, 34).split('').map(ch => (parseInt(ch, 16) % 4) + 1);
+  // El mismo QR que dio la caja, en pequeño: el ticket lo lleva como uno de papel.
+  const [qr, setQr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    encodeReceiptForQr(receipt)
+      .then(code => QRCode.toDataURL(receiptLink(code), { margin: 1, width: 180 }))
+      .then(url => { if (live) setQr(url); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [receipt]);
 
   // Rollup sellado (lo que se queda nítido).
   const sealed = (Array.isArray(receipt.lines) ? receipt.lines : [])
@@ -248,9 +259,7 @@ export default function RedactedTicket({
             </div>
 
             <div className={`${styles.censor} ${styles.censorBlock}`} style={veil()}>
-              <div className={styles.barcode}>
-                {bars.map((w, i) => <span key={i} className={styles.bar} style={{ width: w }} />)}
-              </div>
+              {qr && <img className={styles.qrSmall} src={qr} alt="QR" />}
             </div>
           </div>
         </div>

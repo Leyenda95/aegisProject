@@ -16,27 +16,91 @@ export enum Subcategory {
   other
 }
 
+// Color y talla de una línea del recibo. Paleta y escalas acotadas a
+// propósito: una condición solo puede pedir valores de estas listas, así
+// que no puede ser tan fina que señale a una persona.
+export enum Color {
+  none, black, white, grey, blue, red, green, yellow, orange, pink, purple, brown, beige, multicolor
+}
+
+// Dos escalas de talla que nunca se comparan entre sí. `shoe`: número
+// europeo. `apparel`: posición en la escala XXS, XS, S, M, L, XL, XXL, ...
+// (XXS = 0). `none`: producto sin talla.
+export enum SizeScale { none, shoe, apparel }
+
 // Recibo de compra: dato privado, nunca se guarda tal cual on-chain.
 //
-// La cesta ya viene "enrollada" (rollup) por subcategoría: una línea por
-// cada subcategoría distinta, con las unidades y el importe sumados. Como
-// un circuito ZK tiene tamaño fijo, hay como mucho 8 líneas: con el recibo
-// lleno, la caja no deja añadir productos de otras subcategorías (ver
-// fitsReceipt en frontend/src/catalog.ts).
+// La cesta ya viene "enrollada" (rollup): una línea por cada combinación
+// distinta de subcategoría, color y talla, con las unidades y el importe
+// sumados. Como un circuito ZK tiene tamaño fijo, hay como mucho 8 líneas:
+// con el recibo lleno, la caja no deja añadir productos que abran otra
+// línea (ver fitsReceipt en frontend/src/catalog.ts).
+//
+// `store` es la clave pública de la tienda que lo emite: attestReceipt
+// exige que coincida con quien sella, así que una tienda no puede sellar
+// un recibo a nombre de otra.
 //
 // nonce aporta la aleatoriedad del compromiso (persistentCommit) y hace
 // que dos recibos con los mismos valores no produzcan el mismo hash.
-struct SubcatLine {
+export struct ReceiptLine {
   subcategory: Subcategory,
+  color: Color,
+  sizeScale: SizeScale,
+  size: Uint<8>,
   qty: Uint<16>,
   amount: Uint<64>,
 }
 
 export struct Receipt {
-  lines: Vector<8, SubcatLine>,
+  store: Bytes<32>,
+  lines: Vector<8, ReceiptLine>,
   lineCount: Uint<8>,
   timestamp: Uint<64>,
   nonce: Bytes<32>,
+}
+
+// --- Recompensas con prueba de compra (ver docs/perfiles-anonimos.md) ---
+//
+// Crédito: compromiso que liga un recibo sellado con la clave pública del
+// cliente. Hay uno por compra y vive en un árbol Merkle; con él el cliente
+// demuestra "tengo una compra verificada que cumple esto" sin señalar cuál.
+// Lo que el cliente guarda para usarlo es lo que ya tenía (el recibo) y su
+// secreto: de ahí salen su clave pública y la aleatoriedad del crédito.
+
+// Dónde tuvo que hacerse la compra respecto a la tienda que oferta.
+export enum StoreRule { any, same, other }
+
+// Requisito sobre UNA compra. Cada campo tiene un valor "sin requisito":
+// Maybe vacío, sizeScale none, minAmount 0, purchasedAfter 0, StoreRule any.
+// La antigüedad máxima se guarda ya resuelta como fecha (purchasedAfter),
+// así el circuito no depende de la hora del bloque.
+export struct Condition {
+  subcategory: Maybe<Subcategory>,
+  color: Maybe<Color>,
+  sizeScale: SizeScale,
+  sizeMin: Uint<8>,
+  sizeMax: Uint<8>,
+  minAmount: Uint<64>,
+  purchasedAfter: Uint<64>,
+  store: StoreRule,
+}
+
+// Lo que ofrece la campaña: una subcategoría y, si se quiere, un color (una
+// chaqueta negra). Sin subcategoría, el descuento vale en toda la tienda. Es
+// público y no entra en ninguna prueba: solo lo lee quien ve la oferta.
+export struct Reward {
+  subcategory: Maybe<Subcategory>,
+  color: Maybe<Color>,
+}
+
+// Oferta pública de una tienda. `expiry` es informativa: la hace valer la
+// tienda al canjear (redeemCoupon solo lo puede llamar ella).
+export struct Campaign {
+  store: Bytes<32>,
+  condition: Condition,
+  reward: Reward,
+  discount: Uint<8>,
+  expiry: Uint<64>,
 }
 
 // Main category counters
@@ -96,9 +160,35 @@ export ledger registeredStores: HistoricMerkleTree<10, Bytes<32>>;
 export ledger sealedReceipts: Set<Bytes<32>>;
 export ledger usedReceipts: Set<Bytes<32>>;
 
+// Créditos: lo insertado en el árbol queda oculto y la prueba de
+// pertenencia no dice qué hoja se usa. Profundidad 20: ~1 millón de compras.
+export ledger credits: HistoricMerkleTree<20, Bytes<32>>;
+// Campañas por id (el id sale de campaignCount) y cuántas veces se ha
+// aplicado a cada una.
+export ledger campaigns: Map<Uint<64>, Campaign>;
+export ledger applications: Map<Uint<64>, Counter>;
+// Un cupón emitido es a la vez el anulador de "este cliente ya aplicó a
+// esta campaña": sale del secreto del cliente y del id de la campaña.
+export ledger coupons: Set<Bytes<32>>;
+export ledger redeemedCoupons: Set<Bytes<32>>;
+// Reseñas: anuladores (una por cliente y compra) y, por tienda, número de
+// reseñas y suma de estrellas.
+export ledger reviewed: Set<Bytes<32>>;
+export ledger storeReviews: Map<Bytes<32>, Counter>;
+export ledger storeStars: Map<Bytes<32>, Counter>;
+
+// Clave secreta de quien actúa como admin o como tienda.
 witness local_secret_key(): Bytes<32>;
 witness getStorePath(pk: Bytes<32>): MerkleTreePath<10, Bytes<32>>;
 witness getReceipt(): Receipt;
+// Cliente al publicar la señal: basta su clave PÚBLICA, así quien genera
+// esa prueba no llega a ver el secreto. La aleatoriedad del crédito la
+// elige el cliente (la deriva de su secreto fuera del circuito).
+witness getCustomerKey(): Bytes<32>;
+witness getCreditRand(): Bytes<32>;
+// Cliente al usar un crédito: aquí sí hace falta el secreto.
+witness getCustomerSecret(): Bytes<32>;
+witness getCreditPath(leaf: Bytes<32>): MerkleTreePath<20, Bytes<32>>;
 
 export circuit storePublicKey(sk: Bytes<32>): Bytes<32> {
   return persistentHash<Vector<2, Bytes<32>>>([
@@ -106,49 +196,116 @@ export circuit storePublicKey(sk: Bytes<32>): Bytes<32> {
   ]);
 }
 
+export circuit customerPublicKey(secret: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<2, Bytes<32>>>([
+    pad(32, "aegis:customer:pk:"), secret
+  ]);
+}
+
 // El compromiso protege sus entradas: no hace falta disclose() sobre los
-// campos del recibo ni sobre el resultado. Cubre las 8 líneas (subcategoría,
-// unidades e importe de cada una), el número de líneas activas y el
-// timestamp; el nonce es la aleatoriedad. Las líneas no usadas van a cero,
-// así que un recibo con 3 subcategorías y otro con 4 nunca colisionan.
+// campos del recibo ni sobre el resultado. Cubre el recibo entero (tienda,
+// las 8 líneas, número de líneas activas y timestamp); el nonce es la
+// aleatoriedad. Las líneas no usadas van a cero.
 export circuit receiptCommitment(r: Receipt): Bytes<32> {
-  return persistentCommit<Vector<26, Bytes<32>>>(
-    [
-      (r.lines[0].subcategory as Field) as Bytes<32>, r.lines[0].qty as Bytes<32>, r.lines[0].amount as Bytes<32>,
-      (r.lines[1].subcategory as Field) as Bytes<32>, r.lines[1].qty as Bytes<32>, r.lines[1].amount as Bytes<32>,
-      (r.lines[2].subcategory as Field) as Bytes<32>, r.lines[2].qty as Bytes<32>, r.lines[2].amount as Bytes<32>,
-      (r.lines[3].subcategory as Field) as Bytes<32>, r.lines[3].qty as Bytes<32>, r.lines[3].amount as Bytes<32>,
-      (r.lines[4].subcategory as Field) as Bytes<32>, r.lines[4].qty as Bytes<32>, r.lines[4].amount as Bytes<32>,
-      (r.lines[5].subcategory as Field) as Bytes<32>, r.lines[5].qty as Bytes<32>, r.lines[5].amount as Bytes<32>,
-      (r.lines[6].subcategory as Field) as Bytes<32>, r.lines[6].qty as Bytes<32>, r.lines[6].amount as Bytes<32>,
-      (r.lines[7].subcategory as Field) as Bytes<32>, r.lines[7].qty as Bytes<32>, r.lines[7].amount as Bytes<32>,
-      r.lineCount as Bytes<32>,
-      r.timestamp as Bytes<32>,
-    ],
-    r.nonce,
-  );
+  return persistentCommit<Receipt>(r, r.nonce);
+}
+
+export circuit creditCommitment(receipt: Bytes<32>, owner: Bytes<32>, rand: Bytes<32>): Bytes<32> {
+  return persistentCommit<Vector<2, Bytes<32>>>([receipt, owner], rand);
+}
+
+// Aleatoriedad del crédito de un recibo. No se usa dentro de ninguna
+// prueba: está aquí para que el cliente la derive siempre igual y pueda
+// recuperar sus créditos con solo su secreto y sus recibos.
+export circuit creditRand(secret: Bytes<32>, receipt: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<3, Bytes<32>>>([
+    pad(32, "aegis:credit:rand:"), secret, receipt
+  ]);
+}
+
+// Llave del cupón: solo la puede calcular el cliente. Es lo que enseña a
+// la tienda (en un QR) para canjear.
+export circuit couponKey(secret: Bytes<32>, campaignId: Uint<64>): Bytes<32> {
+  return persistentHash<Vector<3, Bytes<32>>>([
+    pad(32, "aegis:coupon:key:"), secret, campaignId as Bytes<32>
+  ]);
+}
+
+// Identificador público del cupón. Va atado a la campaña: una llave de
+// otra campaña no da el mismo identificador.
+export circuit couponId(campaignId: Uint<64>, key: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<3, Bytes<32>>>([
+    pad(32, "aegis:coupon:id:"), campaignId as Bytes<32>, key
+  ]);
+}
+
+// La única definición de "esta línea de una compra cumple esta condición".
+// El contrato la usa dentro de la prueba y la app la usa para saber qué
+// ofertas cumple y con qué compra.
+export circuit meets(
+  line: ReceiptLine, purchaseStore: Bytes<32>, timestamp: Uint<64>,
+  campaignStore: Bytes<32>, c: Condition
+): Boolean {
+  const subOk = !c.subcategory.is_some || line.subcategory == c.subcategory.value;
+  const colorOk = !c.color.is_some || line.color == c.color.value;
+  const sizeOk = c.sizeScale == SizeScale.none
+    || (line.sizeScale == c.sizeScale && line.size >= c.sizeMin && line.size <= c.sizeMax);
+  const amountOk = line.amount >= c.minAmount;
+  const dateOk = timestamp >= c.purchasedAfter;
+  const storeOk = c.store == StoreRule.any
+    || (c.store == StoreRule.same && purchaseStore == campaignStore)
+    || (c.store == StoreRule.other && purchaseStore != campaignStore);
+  return subOk && colorOk && sizeOk && amountOk && dateOk && storeOk;
+}
+
+// Una compra cumple si alguna de sus líneas activas cumple.
+export circuit receiptMeets(r: Receipt, campaignStore: Bytes<32>, c: Condition): Boolean {
+  return (r.lineCount > 0 && meets(r.lines[0], r.store, r.timestamp, campaignStore, c))
+    || (r.lineCount > 1 && meets(r.lines[1], r.store, r.timestamp, campaignStore, c))
+    || (r.lineCount > 2 && meets(r.lines[2], r.store, r.timestamp, campaignStore, c))
+    || (r.lineCount > 3 && meets(r.lines[3], r.store, r.timestamp, campaignStore, c))
+    || (r.lineCount > 4 && meets(r.lines[4], r.store, r.timestamp, campaignStore, c))
+    || (r.lineCount > 5 && meets(r.lines[5], r.store, r.timestamp, campaignStore, c))
+    || (r.lineCount > 6 && meets(r.lines[6], r.store, r.timestamp, campaignStore, c))
+    || (r.lineCount > 7 && meets(r.lines[7], r.store, r.timestamp, campaignStore, c));
 }
 
 constructor() {
   admin = disclose(storePublicKey(local_secret_key()));
 }
 
-// Solo el admin da de alta tiendas verificadas en el árbol.
+// Solo el admin da de alta tiendas verificadas en el árbol. Deja además a
+// cero sus contadores de reseñas.
 export circuit registerStore(storePk: Bytes<32>): [] {
   const sk = local_secret_key();
   assert(disclose(storePublicKey(sk) == admin), "Not admin");
-  registeredStores.insert(disclose(storePk));
+  const pk = disclose(storePk);
+  registeredStores.insert(pk);
+  if (!storeReviews.member(pk)) {
+    storeReviews.insert(pk, default<Counter>);
+    storeStars.insert(pk, default<Counter>);
+  }
 }
 
-// Una tienda registrada sella el hash de un recibo, demostrando que
-// pertenece al árbol sin revelar cuál de las tiendas es.
-export circuit attestReceipt(commitment: Bytes<32>): [] {
-  const sk = local_secret_key();
-  const pk = storePublicKey(sk);
+// Demuestra que quien llama es una tienda del árbol y devuelve su clave
+// pública, sin revelarla.
+circuit registeredStoreKey(): Bytes<32> {
+  const pk = storePublicKey(local_secret_key());
   const path = getStorePath(pk);
+  assert(disclose(path.leaf == pk), "Path is for another store");
   const digest = merkleTreePathRoot<10, Bytes<32>>(path);
   assert(registeredStores.checkRoot(disclose(digest)), "Not a registered store");
-  sealedReceipts.insert(disclose(commitment));
+  return pk;
+}
+
+// Una tienda registrada sella un recibo, demostrando que pertenece al
+// árbol sin revelar cuál de las tiendas es, y que el recibo lleva su
+// propia identidad. Solo se publica el compromiso.
+export circuit attestReceipt(): [] {
+  const pk = registeredStoreKey();
+  const receipt = getReceipt();
+  assert(disclose(receipt.store == pk), "Receipt names another store");
+  sealedReceipts.insert(receiptCommitment(receipt));
 }
 
 // Suma `q` unidades al contador de una subcategoría y al de su categoría
@@ -214,8 +371,13 @@ export circuit submitPurchase(): [] {
   assert(!usedReceipts.member(commitment), "Receipt already used");
   usedReceipts.insert(commitment);
 
-  // Se revela cuántas subcategorías y, por cada una, cuál y cuántas
-  // unidades. Importe, timestamp y nonce nunca se revelan.
+  // El crédito de esta compra entra oculto en el árbol, ligado a la clave
+  // del cliente. La tienda que vendió conoce el sello del recibo, pero no
+  // puede reconocer ni usar el crédito.
+  credits.insert(creditCommitment(commitment, getCustomerKey(), getCreditRand()));
+
+  // Se revela cuántas líneas y, por cada una, subcategoría y unidades.
+  // Tienda, color, talla, importe, timestamp y nonce nunca se revelan.
   const count = receipt.lineCount;
   for (const i of 0..8) {
     if (disclose((i as Uint<8>) < count)) {
@@ -282,8 +444,84 @@ export circuit seed(
   isSeeded.increment(1);
 }
 
-export circuit registerCampaign(): Uint<64> {
+// Una tienda registrada publica una oferta. Aquí la tienda SÍ se
+// identifica: una oferta es pública por naturaleza.
+export circuit createCampaign(condition: Condition, reward: Reward, discount: Uint<8>, expiry: Uint<64>): Uint<64> {
+  const store = disclose(registeredStoreKey());
+  const cond = disclose(condition);
+  const pct = disclose(discount);
+  assert(pct >= 1 && pct <= 100, "Discount must be between 1 and 100");
+  assert(cond.sizeMin <= cond.sizeMax, "Empty size range");
+
   const id = campaignCount.read();
   campaignCount.increment(1);
+  campaigns.insert(id, Campaign { store: store, condition: cond, reward: disclose(reward), discount: pct, expiry: disclose(expiry) });
+  applications.insert(id, default<Counter>);
   return id;
+}
+
+// La pieza de base: "tengo una compra verificada y es mía". Devuelve el
+// recibo y su compromiso sin revelar nada; quien llama decide qué demostrar.
+circuit ownedPurchase(secret: Bytes<32>): [Receipt, Bytes<32>] {
+  const receipt = getReceipt();
+  const commitment = receiptCommitment(receipt);
+  const leaf = creditCommitment(commitment, customerPublicKey(secret), getCreditRand());
+  const path = getCreditPath(leaf);
+  assert(disclose(path.leaf == leaf), "Path is for another credit");
+  const digest = merkleTreePathRoot<20, Bytes<32>>(path);
+  assert(credits.checkRoot(disclose(digest)), "No verified purchase of yours");
+  return [receipt, commitment];
+}
+
+// El cliente demuestra que tiene una compra verificada que cumple la
+// condición de la campaña. Revela la campaña y el identificador del cupón;
+// ni qué compra es, ni sus valores, ni quién aplica.
+export circuit applyOffer(campaignId: Uint<64>): [] {
+  const id = disclose(campaignId);
+  assert(campaigns.member(id), "Unknown campaign");
+  const campaign = campaigns.lookup(id);
+
+  const secret = getCustomerSecret();
+  const [receipt, _commitment] = ownedPurchase(secret);
+  assert(disclose(receiptMeets(receipt, campaign.store, campaign.condition)), "Purchase does not meet the offer");
+
+  const coupon = disclose(couponId(id, couponKey(secret, id)));
+  assert(!coupons.member(coupon), "Already applied to this campaign");
+  coupons.insert(coupon);
+  applications.lookup(id).increment(1);
+}
+
+// La tienda de la campaña canjea un cupón con la llave que le enseña el
+// cliente. Cada cupón se canjea una vez.
+export circuit redeemCoupon(campaignId: Uint<64>, key: Bytes<32>): [] {
+  const id = disclose(campaignId);
+  assert(campaigns.member(id), "Unknown campaign");
+  const sk = local_secret_key();
+  assert(disclose(storePublicKey(sk) == campaigns.lookup(id).store), "Not the campaign's store");
+
+  const coupon = disclose(couponId(id, key));
+  assert(coupons.member(coupon), "Unknown coupon");
+  assert(!redeemedCoupons.member(coupon), "Coupon already redeemed");
+  redeemedCoupons.insert(coupon);
+}
+
+// Reseña verificada y anónima: solo puntúa quien demuestra una compra en
+// esa tienda, una vez por compra.
+export circuit postReview(store: Bytes<32>, stars: Uint<8>): [] {
+  const s = disclose(store);
+  const n = disclose(stars);
+  assert(n >= 1 && n <= 5, "Stars must be between 1 and 5");
+  assert(storeReviews.member(s), "Unknown store");
+
+  const secret = getCustomerSecret();
+  const [receipt, commitment] = ownedPurchase(secret);
+  assert(disclose(receipt.store == s), "No verified purchase at this store");
+
+  const nul = disclose(persistentHash<Vector<3, Bytes<32>>>([
+    pad(32, "aegis:review:nul:"), secret, commitment
+  ]));
+  assert(!reviewed.member(nul), "Purchase already reviewed");
+  reviewed.insert(nul);
+  storeReviews.lookup(s).increment(1);
+  storeStars.lookup(s).increment(n);
 }

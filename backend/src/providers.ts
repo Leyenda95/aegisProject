@@ -3,10 +3,12 @@ import { indexerPublicDataProvider } from '@midnight-ntwrk/midnight-js-indexer-p
 import { httpClientProofProvider } from '@midnight-ntwrk/midnight-js-http-client-proof-provider';
 import { NodeZkConfigProvider } from '@midnight-ntwrk/midnight-js-node-zk-config-provider';
 import { sampleCoinPublicKey, sampleEncryptionPublicKey } from '@midnightntwrk/ledger-v9';
+import type { ProvableCircuits } from '../../contract/managed/aegis/contract/index.js';
 import { type NetworkConfig } from './config.js';
 import { retryingProofProvider } from './proofRetry.js';
 
-export type AegisCircuits = 'submitPurchase' | 'seed' | 'registerCampaign' | 'registerStore' | 'attestReceipt';
+/** Los circuitos con prueba del contrato, tal y como los declara el contrato compilado. */
+export type AegisCircuits = keyof ProvableCircuits<unknown>;
 export type AegisProviders = MidnightProviders<any>;
 
 /**
@@ -46,9 +48,11 @@ function inMemoryPrivateStateProvider(): PrivateStateProvider {
 }
 
 export function buildProviders(zkConfigPath: string, config: NetworkConfig): AegisProviders {
-  // Los artefactos de compactc 0.31 no traen compiler/contract-manifest.json,
-  // solo contract-info.json: 'require-if-present' avisa en vez de fallar.
-  const zkConfigProvider = new NodeZkConfigProvider<AegisCircuits>(zkConfigPath, { verify: 'require-if-present' });
+  // Cada clave y cada zkir se comprueba contra compiler/contract-manifest.json
+  // (lo genera compactc 0.36 junto a los artefactos). Es el modo por defecto,
+  // 'require': un artefacto que no figure en el manifiesto o no coincida con
+  // su hash se rechaza.
+  const zkConfigProvider = new NodeZkConfigProvider<AegisCircuits>(zkConfigPath);
 
   return {
     privateStateProvider: inMemoryPrivateStateProvider(),

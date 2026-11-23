@@ -97,22 +97,11 @@
   margin-top: 6px;
 }
 
-.barcode {
-  display: flex;
-  align-items: stretch;
-  justify-content: center;
-  gap: 2px;
-  height: 46px;
-  margin: 14px 0 4px;
-}
-
-.bar { background: var(--paper-ink); }
-
 .qr {
   display: block;
-  margin: 8px auto 0;
-  width: 150px;
-  height: 150px;
+  margin: 14px auto 0;
+  width: 124px;
+  height: 124px;
   background: var(--qr-ground);
   padding: 6px;
 }
@@ -469,4 +458,14 @@
   /* Solo se cambia el keyframe (sin desenfoque). La duración (--censor-dur)
      y el escalonado (delay inline) se respetan igual que en modo normal. */
   .redacted .censor { animation-name: dimOnly; }
+}
+
+/* El QR del ticket en el móvil: pequeño, al pie, como en un ticket de papel. */
+.qrSmall {
+  display: block;
+  margin: 14px auto 4px;
+  width: 84px;
+  height: 84px;
+  background: var(--qr-ground);
+  padding: 4px;
 }

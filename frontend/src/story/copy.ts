@@ -20,6 +20,30 @@ export type SlideCopy = {
   steps?: readonly string[];
   /** Columnas con su lista (layout contrast). */
   columns?: readonly { title: string; items: readonly string[] }[];
+  /** La ficha que se vuelve privada (layout paradigm). */
+  profile?: Profile;
+};
+
+/**
+ * La ficha de la diapositiva del cambio de paradigma: la persona, sus datos y
+ * las ofertas que se van turnando, una por vuelta. Cada condición de una
+ * oferta dice qué dato de la ficha (su índice en fields) la cumple.
+ */
+export type Profile = {
+  before: string;
+  after: string;
+  name: string;
+  /** Edad, dónde vive y correo, en una sola línea bajo el nombre. */
+  details: string;
+  fields: readonly { label: string; value: string }[];
+  proof: string;
+  note: string;
+  offers: readonly {
+    offer: string;
+    discount: string;
+    clauses: readonly { text: string; field: number }[];
+  }[];
+  granted: string;
 };
 
 export type TourCopy = {

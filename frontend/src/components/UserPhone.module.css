@@ -470,6 +470,11 @@
   padding: 10px 12px;
 }
 
+/* Bajo una compra propia ya publicada: valorar la tienda. */
+.purchaseExtra {
+  grid-column: 1 / -1;
+}
+
 .purchase + .purchase {
   border-top: 1px solid var(--line);
 }
@@ -567,7 +572,7 @@
 .tabBar {
   align-self: stretch;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   padding: 6px 10px 10px;
   background: var(--surface);
   border-top: 1px solid var(--line);

@@ -11,7 +11,8 @@
     "start:preprod": "MIDNIGHT_NETWORK=preprod NODE_OPTIONS=--max-old-space-size=6144 node --env-file-if-exists=.env --import tsx src/index.ts",
     "start:preview": "MIDNIGHT_NETWORK=preview NODE_OPTIONS=--max-old-space-size=6144 node --env-file-if-exists=.env --import tsx src/index.ts",
     "setup-operator-wallet": "NODE_OPTIONS=--max-old-space-size=6144 tsx scripts/setup-operator-wallet.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@midnight-ntwrk/compact-js": "3.0.0",
@@ -34,6 +35,7 @@
     "@types/node": "^22.0.0",
     "@types/ws": "^8.5.0",
     "tsx": "^4.19.0",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "vitest": "^2.1.8"
   }
 }

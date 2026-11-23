@@ -1,0 +1,199 @@
+{
+  "manifest-version": "1",
+  "compiler-version": "0.36.0",
+  "compiler-commit": "b5d9e4dfc532fe47011c4f6296e254f4853eb469",
+  "language-version": "0.28.0",
+  "runtime-version": "0.21.0",
+  "compiler": {
+    "type": "directory",
+    "contract-info.json": {
+      "type": "file",
+      "size": 63802,
+      "hash": "6f0f8bfc933ba0be43c88c5c555d6086a535bd2089433d90a9f2af933eefd835"
+    }
+  },
+  "contract": {
+    "type": "directory",
+    "index.d.ts": {
+      "type": "file",
+      "size": 17610,
+      "hash": "6e145c5e8a03223f3739e9307384d36e926e5adf4f2daf4df886c81d48cf0eca"
+    },
+    "index.js": {
+      "type": "file",
+      "size": 561020,
+      "hash": "945f911a513c6bb85123c99ffc5dd871bb20b9ea0240ad48abdcc1faa79d0b72"
+    },
+    "index.js.map": {
+      "type": "file",
+      "size": 18078,
+      "hash": "249e905d9811f8b7ab2db61082e70aa672c2e2485601d16093caa8eefb591ed8"
+    }
+  },
+  "zkir": {
+    "type": "directory",
+    "applyOffer.bzkir": {
+      "type": "file",
+      "size": 15965,
+      "hash": "0115caf2695fdde0dbee6d3d60ac03f92ca48a16ce49acc6ff34a564ffe71fe7"
+    },
+    "applyOffer.zkir": {
+      "type": "file",
+      "size": 53797,
+      "hash": "8ada7736bdc33f02a9a2e3deda5d5e6c2bab698954af14855bc41f0e110cd5f8"
+    },
+    "attestReceipt.bzkir": {
+      "type": "file",
+      "size": 5805,
+      "hash": "a3d5fa1ef90869d764940eaf947d46e56da49c861bb089489067d6ea12a2f151"
+    },
+    "attestReceipt.zkir": {
+      "type": "file",
+      "size": 23907,
+      "hash": "c094877b9dd8e694f831abf44f6c65719488b29e3f3b5ae9cec09189ec776dd5"
+    },
+    "createCampaign.bzkir": {
+      "type": "file",
+      "size": 4058,
+      "hash": "db52f82ba02403d89e6619e829bca7f3cd00a2e75ba3ed15588e49bfc133b9a3"
+    },
+    "createCampaign.zkir": {
+      "type": "file",
+      "size": 13178,
+      "hash": "03fe2dd9ee347f1b5cdcc4b0da1fc6e03845fb42803c3fba00197a9efd5ecb2e"
+    },
+    "postReview.bzkir": {
+      "type": "file",
+      "size": 8991,
+      "hash": "c74c77b6ca38bf8b49d94266cc9b6b31fe38df77f2b7cafb31536328bc8a24bd"
+    },
+    "postReview.zkir": {
+      "type": "file",
+      "size": 33774,
+      "hash": "32aee15855325fa1428885115059e96127a9e50ac532dfa3fd4016295a722cb1"
+    },
+    "redeemCoupon.bzkir": {
+      "type": "file",
+      "size": 1700,
+      "hash": "440aace8c19638e62e35077d17e11dc2e7ca51cfd187d0c68e30d1fc3f9977c3"
+    },
+    "redeemCoupon.zkir": {
+      "type": "file",
+      "size": 6485,
+      "hash": "e3953818d6c1daefd42acfa8e45b70f9b4a807a268fe36352f0b240eeb47a089"
+    },
+    "registerStore.bzkir": {
+      "type": "file",
+      "size": 1464,
+      "hash": "050877c06510b98b84512f9963f6342de86ac1aba60d6495b8789b6c157b6b03"
+    },
+    "registerStore.zkir": {
+      "type": "file",
+      "size": 4886,
+      "hash": "c2a4f9c3491236c1012a018ab68cdf077b0fd8950dfab276cec93af54e77c5b7"
+    },
+    "seed.bzkir": {
+      "type": "file",
+      "size": 4185,
+      "hash": "322a7ce88ceb0a818c5c34faafdaf5be9880333d1c52957c68d01fe8c0f39173"
+    },
+    "seed.zkir": {
+      "type": "file",
+      "size": 12292,
+      "hash": "58c43001b25a5ee3bcb6662ec2a8cb762af5ca3ccb9bd1f77a0a8bff60e558e9"
+    },
+    "submitPurchase.bzkir": {
+      "type": "file",
+      "size": 59974,
+      "hash": "01deffb0fbcbbcdef6887eec0ed009cf05420d56ffe1b4ca576b5de846726d15"
+    },
+    "submitPurchase.zkir": {
+      "type": "file",
+      "size": 171851,
+      "hash": "a13c7e81aeb4be2774a984cec9cf1dcd96b97140841689d0cfb285846ddc408e"
+    }
+  },
+  "keys": {
+    "type": "directory",
+    "applyOffer.prover": {
+      "type": "file",
+      "size": 45109101,
+      "hash": "4b1293ee5903a5e06e451cfc38635325c3b2e4630380fcfb37a7bfab26a69dd5"
+    },
+    "applyOffer.verifier": {
+      "type": "file",
+      "size": 2121,
+      "hash": "03160e83a0fdb1289fae416aa749ece748a7706d504437a00ee1d777f89737dc"
+    },
+    "attestReceipt.prover": {
+      "type": "file",
+      "size": 22554557,
+      "hash": "bc47b7b52cfde8df1db8b844dec24a6390187ec8705376461041b249ca50ec1b"
+    },
+    "attestReceipt.verifier": {
+      "type": "file",
+      "size": 2121,
+      "hash": "179c0c6e366b57956e008f0e1257d65d3fdd367598d91a9d421f0aa3cf5ab91f"
+    },
+    "createCampaign.prover": {
+      "type": "file",
+      "size": 11280618,
+      "hash": "c0b95323b32e814531c6af29ebfd68399775c027f542b39fa2942fd83253f944"
+    },
+    "createCampaign.verifier": {
+      "type": "file",
+      "size": 2121,
+      "hash": "96ae71ff9b149b7101512943a9a7e71f09fe9ac6204759c99407fa51d895dd52"
+    },
+    "postReview.prover": {
+      "type": "file",
+      "size": 45102127,
+      "hash": "a1e21688cd61733d7c16aee199d75ff4963a3c66cf4efb099d3cd9aa122b4db9"
+    },
+    "postReview.verifier": {
+      "type": "file",
+      "size": 2121,
+      "hash": "7c1a0dcaef114561b207a9556c66d6709db26e78e62376ad0fb0ea7fb9830a28"
+    },
+    "redeemCoupon.prover": {
+      "type": "file",
+      "size": 11278260,
+      "hash": "3f77e1788c0a61d363fbf3adebec5a04c47f46e7c01c711bc6c5f39e98a7f166"
+    },
+    "redeemCoupon.verifier": {
+      "type": "file",
+      "size": 2121,
+      "hash": "095cd53daa9dd0fb437b53582c2f83365ce3b0cde2314fd087d8045e009a8565"
+    },
+    "registerStore.prover": {
+      "type": "file",
+      "size": 11278024,
+      "hash": "ddbe97869a8e154a44771ebbe4fbda93056f2084f74353308159ccad4c0041c9"
+    },
+    "registerStore.verifier": {
+      "type": "file",
+      "size": 2121,
+      "hash": "e4cbe1122f72e0ff138088d3692ac1869519045cadcdd9ae13df213920f2da43"
+    },
+    "seed.prover": {
+      "type": "file",
+      "size": 891689,
+      "hash": "10735979bb1436006d3469a35515d50f64bf108afcb7554e6712a8ac9b3dc262"
+    },
+    "seed.verifier": {
+      "type": "file",
+      "size": 1353,
+      "hash": "d10a5de98997a477c2eea9dc3a05b6eb788df9fc0e3c567788a7027f2148134b"
+    },
+    "submitPurchase.prover": {
+      "type": "file",
+      "size": 45153112,
+      "hash": "511dd1f1f9596daa481f52ecc58aee98ad3f8a69c72e3a1c41ff2bff62f8ca96"
+    },
+    "submitPurchase.verifier": {
+      "type": "file",
+      "size": 2121,
+      "hash": "ba82b6ae7098aac4f930b414b2f24e38f4cb4251ca2a744f46dd1b3b1238fafa"
+    }
+  }
+}

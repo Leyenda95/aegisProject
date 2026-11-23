@@ -1,0 +1,198 @@
+import { describe, expect, it } from 'vitest';
+import type { CampaignJSON } from '../../contract/offer.ts';
+import { COLORS, SIZE_SCALES, STORE_RULES, SUBCATEGORY_INDEX } from './api.ts';
+import type { Coupon } from './coupons.ts';
+import {
+  averageStars, conditionFromForm, describeCondition, describeReward, EMPTY_OFFER_FORM, rewardFromForm, offerFormFor, offerStatus, purchasedAfterFor, sampleOffers, sortOffers,
+  storeName,
+  subcategoryName, type OfferForm,
+} from './offers.ts';
+
+const FOOTWEAR = SUBCATEGORY_INDEX.indexOf('footwear');
+const SHOE = SIZE_SCALES.indexOf('shoe');
+const APPAREL = SIZE_SCALES.indexOf('apparel');
+
+describe('una condición, en palabras', () => {
+  it('sin requisitos, vale cualquier compra verificada', () => {
+    expect(describeCondition({}, 'es')).toEqual(['Una compra verificada, la que sea']);
+  });
+
+  it('cada requisito es una frase, en orden: qué, cómo, cuánto, cuándo y dónde', () => {
+    const clauses = describeCondition({
+      subcategory: FOOTWEAR,
+      color: COLORS.indexOf('blue'),
+      size: { scale: SHOE, min: 41, max: 43 },
+      minAmount: '5000',
+      purchasedAfter: String(Date.UTC(2026, 7, 14, 12)),
+      store: STORE_RULES.indexOf('other'),
+    }, 'es');
+    expect(clauses).toEqual([
+      'Compraste Calzado (Deportes)',
+      'Color: azul',
+      'Talla de calzado entre 41 y 43',
+      expect.stringMatching(/^Gastaste 50,00\s€ o más$/),
+      'Comprado desde el 14 de agosto de 2026',
+      'Comprado en otra tienda',
+    ]);
+  });
+
+  it('la talla de ropa se dice con su letra, y un rango de una sola talla no es un rango', () => {
+    expect(describeCondition({ size: { scale: APPAREL, min: 2, max: 4 } }, 'es')).toEqual(['Talla entre S y L']);
+    expect(describeCondition({ size: { scale: APPAREL, min: 3, max: 3 } }, 'es')).toEqual(['Talla M']);
+    expect(describeCondition({ size: { scale: SHOE, min: 42, max: 42 } }, 'en')).toEqual(['Shoe size 42']);
+  });
+
+  it('"en esta tienda" y "en cualquier tienda" no son lo mismo', () => {
+    expect(describeCondition({ store: STORE_RULES.indexOf('same') }, 'es')).toEqual(['Comprado en esta tienda']);
+    expect(describeCondition({ store: STORE_RULES.indexOf('any') }, 'es')).toEqual(['Una compra verificada, la que sea']);
+  });
+
+  it('el calzado de moda y el de deporte no se confunden', () => {
+    expect(subcategoryName(SUBCATEGORY_INDEX.indexOf('shoes'), 'es')).toBe('Calzado (Moda)');
+    expect(subcategoryName(FOOTWEAR, 'es')).toBe('Calzado (Deportes)');
+    expect(subcategoryName(SUBCATEGORY_INDEX.indexOf('other'), 'es')).toBe('Otros');
+  });
+});
+
+const campaign = (id: string, expiry = '0'): CampaignJSON => ({ id, store: 'aa', condition: {}, reward: {}, discount: 10, expiry, applications: 0 });
+const coupon = (extra: Partial<Coupon> = {}): Coupon =>
+  ({ campaignId: '0', key: 'k', store: 'aa', discount: 10, receiptNonce: 'n', appliedAt: 1, ...extra });
+
+describe('en qué punto está una oferta para el cliente', () => {
+  const none = { meetsPublished: false, meetsPending: false, now: 1000 };
+
+  it.each([
+    ['ya canjeó su cupón', { ...none, coupon: coupon({ redeemedAt: 5 }) }, 'redeemed'],
+    ['tiene el cupón sin canjear', { ...none, coupon: coupon() }, 'coupon'],
+    ['una compra con la señal publicada cumple', { ...none, meetsPublished: true }, 'eligible'],
+    ['cumple una compra cuya señal aún no ha publicado', { ...none, meetsPending: true }, 'publishFirst'],
+    ['si cumplen las dos, puede aplicar ya', { ...none, meetsPublished: true, meetsPending: true }, 'eligible'],
+    ['ninguna compra cumple', none, 'notYet'],
+  ] as const)('%s', (_name, facts, expected) => {
+    expect(offerStatus(campaign('0'), facts)).toBe(expected);
+  });
+
+  it('una oferta caducada ya no admite solicitudes, pero el cupón obtenido se conserva', () => {
+    const expired = campaign('0', '999');
+    expect(offerStatus(expired, { ...none, meetsPublished: true })).toBe('expired');
+    expect(offerStatus(expired, { ...none, coupon: coupon() })).toBe('coupon');
+    expect(offerStatus(campaign('0', '1001'), { ...none, meetsPublished: true })).toBe('eligible');
+  });
+});
+
+describe('el orden de las ofertas', () => {
+  it('primero donde hay algo que hacer; dentro de cada grupo, la más nueva', () => {
+    const offers = [
+      { campaign: campaign('1'), status: 'notYet' as const },
+      { campaign: campaign('2'), status: 'redeemed' as const },
+      { campaign: campaign('3'), status: 'eligible' as const },
+      { campaign: campaign('4'), status: 'coupon' as const },
+      { campaign: campaign('5'), status: 'eligible' as const },
+    ];
+    expect(sortOffers(offers).map(o => o.campaign.id)).toEqual(['4', '5', '3', '1', '2']);
+  });
+});
+
+describe('la nota de una tienda', () => {
+  it('es la media con un decimal', () => {
+    expect(averageStars({ reviews: 3, stars: 14 }, 'es')).toBe('4,7');
+    expect(averageStars({ reviews: 2, stars: 8 }, 'en')).toBe('4.0');
+  });
+
+  it('sin reseñas no hay nota', () => {
+    expect(averageStars({ reviews: 0, stars: 0 }, 'es')).toBeNull();
+    expect(averageStars(undefined, 'es')).toBeNull();
+  });
+});
+
+describe('la antigüedad de una compra', () => {
+  it('"en los últimos 90 días" es una fecha fija: la de hoy menos 90 días', () => {
+    const now = Date.UTC(2026, 10, 12);
+    expect(purchasedAfterFor(90, now)).toBe(String(Date.UTC(2026, 7, 14)));
+  });
+});
+
+describe('la condición que sale del formulario de la tienda', () => {
+  const NOW = Date.UTC(2026, 10, 12);
+
+  it('el formulario vacío no exige nada', () => {
+    expect(conditionFromForm(EMPTY_OFFER_FORM, NOW)).toEqual({});
+  });
+
+  it('el ejemplo del diseño: calzado deportivo, talla 41 a 43, comprado en otra tienda', () => {
+    const form: OfferForm = { ...EMPTY_OFFER_FORM, subcategory: 'footwear', sizeMin: 41, sizeMax: 43, where: 'other' };
+    expect(conditionFromForm(form, NOW)).toEqual({
+      subcategory: FOOTWEAR, size: { scale: SHOE, min: 41, max: 43 }, store: STORE_RULES.indexOf('other'),
+    });
+  });
+
+  it('un rango con un solo lado llega hasta el extremo de la escala, y si se cruzan se ordenan', () => {
+    const shoes = { ...EMPTY_OFFER_FORM, subcategory: 'footwear' };
+    expect(conditionFromForm({ ...shoes, sizeMin: 44 }, NOW).size).toEqual({ scale: SHOE, min: 44, max: 47 });
+    expect(conditionFromForm({ ...shoes, sizeMax: 38 }, NOW).size).toEqual({ scale: SHOE, min: 36, max: 38 });
+    expect(conditionFromForm({ ...shoes, sizeMin: 45, sizeMax: 40 }, NOW).size).toEqual({ scale: SHOE, min: 40, max: 45 });
+  });
+
+  it('la talla no cuenta si la subcategoría no tiene tallas', () => {
+    expect(conditionFromForm({ ...EMPTY_OFFER_FORM, subcategory: 'cafes', sizeMin: 2, sizeMax: 4 }, NOW)).toEqual({
+      subcategory: SUBCATEGORY_INDEX.indexOf('cafes'),
+    });
+  });
+
+  it('el importe se escribe en euros, con coma o con punto, y viaja en céntimos', () => {
+    expect(conditionFromForm({ ...EMPTY_OFFER_FORM, minAmount: '49,90' }, NOW).minAmount).toBe('4990');
+    expect(conditionFromForm({ ...EMPTY_OFFER_FORM, minAmount: '50' }, NOW).minAmount).toBe('5000');
+    expect(conditionFromForm({ ...EMPTY_OFFER_FORM, minAmount: 'abc' }, NOW).minAmount).toBeUndefined();
+    expect(conditionFromForm({ ...EMPTY_OFFER_FORM, minAmount: '0' }, NOW).minAmount).toBeUndefined();
+  });
+
+  it('color y antigüedad', () => {
+    const condition = conditionFromForm({ ...EMPTY_OFFER_FORM, color: 'blue', days: 90 }, NOW);
+    expect(condition).toEqual({ color: COLORS.indexOf('blue'), purchasedAfter: String(Date.UTC(2026, 7, 14)) });
+  });
+});
+
+describe('el nombre de una tienda', () => {
+  const stores = [{ id: 'a' as const, publicKey: 'aa' }, { id: 'b' as const, publicKey: 'bb' }];
+
+  it('las de la demo tienen nombre; las demás, un código', () => {
+    expect(storeName('aa', stores, 'es')).toBe('Aegis Store');
+    expect(storeName('bb', stores, 'es')).toBe('Bazar Olmo');
+    expect(storeName('c0ffee1234', stores, 'es')).toBe('Tienda C0FFEE');
+  });
+});
+
+describe('la oferta que propone la demo', () => {
+  it('busca a quien compró lo mismo que el último recibo, en otra tienda', () => {
+    const form = offerFormFor({ lines: [{ subcategory: FOOTWEAR }, { subcategory: 0 }] });
+    expect(form).toEqual({ ...EMPTY_OFFER_FORM, subcategory: 'footwear', where: 'other' });
+  });
+
+  it('sin compra, o si es de "otros", no propone nada', () => {
+    expect(offerFormFor(undefined)).toEqual(EMPTY_OFFER_FORM);
+    expect(offerFormFor({ lines: [{ subcategory: SUBCATEGORY_INDEX.indexOf('other') }] })).toEqual(EMPTY_OFFER_FORM);
+  });
+});
+
+describe('ofertas de muestra', () => {
+  it('cada una pide una subcategoría que existe y se lee en palabras', () => {
+    for (const offer of sampleOffers(Date.UTC(2026, 10, 13))) {
+      expect(offer.condition.subcategory).toBeGreaterThanOrEqual(0);
+      expect(describeCondition(offer.condition, 'es')[0]).toMatch(/^Compraste /);
+    }
+  });
+});
+
+describe('lo que ofrece una campaña', () => {
+  it('sin subcategoría es toda la tienda, y el color no cuenta', () => {
+    expect(rewardFromForm({ subcategory: '', color: 'black' })).toEqual({});
+    expect(describeReward({}, 'es')).toBe('En toda la tienda');
+  });
+
+  it('una subcategoría con su color, en palabras', () => {
+    const reward = rewardFromForm({ subcategory: 'outerwear', color: 'black' });
+    expect(reward).toEqual({ subcategory: SUBCATEGORY_INDEX.indexOf('outerwear'), color: COLORS.indexOf('black') });
+    expect(describeReward(reward, 'es')).toBe('En abrigos (moda) de color negro');
+    expect(describeReward(reward, 'en')).toBe('On outerwear (fashion) in black');
+  });
+});

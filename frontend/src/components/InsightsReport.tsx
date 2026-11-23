@@ -5,6 +5,7 @@ import { T } from '../i18n.ts';
 import { cx } from '../cx.ts';
 import { useHistory } from '../hooks/useHistory.ts';
 import { periodFigures } from '../periodFigures.ts';
+import { useTourFocus } from '../story/tourFocus.ts';
 import Delta from './Delta.tsx';
 import styles from './InsightsReport.module.css';
 
@@ -35,6 +36,7 @@ function saveProfile(value: string): void {
  */
 export default function InsightsReport({ lang }: { lang: Lang }) {
   const t = T[lang];
+  const tourFocus = useTourFocus('report');
   const [profile, setProfile] = useState(readProfile);
   // Periodo que analizará el próximo informe. Cambiarlo no genera nada por
   // sí solo: hay que pulsar el botón.
@@ -79,7 +81,7 @@ export default function InsightsReport({ lang }: { lang: Lang }) {
   }
 
   return (
-    <div className={styles.tool}>
+    <div className={styles.tool} data-tour={tourFocus}>
       <div className={styles.header}>
         <h3 className={styles.title}>{t.insightsTitle}</h3>
         <div className={styles.ranges} role="group" aria-label={t.marketPeriod}>

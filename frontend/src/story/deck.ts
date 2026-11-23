@@ -10,8 +10,10 @@ import type { TourId } from './tour.ts';
  *   tarjetas o una lista numerada que sigue los números del dibujo. Con
  *   cta, el botón de empezar ese tour.
  * - contrast: lo público frente a lo privado (lo privado en oscuro).
- * - stack: lo que Aegis usa de Midnight y para qué; con enlaces en el
- *   resumen.
+ * - paradigm: el cambio de paradigma. La ficha de una persona se vuelve
+ *   privada mientras demuestra que cumple una oferta.
+ * - stack: lo que Aegis usa de Midnight y para qué, con enlaces (en el
+ *   resumen).
  * - mission: lo que vas a hacer en la demo, paso a paso, con su número.
  * - checklist: lo que has hecho.
  * - getStarted: por dónde seguir: dos tarjetas con dibujo (el
@@ -21,19 +23,20 @@ export type SlideLayout =
   | { kind: 'cover' }
   | { kind: 'feature'; art: ArtId; items?: 'cards' | 'numbered'; cta?: TourId }
   | { kind: 'contrast' }
+  | { kind: 'paradigm' }
   | { kind: 'stack'; links: boolean }
   | { kind: 'mission'; steps: readonly MissionStep[] }
   | { kind: 'checklist' }
   | { kind: 'getStarted' };
 
 /** Lo que vas a hacer en la demo, en orden (diapositiva "mission"). */
-export type MissionId = 'buy' | 'scan' | 'choose' | 'watch';
+export type MissionId = 'buy' | 'choose' | 'watch' | 'offer';
 export type MissionStep = { id: MissionId; icon: IconId };
 const MISSION: readonly MissionStep[] = [
   { id: 'buy', icon: 'cart' },
-  { id: 'scan', icon: 'person' },
   { id: 'choose', icon: 'eye' },
   { id: 'watch', icon: 'chart' },
+  { id: 'offer', icon: 'proof' },
 ];
 
 export const DECKS = {
@@ -45,7 +48,7 @@ export const DECKS = {
     { id: 'players', layout: { kind: 'feature', art: 'players', items: 'cards' } },
     { id: 'flow', layout: { kind: 'feature', art: 'flow', items: 'numbered' } },
     { id: 'publicPrivate', layout: { kind: 'contrast' } },
-    { id: 'builtWith', layout: { kind: 'stack', links: false } },
+    { id: 'rewards', layout: { kind: 'paradigm' } },
     { id: 'mission', layout: { kind: 'mission', steps: MISSION } },
     { id: 'ready', layout: { kind: 'feature', art: 'ready', cta: 'tour' } },
   ],

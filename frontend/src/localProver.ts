@@ -1,13 +1,16 @@
-// Construye y prueba la señal (submitPurchase) en el propio navegador, contra
-// el proof server que el usuario tiene en su equipo, en vez de mandar el
-// recibo al backend para que lo pruebe allí. Así el recibo completo (líneas,
-// importes, fecha) no sale nunca del dispositivo: lo único que se envía es
-// la transacción ya probada, que solo revela lo mismo que la señal on-chain.
+// Construye y prueba en el propio navegador las llamadas del cliente (la
+// señal, aplicar a una oferta, reseñar), contra el proof server que el
+// usuario tiene en su equipo, en vez de mandar el recibo y su secreto al
+// backend para que las pruebe allí. Así ni el recibo completo (líneas,
+// importes, fecha) ni el secreto salen nunca del dispositivo: lo único que
+// se envía es la transacción ya probada, que solo revela lo mismo que queda
+// on-chain.
 //
 // Este módulo carga ~11MB de WebAssembly en cuanto se importa (arrastra
 // @midnightntwrk/ledger-v9 a través de midnight-js y del runtime del
 // contrato compilado). Por eso solo se carga con un import() dinámico (ver
 // lace.ts), y solo cuando el usuario elige probar en su equipo.
+import { CompiledContract } from '@midnight-ntwrk/compact-js';
 import { createUnprovenCallTxFromInitialStates } from '@midnight-ntwrk/midnight-js-contracts';
 import { httpClientProofProvider } from '@midnight-ntwrk/midnight-js-http-client-proof-provider';
 import { FetchZkConfigProvider } from '@midnight-ntwrk/midnight-js-fetch-zk-config-provider';
@@ -18,47 +21,22 @@ import {
 type LedgerEra = 'v8' | 'v9';
 import { sampleCoinPublicKey, sampleEncryptionPublicKey } from '@midnightntwrk/ledger-v9';
 // eslint-disable-next-line -- artefacto generado por `compact compile`, no hay tipos de paquete propios.
-import { Contract, type Receipt } from '../../contract/managed/aegis/contract/index.js';
-import { witnesses, type AegisPrivateState } from '../../contract/witnesses.ts';
+import { Contract } from '../../contract/managed/aegis/contract/index.js';
+import { fromHex, receiptFromJSON, toHex, type ReceiptJSON } from '../../contract/receipt.ts';
+import { buyerState, holderState, witnesses, type AegisPrivateState } from '../../contract/witnesses.ts';
 import { API_BASE } from './api.ts';
 import { NETWORK_ID } from './chainConfig.ts';
 import { LOCAL_PROOF_SERVER } from './localProofServer.ts';
-import type { ReceiptJSON } from './lace.ts';
 
-// Mismo tamaño fijo que MAX_RECEIPT_LINES en backend/src/contract.ts: el
-// circuito siempre recibe 8 líneas, las que sobran van a cero.
-const MAX_RECEIPT_LINES = 8;
+// Un contrato Ledger 9 (compactc 0.36) va envuelto en CompiledContract:
+// midnight-js 5 rechaza la instancia a secas. Los artefactos ZK llegan por
+// FetchZkConfigProvider, que los comprueba contra compiler/contract-manifest.json.
+const aegisContract = CompiledContract.make('aegis', Contract).pipe(CompiledContract.withWitnesses(witnesses as never));
 
-// El contrato desplegado es ledger 8 (compactc 0.31): midnight-js 5 lo recibe
-// como instancia, no envuelto en CompiledContract. Los artefactos ZK llegan
-// por FetchZkConfigProvider.
-const aegisContract = new Contract(witnesses);
-
-// compactc 0.31 no genera compiler/contract-manifest.json, solo contract-info.json.
-const zkConfigProvider = new FetchZkConfigProvider<'submitPurchase'>(`${window.location.origin}/zk`, {
+const zkConfigProvider = new FetchZkConfigProvider<CustomerCircuit>(`${window.location.origin}/zk`, {
   fetchFunc: fetch.bind(window),
-  verify: 'require-if-present',
 });
 const proofProvider = httpClientProofProvider(LOCAL_PROOF_SERVER, zkConfigProvider);
-
-const fromHex = (h: string) => Uint8Array.from(h.match(/.{2}/g) ?? [], (b) => parseInt(b, 16));
-const toHex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
-
-type RtLine = Receipt['lines'][number];
-
-/** Igual que receiptFromJSON en backend/src/contract.ts: mismo padding, si no el commitment no coincidiría con el sellado. */
-function receiptFromJSON(j: ReceiptJSON): Receipt {
-  const active = j.lines.slice(0, MAX_RECEIPT_LINES);
-  const lines: RtLine[] = active.map((l) => ({
-    subcategory: l.subcategory as unknown as RtLine['subcategory'],
-    qty: BigInt(l.qty),
-    amount: BigInt(l.amount),
-  }));
-  while (lines.length < MAX_RECEIPT_LINES) {
-    lines.push({ subcategory: 0 as unknown as RtLine['subcategory'], qty: 0n, amount: 0n });
-  }
-  return { lines, lineCount: BigInt(active.length), timestamp: BigInt(j.timestamp), nonce: fromHex(j.nonce) };
-}
 
 async function fetchContractStates() {
   const r = await fetch(`${API_BASE}/contract-states`);
@@ -75,20 +53,27 @@ async function fetchContractStates() {
   };
 }
 
-/** Devuelve la transacción de la señal ya probada, en hex, lista para que la pague la wallet o el patrocinio. */
-export async function proveSignalLocally(receipt: ReceiptJSON, contractAddress: string): Promise<string> {
+/** Las llamadas al contrato que hace el cliente, y que por tanto puede probar en su equipo. */
+type CustomerCircuit = 'submitPurchase' | 'applyOffer' | 'postReview';
+
+/** Construye y prueba aquí una llamada del cliente; devuelve la transacción en hex, lista para pagarla. */
+async function proveLocally(
+  circuitId: CustomerCircuit,
+  args: unknown[],
+  initialPrivateState: AegisPrivateState,
+  contractAddress: string,
+): Promise<string> {
   const { zswapChainState, contractState, ledgerParameters } = await fetchContractStates();
-  const initialPrivateState: AegisPrivateState = { secretKey: new Uint8Array(32), receipt: receiptFromJSON(receipt) };
 
   const unproven = await (createUnprovenCallTxFromInitialStates as any)(zkConfigProvider, {
     compiledContract: aegisContract,
     contractAddress,
-    circuitId: 'submitPurchase',
-    // Era de la cabeza de la red: Preprod ya corre ledger 9.
-    head: 'v9',
+    circuitId,
+    // Un circuito sin argumentos no lleva `args`.
+    ...(args.length > 0 ? { args } : {}),
     config: { networkId: NETWORK_ID, ttlSeconds: 3600 },
-    // El backend usa las mismas claves de ejemplo (ver providers.ts): la
-    // señal no crea ni recibe monedas, así que no hay a quién cifrarlas.
+    // El backend usa las mismas claves de ejemplo (ver providers.ts): estas
+    // llamadas no crean ni reciben monedas, así que no hay a quién cifrarlas.
     coinPublicKey: sampleCoinPublicKey(),
     initialContractState: contractState,
     initialZswapChainState: zswapChainState,
@@ -98,4 +83,23 @@ export async function proveSignalLocally(receipt: ReceiptJSON, contractAddress: 
 
   const proven = await proofProvider.proveTx(unproven.private.unprovenTx);
   return toHex(proven.serialize());
+}
+
+/**
+ * La señal de una compra. El secreto del cliente no entra en la prueba: de
+ * él solo salen su clave pública y la aleatoriedad del crédito.
+ */
+export function proveSignalLocally(receipt: ReceiptJSON, customerSecret: string, contractAddress: string): Promise<string> {
+  return proveLocally('submitPurchase', [], buyerState(receiptFromJSON(receipt), fromHex(customerSecret)), contractAddress);
+}
+
+/** Aplicar a una oferta con una compra propia. */
+export function proveApplyLocally(campaignId: string, receipt: ReceiptJSON, customerSecret: string, contractAddress: string): Promise<string> {
+  return proveLocally('applyOffer', [BigInt(campaignId)], holderState(receiptFromJSON(receipt), fromHex(customerSecret)), contractAddress);
+}
+
+/** Reseñar la tienda de una compra propia. */
+export function proveReviewLocally(stars: number, receipt: ReceiptJSON, customerSecret: string, contractAddress: string): Promise<string> {
+  const state = holderState(receiptFromJSON(receipt), fromHex(customerSecret));
+  return proveLocally('postReview', [fromHex(receipt.store), BigInt(stars)], state, contractAddress);
 }

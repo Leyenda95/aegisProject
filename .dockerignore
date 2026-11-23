@@ -11,4 +11,5 @@ frontend/*
 **/.contract-address-*
 **/.admin-key-*
 **/.store-key-*
+**/.maintenance-key-*
 **/.operator-wallet-*

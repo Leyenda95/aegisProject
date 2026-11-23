@@ -9,6 +9,8 @@ import QrScanner from './QrScanner.tsx';
 import RedactedTicket, { type PublishProgressState } from './RedactedTicket.tsx';
 import UserPhone from './UserPhone.tsx';
 import PrivacyPanel from './PrivacyPanel.tsx';
+import OffersPanel from './OffersPanel.tsx';
+import StoreReview from './StoreReview.tsx';
 import ProofLocationPicker from './ProofLocationPicker.tsx';
 import { T } from '../i18n.ts';
 import { cx } from '../cx.ts';
@@ -205,7 +207,12 @@ export default function UserView({ lang, variant = 'demo', goToContributeSignal 
         onOpenTicket={openTicket}
         onScan={() => { setScanError(null); setScanning(true); }}
         messages={messages}
+        offers={<OffersPanel lang={lang} entries={vault} localProof={localProof} localProofBlocked={localProofBlocked} />}
         privacy={<PrivacyPanel lang={lang} count={vault.length} proofPicker={proofPicker} />}
+        purchaseExtra={receipt => (
+          <StoreReview lang={lang} receipt={receipt} localProof={localProof} localProofBlocked={localProofBlocked} />
+        )}
+        showOffers={tourStep?.focus.includes('offers') ?? false}
         scrollTopSignal={goToContributeSignal}
         bare={variant === 'app'}
       />

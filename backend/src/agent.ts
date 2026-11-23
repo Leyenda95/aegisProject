@@ -4,13 +4,6 @@ import type { PeriodStates, TimeRange } from './history.js';
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 const MODEL = 'claude-sonnet-5-5';
 
-export type Campaign = {
-  id: string;
-  targetCategory: string;
-  minSignals: number;
-  message: string;
-};
-
 export type Recommendation = {
   title: string;
   detail: string;
@@ -20,12 +13,6 @@ export type MarketInsights = {
   summary: string;
   trending: string[];
   recommendations: Recommendation[];
-};
-
-export type CampaignMatch = {
-  campaignId: bigint;
-  matches: boolean;
-  reason: string;
 };
 
 const LABELS = {
@@ -258,41 +245,4 @@ Style rules (very important):
 
   const text = await callClaude(system, user);
   return JSON.parse(text) as MarketInsights;
-}
-
-export async function matchCampaign(
-  campaign: Campaign,
-  state: AegisState,
-): Promise<CampaignMatch> {
-  const categorySignals: Record<string, bigint> = {
-    electronics: state.signalsElectronics,
-    fashion: state.signalsFashion,
-    food: state.signalsFood,
-    sports: state.signalsSports,
-    home: state.signalsHome,
-    other: state.signalsOther,
-  };
-
-  const currentSignals = categorySignals[campaign.targetCategory] ?? 0n;
-  const meetsThreshold = currentSignals >= BigInt(campaign.minSignals);
-
-  const system = `You are Aegis's campaign matching agent.
-Explain why a campaign is active or inactive given the current market state.
-Respond in JSON: { "reason": string }`;
-
-  const user = `Campaign to evaluate:
-- Target category: ${campaign.targetCategory}
-- Message: ${campaign.message}
-- Minimum signal threshold required: ${campaign.minSignals}
-
-${buildStateDescription(state)}
-
-Current signals in target category (${campaign.targetCategory}): ${currentSignals}
-Meets threshold? ${meetsThreshold ? 'Yes' : 'No'}
-
-Evaluate whether this campaign should activate and explain the reasoning.`;
-
-  const text = await callClaude(system, user);
-  const parsed = JSON.parse(text) as { reason: string };
-  return { campaignId: campaign.id as any, matches: meetsThreshold, reason: parsed.reason as string };
 }

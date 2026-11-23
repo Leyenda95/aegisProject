@@ -27,14 +27,61 @@ export enum Subcategory { mobile = 0,
                           other = 24
 }
 
-export type Receipt = { lines: { subcategory: Subcategory,
-                                 qty: bigint,
-                                 amount: bigint
-                               }[];
+export enum Color { none = 0,
+                    black = 1,
+                    white = 2,
+                    grey = 3,
+                    blue = 4,
+                    red = 5,
+                    green = 6,
+                    yellow = 7,
+                    orange = 8,
+                    pink = 9,
+                    purple = 10,
+                    brown = 11,
+                    beige = 12,
+                    multicolor = 13
+}
+
+export enum SizeScale { none = 0, shoe = 1, apparel = 2 }
+
+export type ReceiptLine = { subcategory: Subcategory;
+                            color: Color;
+                            sizeScale: SizeScale;
+                            size: bigint;
+                            qty: bigint;
+                            amount: bigint
+                          };
+
+export type Receipt = { store: Uint8Array;
+                        lines: ReceiptLine[];
                         lineCount: bigint;
                         timestamp: bigint;
                         nonce: Uint8Array
                       };
+
+export enum StoreRule { any = 0, same = 1, other = 2 }
+
+export type Condition = { subcategory: { is_some: boolean, value: Subcategory };
+                          color: { is_some: boolean, value: Color };
+                          sizeScale: SizeScale;
+                          sizeMin: bigint;
+                          sizeMax: bigint;
+                          minAmount: bigint;
+                          purchasedAfter: bigint;
+                          store: StoreRule
+                        };
+
+export type Reward = { subcategory: { is_some: boolean, value: Subcategory };
+                       color: { is_some: boolean, value: Color }
+                     };
+
+export type Campaign = { store: Uint8Array;
+                         condition: Condition;
+                         reward: Reward;
+                         discount: bigint;
+                         expiry: bigint
+                       };
 
 export type Witnesses<PS> = {
   local_secret_key(context: __compactRuntime.WitnessContext<Ledger, PS>): [PS, Uint8Array];
@@ -45,14 +92,22 @@ export type Witnesses<PS> = {
                                                }[]
                                        }];
   getReceipt(context: __compactRuntime.WitnessContext<Ledger, PS>): [PS, Receipt];
+  getCustomerKey(context: __compactRuntime.WitnessContext<Ledger, PS>): [PS, Uint8Array];
+  getCreditRand(context: __compactRuntime.WitnessContext<Ledger, PS>): [PS, Uint8Array];
+  getCustomerSecret(context: __compactRuntime.WitnessContext<Ledger, PS>): [PS, Uint8Array];
+  getCreditPath(context: __compactRuntime.WitnessContext<Ledger, PS>,
+                leaf_0: Uint8Array): [PS, { leaf: Uint8Array,
+                                            path: { sibling: { field: bigint },
+                                                    goes_left: boolean
+                                                  }[]
+                                          }];
 }
 
 export type ImpureCircuits<PS> = {
   registerStore(context: __compactRuntime.CircuitContext<PS>,
-                storePk_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
-  attestReceipt(context: __compactRuntime.CircuitContext<PS>,
-                commitment_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
-  submitPurchase(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, []>;
+                storePk_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  attestReceipt(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  submitPurchase(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
   seed(context: __compactRuntime.CircuitContext<PS>,
        initMobile_0: bigint,
        initTablet_0: bigint,
@@ -84,16 +139,26 @@ export type ImpureCircuits<PS> = {
        totalFood_0: bigint,
        totalSports_0: bigint,
        totalHome_0: bigint,
-       grandTotal_0: bigint): __compactRuntime.CircuitResults<PS, []>;
-  registerCampaign(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, bigint>;
+       grandTotal_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  createCampaign(context: __compactRuntime.CircuitContext<PS>,
+                 condition_0: Condition,
+                 reward_0: Reward,
+                 discount_0: bigint,
+                 expiry_0: bigint): Promise<__compactRuntime.CircuitResults<PS, bigint>>;
+  applyOffer(context: __compactRuntime.CircuitContext<PS>, campaignId_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  redeemCoupon(context: __compactRuntime.CircuitContext<PS>,
+               campaignId_0: bigint,
+               key_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  postReview(context: __compactRuntime.CircuitContext<PS>,
+             store_0: Uint8Array,
+             stars_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
 }
 
 export type ProvableCircuits<PS> = {
   registerStore(context: __compactRuntime.CircuitContext<PS>,
-                storePk_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
-  attestReceipt(context: __compactRuntime.CircuitContext<PS>,
-                commitment_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
-  submitPurchase(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, []>;
+                storePk_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  attestReceipt(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  submitPurchase(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
   seed(context: __compactRuntime.CircuitContext<PS>,
        initMobile_0: bigint,
        initTablet_0: bigint,
@@ -125,23 +190,71 @@ export type ProvableCircuits<PS> = {
        totalFood_0: bigint,
        totalSports_0: bigint,
        totalHome_0: bigint,
-       grandTotal_0: bigint): __compactRuntime.CircuitResults<PS, []>;
-  registerCampaign(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, bigint>;
+       grandTotal_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  createCampaign(context: __compactRuntime.CircuitContext<PS>,
+                 condition_0: Condition,
+                 reward_0: Reward,
+                 discount_0: bigint,
+                 expiry_0: bigint): Promise<__compactRuntime.CircuitResults<PS, bigint>>;
+  applyOffer(context: __compactRuntime.CircuitContext<PS>, campaignId_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  redeemCoupon(context: __compactRuntime.CircuitContext<PS>,
+               campaignId_0: bigint,
+               key_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  postReview(context: __compactRuntime.CircuitContext<PS>,
+             store_0: Uint8Array,
+             stars_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
 }
 
 export type PureCircuits = {
   storePublicKey(sk_0: Uint8Array): Uint8Array;
+  customerPublicKey(secret_0: Uint8Array): Uint8Array;
   receiptCommitment(r_0: Receipt): Uint8Array;
+  creditCommitment(receipt_0: Uint8Array,
+                   owner_0: Uint8Array,
+                   rand_0: Uint8Array): Uint8Array;
+  creditRand(secret_0: Uint8Array, receipt_0: Uint8Array): Uint8Array;
+  couponKey(secret_0: Uint8Array, campaignId_0: bigint): Uint8Array;
+  couponId(campaignId_0: bigint, key_0: Uint8Array): Uint8Array;
+  meets(line_0: ReceiptLine,
+        purchaseStore_0: Uint8Array,
+        timestamp_0: bigint,
+        campaignStore_0: Uint8Array,
+        c_0: Condition): boolean;
+  receiptMeets(r_0: Receipt, campaignStore_0: Uint8Array, c_0: Condition): boolean;
 }
 
 export type Circuits<PS> = {
-  storePublicKey(context: __compactRuntime.CircuitContext<PS>, sk_0: Uint8Array): __compactRuntime.CircuitResults<PS, Uint8Array>;
-  receiptCommitment(context: __compactRuntime.CircuitContext<PS>, r_0: Receipt): __compactRuntime.CircuitResults<PS, Uint8Array>;
+  storePublicKey(context: __compactRuntime.CircuitContext<PS>, sk_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, Uint8Array>>;
+  customerPublicKey(context: __compactRuntime.CircuitContext<PS>,
+                    secret_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, Uint8Array>>;
+  receiptCommitment(context: __compactRuntime.CircuitContext<PS>, r_0: Receipt): Promise<__compactRuntime.CircuitResults<PS, Uint8Array>>;
+  creditCommitment(context: __compactRuntime.CircuitContext<PS>,
+                   receipt_0: Uint8Array,
+                   owner_0: Uint8Array,
+                   rand_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, Uint8Array>>;
+  creditRand(context: __compactRuntime.CircuitContext<PS>,
+             secret_0: Uint8Array,
+             receipt_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, Uint8Array>>;
+  couponKey(context: __compactRuntime.CircuitContext<PS>,
+            secret_0: Uint8Array,
+            campaignId_0: bigint): Promise<__compactRuntime.CircuitResults<PS, Uint8Array>>;
+  couponId(context: __compactRuntime.CircuitContext<PS>,
+           campaignId_0: bigint,
+           key_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, Uint8Array>>;
+  meets(context: __compactRuntime.CircuitContext<PS>,
+        line_0: ReceiptLine,
+        purchaseStore_0: Uint8Array,
+        timestamp_0: bigint,
+        campaignStore_0: Uint8Array,
+        c_0: Condition): Promise<__compactRuntime.CircuitResults<PS, boolean>>;
+  receiptMeets(context: __compactRuntime.CircuitContext<PS>,
+               r_0: Receipt,
+               campaignStore_0: Uint8Array,
+               c_0: Condition): Promise<__compactRuntime.CircuitResults<PS, boolean>>;
   registerStore(context: __compactRuntime.CircuitContext<PS>,
-                storePk_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
-  attestReceipt(context: __compactRuntime.CircuitContext<PS>,
-                commitment_0: Uint8Array): __compactRuntime.CircuitResults<PS, []>;
-  submitPurchase(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, []>;
+                storePk_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  attestReceipt(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  submitPurchase(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
   seed(context: __compactRuntime.CircuitContext<PS>,
        initMobile_0: bigint,
        initTablet_0: bigint,
@@ -173,8 +286,19 @@ export type Circuits<PS> = {
        totalFood_0: bigint,
        totalSports_0: bigint,
        totalHome_0: bigint,
-       grandTotal_0: bigint): __compactRuntime.CircuitResults<PS, []>;
-  registerCampaign(context: __compactRuntime.CircuitContext<PS>): __compactRuntime.CircuitResults<PS, bigint>;
+       grandTotal_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  createCampaign(context: __compactRuntime.CircuitContext<PS>,
+                 condition_0: Condition,
+                 reward_0: Reward,
+                 discount_0: bigint,
+                 expiry_0: bigint): Promise<__compactRuntime.CircuitResults<PS, bigint>>;
+  applyOffer(context: __compactRuntime.CircuitContext<PS>, campaignId_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  redeemCoupon(context: __compactRuntime.CircuitContext<PS>,
+               campaignId_0: bigint,
+               key_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  postReview(context: __compactRuntime.CircuitContext<PS>,
+             store_0: Uint8Array,
+             stars_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
 }
 
 export type Ledger = {
@@ -233,11 +357,59 @@ export type Ledger = {
     member(elem_0: Uint8Array): boolean;
     [Symbol.iterator](): Iterator<Uint8Array>
   };
+  credits: {
+    isFull(): boolean;
+    checkRoot(rt_0: { field: bigint }): boolean;
+    root(): __compactRuntime.MerkleTreeDigest;
+    firstFree(): bigint;
+    pathForLeaf(index_0: bigint, leaf_0: Uint8Array): __compactRuntime.MerkleTreePath<Uint8Array>;
+    findPathForLeaf(leaf_0: Uint8Array): __compactRuntime.MerkleTreePath<Uint8Array> | undefined;
+    history(): Iterator<__compactRuntime.MerkleTreeDigest>
+  };
+  campaigns: {
+    isEmpty(): boolean;
+    size(): bigint;
+    member(key_0: bigint): boolean;
+    lookup(key_0: bigint): Campaign;
+    [Symbol.iterator](): Iterator<[bigint, Campaign]>
+  };
+  applications: {
+    isEmpty(): boolean;
+    size(): bigint;
+    member(key_0: bigint): boolean;
+    lookup(key_0: bigint): { read(): bigint }
+  };
+  coupons: {
+    isEmpty(): boolean;
+    size(): bigint;
+    member(elem_0: Uint8Array): boolean;
+    [Symbol.iterator](): Iterator<Uint8Array>
+  };
+  redeemedCoupons: {
+    isEmpty(): boolean;
+    size(): bigint;
+    member(elem_0: Uint8Array): boolean;
+    [Symbol.iterator](): Iterator<Uint8Array>
+  };
+  reviewed: {
+    isEmpty(): boolean;
+    size(): bigint;
+    member(elem_0: Uint8Array): boolean;
+    [Symbol.iterator](): Iterator<Uint8Array>
+  };
+  storeReviews: {
+    isEmpty(): boolean;
+    size(): bigint;
+    member(key_0: Uint8Array): boolean;
+    lookup(key_0: Uint8Array): { read(): bigint }
+  };
+  storeStars: {
+    isEmpty(): boolean;
+    size(): bigint;
+    member(key_0: Uint8Array): boolean;
+    lookup(key_0: Uint8Array): { read(): bigint }
+  };
 }
-
-export type ContractReferenceLocations = any;
-
-export declare const contractReferenceLocations : ContractReferenceLocations;
 
 export declare class Contract<PS = any, W extends Witnesses<PS> = Witnesses<PS>> {
   witnesses: W;
@@ -245,8 +417,11 @@ export declare class Contract<PS = any, W extends Witnesses<PS> = Witnesses<PS>>
   impureCircuits: ImpureCircuits<PS>;
   provableCircuits: ProvableCircuits<PS>;
   constructor(witnesses: W);
-  initialState(context: __compactRuntime.ConstructorContext<PS>): __compactRuntime.ConstructorResult<PS>;
+  initialState(context: __compactRuntime.ConstructorContext<PS>): Promise<__compactRuntime.ConstructorResult<PS>>;
 }
 
 export declare function ledger(state: __compactRuntime.StateValue | __compactRuntime.ChargedState): Ledger;
 export declare const pureCircuits: PureCircuits;
+export declare const expectedVk: Record<string, string>;
+export declare const circuitSignatures: __compactRuntime.CircuitSignatures;
+export declare const declaredInterfaces: __compactRuntime.DeclaredInterfaces;

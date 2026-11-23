@@ -6,31 +6,36 @@ import type { ReceiptJSON } from './lace.ts';
 // se comprime con deflate-raw (nativo del navegador, sin dependencias) y se
 // pasa a base64. El prefijo marca formato y version.
 //
-// Formato compacto v1: [timestamp, nonce, lines, items]
-//   lines: [[subcategory, qty, amount], ...]
+// Formato compacto v2: [timestamp, nonce, store, lines, items]
+//   lines: [[subcategory, qty, amount, color, sizeScale, size], ...]
 //   items: [[name, qty, unitCents], ...]   (puede ir vacio)
+//
+// El v1 (sin tienda, color ni talla) era el del contrato anterior: sus
+// recibos no se pueden publicar en este, asi que ya no se leen.
 
-const PREFIX = 'AEG1:';
+const PREFIX = 'AEG2:';
 
-type CompactLine = [number, number, string];
+type CompactLine = [number, number, string, number, number, number];
 type CompactItem = [string, number, number];
-type Compact = [string, string, CompactLine[], CompactItem[]];
+type Compact = [string, string, string, CompactLine[], CompactItem[]];
 
 function toCompact(r: ReceiptJSON): Compact {
   return [
     r.timestamp,
     r.nonce,
-    r.lines.map((l): CompactLine => [l.subcategory, l.qty, l.amount]),
+    r.store,
+    r.lines.map((l): CompactLine => [l.subcategory, l.qty, l.amount, l.color, l.sizeScale, l.size]),
     (r.items ?? []).map((i): CompactItem => [i.name, i.qty, i.unitCents]),
   ];
 }
 
 function fromCompact(c: Compact): ReceiptJSON {
-  const [timestamp, nonce, lines, items] = c;
+  const [timestamp, nonce, store, lines, items] = c;
   const receipt: ReceiptJSON = {
+    store,
     timestamp,
     nonce,
-    lines: lines.map(([subcategory, qty, amount]) => ({ subcategory, qty, amount })),
+    lines: lines.map(([subcategory, qty, amount, color, sizeScale, size]) => ({ subcategory, color, sizeScale, size, qty, amount })),
   };
   if (items && items.length > 0) {
     receipt.items = items.map(([name, qty, unitCents]) => ({ name, qty, unitCents }));
@@ -76,9 +81,11 @@ async function pipe(bytes: Uint8Array, transform: CompressionStream | Decompress
 
 /** Lo leído tiene forma de recibo de Aegis (del escáner o de un enlace /r#). */
 export function isReceiptJSON(v: any): v is ReceiptJSON {
-  return v && Array.isArray(v.lines) && v.lines.length > 0
-    && v.lines.every((l: any) => l && typeof l.subcategory === 'number' && typeof l.qty === 'number' && typeof l.amount === 'string')
-    && typeof v.timestamp === 'string' && typeof v.nonce === 'string';
+  const isNumber = (x: unknown) => typeof x === 'number';
+  return Boolean(v) && Array.isArray(v.lines) && v.lines.length > 0
+    && v.lines.every((l: any) => l && typeof l.amount === 'string'
+      && [l.subcategory, l.qty, l.color, l.sizeScale, l.size].every(isNumber))
+    && typeof v.store === 'string' && typeof v.timestamp === 'string' && typeof v.nonce === 'string';
 }
 
 /** ReceiptJSON -> texto para el QR (compacto + deflate + base64). */

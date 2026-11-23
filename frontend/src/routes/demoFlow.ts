@@ -20,9 +20,14 @@ export type DemoFlow = {
   storeChecked: boolean;
   /** La publicación que dejó atrás «Nueva venta»: ya no cuenta para la etapa. */
   dismissedNonce: string | null;
+  /** Recompensas: una tienda ha publicado una oferta y el cliente ha obtenido un cupón. */
+  offerPublished: boolean;
+  couponIssued: boolean;
 };
 
-export const INITIAL_FLOW: DemoFlow = { cartCount: 0, sealing: false, sealedNonce: null, sheetOpen: false, publishing: null, storeChecked: false, dismissedNonce: null };
+export const INITIAL_FLOW: DemoFlow = { cartCount: 0, sealing: false, sealedNonce: null, sheetOpen: false, publishing: null, storeChecked: false, dismissedNonce: null,
+  offerPublished: false, couponIssued: false,
+};
 
 /**
  * Las etapas de una compra en la demo, en orden: de la cesta vacía a la

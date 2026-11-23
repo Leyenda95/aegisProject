@@ -1,23 +1,25 @@
-import { API_BASE, type Lang } from './api.ts';
+import type { ReceiptJSON as SealedReceipt, ReceiptLineJSON } from '../../contract/receipt.ts';
+import { API_BASE, type ColorName, type Lang, type SizeKind } from './api.ts';
+import { customerSecret } from './customer.ts';
 import { T } from './i18n.ts';
 
-// Igual que ReceiptJSON en backend/src/contract.ts, el recibo tal y como
-// viaja por la red y se codifica en el QR (bigint/Uint8Array no son JSON).
+// El recibo tal y como viaja por la red y se codifica en el QR: el sellado
+// (contract/receipt.ts, la única definición de su forma) más un extra.
 //
-// `lines` = el rollup por subcategoría que SÍ se sella y se señala (máx 8).
-// `subcategory` es el índice del enum Subcategory, `amount` va en céntimos
-// como string.
+// `lines` = el rollup por subcategoría, color y talla que SÍ se sella (máx
+// 8). Los enums van como índice y `amount` en céntimos como string.
 //
 // `items` es un extra SOLO del QR/dispositivo: el desglose por producto para
-// pintar el ticket original y la animación de censura. El backend lo ignora.
-export type ReceiptLine = { subcategory: number; qty: number; amount: string };
+// pintar el ticket original y la animación de censura. Nunca se manda al backend.
+export type ReceiptLine = ReceiptLineJSON;
 export type ReceiptItem = { name: string; qty: number; unitCents: number };
-export type ReceiptJSON = {
-  lines: ReceiptLine[];
-  timestamp: string;
-  nonce: string;
-  items?: ReceiptItem[];
-};
+export type ReceiptJSON = SealedReceipt & { items?: ReceiptItem[] };
+
+/** Lo que la tienda selló, sin el desglose por producto: lo único que sale del dispositivo. */
+export function sealedPart(receipt: ReceiptJSON): SealedReceipt {
+  const { store, lines, timestamp, nonce } = receipt;
+  return { store, lines, timestamp, nonce };
+}
 
 export type ConnectedAPI = {
   getUnshieldedAddress: () => Promise<{ unshieldedAddress: string }>;
@@ -97,11 +99,38 @@ export async function connectWallet(walletKey: string, networkId: string): Promi
  * su hash para el explorador (ver txHash.ts), porque submitTransaction no
  * devuelve nada.
  */
+/** La wallet aún tiene otra transacción sin confirmar y no acepta una nueva (no ha enviado nada). */
+export function isWalletBusy(e: unknown): boolean {
+  return /already pending|transaction is pending|pending transaction/i.test((e as any)?.message ?? String(e));
+}
+
+const BUSY_WAIT_MS = 8_000;
+const BUSY_MAX_WAIT_MS = 180_000;
+
+/**
+ * Algunas wallets (con su patrocinio de DUST) solo admiten una transacción
+ * pendiente a la vez. En el alta de la demo van varias seguidas: si la
+ * anterior aún no está cerrada para la wallet, se espera y se vuelve a pedir,
+ * y la acción sigue en marcha (el botón no se suelta) hasta que entra.
+ */
+async function whenWalletFree<T>(fn: () => Promise<T>): Promise<T> {
+  const until = Date.now() + BUSY_MAX_WAIT_MS;
+  for (;;) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (!isWalletBusy(e) || Date.now() > until) throw e;
+      console.warn('Wallet busy with a pending transaction, waiting', e);
+      await new Promise(resolve => setTimeout(resolve, BUSY_WAIT_MS));
+    }
+  }
+}
+
 export async function laceBalanceAndSubmit(
   lace: ConnectedAPI,
   txHex: string,
 ): Promise<string> {
-  const { tx: balancedHex } = await withWalletUnavailableRetry(() => lace.balanceUnsealedTransaction(txHex));
+  const { tx: balancedHex } = await whenWalletFree(() => withWalletUnavailableRetry(() => lace.balanceUnsealedTransaction(txHex)));
   await withWalletUnavailableRetry(() => lace.submitTransaction(balancedHex));
   return balancedHex;
 }
@@ -219,7 +248,7 @@ export async function getReceiptStatus(commitmentHex: string): Promise<{ sealed:
  * a registered store", etc.). Este helper es lo que evita esa carrera: las
  * funciones *ViaLace y attestReceipt no resuelven hasta que su efecto es visible on-chain.
  */
-async function pollUntil(check: () => Promise<boolean>, lang: Lang, { intervalMs = 1500, timeoutMs = 120_000 } = {}): Promise<void> {
+export async function pollUntil(check: () => Promise<boolean>, lang: Lang, { intervalMs = 1500, timeoutMs = 120_000 } = {}): Promise<void> {
   const start = Date.now();
   while (!(await check())) {
     if (Date.now() - start > timeoutMs) throw new Error(T[lang].txConfirmTimeout);
@@ -228,7 +257,7 @@ async function pollUntil(check: () => Promise<boolean>, lang: Lang, { intervalMs
 }
 
 /**
- * Alta única de la tienda de demo en el árbol de tiendas registradas.
+ * Alta única de las tiendas de demo en el árbol de tiendas registradas.
  * El backend prueba; la wallet conectada balancea, firma y envía.
  *
  * No resuelve hasta que `store-registered` confirma el alta (ver pollUntil),
@@ -238,15 +267,30 @@ async function pollUntil(check: () => Promise<boolean>, lang: Lang, { intervalMs
  * envió y solo falta la confirmación.
  */
 export async function registerStoreViaLace(lace: ConnectedAPI, lang: Lang, onWaiting?: () => void): Promise<void> {
-  const r = await fetch(`${API_BASE}/register-store`, { method: 'POST' });
-  if (!r.ok) {
-    const { error } = await r.json().catch(() => ({ error: r.statusText }));
-    throw new Error(error ?? 'Failed to build register-store tx');
+  // La demo tiene dos tiendas: la de la caja y otra que publica ofertas. Se
+  // dan de alta una detrás de otra, saltando la que ya esté en el árbol.
+  for (const store of ['a', 'b'] as const) {
+    const registered = async () => {
+      const r = await fetch(`${API_BASE}/stores`);
+      if (!r.ok) return false;
+      const { stores } = await r.json() as { stores: { id: string; registered: boolean }[] };
+      return stores.some(s => s.id === store && s.registered);
+    };
+    if (await registered()) continue;
+    const r = await fetch(`${API_BASE}/register-store`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ store }),
+    });
+    if (!r.ok) {
+      const { error } = await r.json().catch(() => ({ error: r.statusText }));
+      throw new Error(error ?? 'Failed to build register-store tx');
+    }
+    const { tx } = await r.json();
+    await laceBalanceAndSubmit(lace, tx);
+    onWaiting?.();
+    await pollUntil(registered, lang);
   }
-  const { tx } = await r.json();
-  await laceBalanceAndSubmit(lace, tx);
-  onWaiting?.();
-  await pollUntil(() => checkStoreRegistered(), lang);
 }
 
 /**
@@ -274,7 +318,7 @@ export async function getSponsorAvailable(): Promise<boolean> {
  * pedir la firma a la wallet; `onSubmitted` recibe la transacción sellada
  * que envió la wallet.
  */
-async function payIfNotSponsored(
+export async function payIfNotSponsored(
   lace: ConnectedAPI | null,
   built: { sponsored?: boolean; tx?: string },
   lang: Lang,
@@ -306,12 +350,16 @@ async function hashOfSubmitted(balancedHex: string | null): Promise<string | nul
   }
 }
 
-/** Línea del rollup que la tienda manda a sellar (subcategoría por nombre del enum, importe en céntimos). */
-export type AttestLine = { subcategory: string; qty: number; amount: number };
+/** Línea del rollup que la tienda manda a sellar (subcategoría y color por nombre del enum, importe en céntimos). */
+export type AttestLine = {
+  subcategory: string; qty: number; amount: number;
+  color?: ColorName;
+  size?: { scale: SizeKind; value: number };
+};
 
 /**
  * La tienda vende y sella el compromiso del recibo on-chain. Recibe el
- * rollup por subcategoría (máx 8, ver fitsReceipt en catalog.ts) y devuelve
+ * rollup de la cesta (máx 8 líneas, ver fitsReceipt en catalog.ts) y devuelve
  * el recibo sellado (quien llama lo convierte en QR) y si lo pagó el
  * patrocinio. Paga el patrocinio o, si no está disponible, la wallet conectada.
  * `txHash` es el hash de la transacción de sellado, para enlazarla en el
@@ -358,6 +406,32 @@ export async function attestReceipt(
  * patrocinio. `onSigning` avisa cuando la prueba ya está y falta la firma de
  * la wallet (sin patrocinio).
  */
+/**
+ * Paga una transacción del cliente ya probada en su equipo (ver
+ * localProver.ts): sin wallet la paga el patrocinio, que solo acepta las
+ * llamadas del cliente a este contrato; con wallet, la firma y la paga ella.
+ * Devuelve true si la pagó el patrocinio.
+ */
+export async function payLocallyProven(
+  lace: ConnectedAPI | null,
+  tx: string,
+  sponsored: boolean,
+  lang: Lang,
+  onSigning?: () => void,
+): Promise<boolean> {
+  if (sponsored && !lace) {
+    const r = await fetch(`${API_BASE}/sponsor-signal`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tx }),
+    });
+    if (r.ok) return true;
+    const { error } = await r.json().catch(() => ({ error: r.statusText }));
+    throw new Error(error || T[lang].sponsorUnavailable);
+  }
+  return payIfNotSponsored(lace, { tx }, lang, onSigning);
+}
+
 export async function submitSignal(
   lace: ConnectedAPI | null,
   receipt: ReceiptJSON,
@@ -370,28 +444,18 @@ export async function submitSignal(
   if (localProof) {
     if (!contractAddress) throw new Error('Contract not deployed yet');
     const { proveSignalLocally } = await import('./localProver.ts');
-    const tx = await proveSignalLocally(receipt, contractAddress);
-    if (sponsored && !lace) {
-      const r = await fetch(`${API_BASE}/sponsor-signal`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tx }),
-      });
-      // Si el patrocinio falla (por ejemplo, el bot dejó de estar listo), se
-      // paga con la wallet si hay una conectada, igual que en el flujo normal.
-      if (r.ok) return true;
-      if (!lace) {
-        const { error } = await r.json().catch(() => ({ error: r.statusText }));
-        throw new Error(error || T[lang].sponsorUnavailable);
-      }
-    }
-    return payIfNotSponsored(lace, { tx }, lang, onSigning);
+    const tx = await proveSignalLocally(sealedPart(receipt), customerSecret(), contractAddress);
+    return payLocallyProven(lace, tx, sponsored, lang, onSigning);
   }
 
+  // Al backend va el recibo sellado y lo justo para dejar el crédito de la
+  // compra: la clave PÚBLICA del cliente y la aleatoriedad. El secreto no sale.
+  const { buyerKeys } = await import('./proofs.ts');
+  const keys = await buyerKeys(sealedPart(receipt), customerSecret());
   const r = await fetch(`${API_BASE}/build-tx/signal`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ receipt, sponsor: lace === null }),
+    body: JSON.stringify({ receipt: sealedPart(receipt), ...keys, sponsor: lace === null }),
   });
   if (!r.ok) {
     const { error } = await r.json().catch(() => ({ error: r.statusText }));

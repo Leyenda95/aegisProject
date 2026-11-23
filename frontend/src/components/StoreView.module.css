@@ -212,6 +212,17 @@
   text-overflow: ellipsis;
 }
 
+/* Talla del producto en la cesta: pequeña, no compite con el nombre ni el precio. */
+.sizeSelect {
+  width: auto;
+  padding: 2px 4px;
+  font-size: var(--text-xs);
+  color: var(--ink-pale);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
 .removeBtn {
   padding: 0 4px;
   font-size: var(--text-base);
@@ -403,56 +414,7 @@
   color: var(--ink-bright);
 }
 
-/* Campañas: todavía no se pueden crear (ver campaignSoonText). */
-.campaignHeader {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.campaignHeader .toolTitle {
-  margin: 0;
-}
-
-.soon {
-  padding: 2px 8px;
-  font-size: var(--text-3xs);
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: var(--accent-strong);
-  background: var(--accent-wash);
-  border: 1px solid var(--accent-strong);
-  border-radius: 999px;
-}
-
-/* Crear campaña: el título y el formulario, apagados; "Próximamente", nítida. */
-.campaignTool {
-  background: var(--ground);
-  border-color: var(--line-soft);
-}
-
-.dimmed {
-  opacity: 0.3;
-}
-
-.campaignFields {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin: 0;
-  padding: 0;
-  border: none;
-  cursor: not-allowed;
-}
-
-.campaignGrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-}
-
+/* Botón principal de la herramienta de ofertas (ver CampaignTool). */
 .campaignSubmit {
   align-self: flex-start;
   color: var(--on-accent);
@@ -498,6 +460,5 @@
   .basket { padding: 12px; }
   .toolsToggle[aria-expanded="true"] { margin-bottom: 14px; }
   .tool { padding: 14px; }
-  .campaignGrid { grid-template-columns: 1fr; }
   .campaignSubmit { align-self: auto; width: 100%; }
 }

@@ -1,13 +1,13 @@
-import { useSyncExternalStore } from 'react';
+import { deviceList } from './deviceList.ts';
 import type { ReceiptJSON } from './lace.ts';
 
 // Los tickets del cliente, guardados solo en este dispositivo: los que
-// llegan de la caja de la demo, del escáner o de un enlace /r#. Sobreviven a
-// las recargas y nunca salen del navegador; "Borrar mis datos" (pestaña
-// Privacidad del móvil) los quita. Va en localStorage: son pocos y pequeños,
-// y así otra pestaña abierta (la app en /app, p. ej.) se entera al momento.
-const KEY = 'aegis-vault-v1';
-const EVENT = 'aegis-vault';
+// llegan de la caja de la demo, del escáner o de un enlace /r#. "Borrar mis
+// datos" (pestaña Privacidad del móvil) los quita.
+//
+// v2: recibos con tienda, color y talla. Los del contrato anterior (v1) no
+// se pueden publicar en este; se quedan donde estaban, sin leer.
+const vault = deviceList<VaultEntry>('aegis-vault-v2');
 
 export type VaultEntry = {
   receipt: ReceiptJSON;
@@ -17,71 +17,35 @@ export type VaultEntry = {
   publishedAt?: number;
   /** La comisión de la señal la pagó el patrocinio de Aegis. */
   sponsored?: boolean;
+  /** Estrellas de la reseña enviada con esta compra (una por compra). */
+  reviewStars?: number;
 };
 
-// Lo último leído, para devolver siempre el mismo array mientras no cambie
-// (useSyncExternalStore lo exige). Si localStorage está bloqueado, los tickets
-// viven solo aquí, en memoria, hasta recargar.
-let cache: { raw: string | null; entries: VaultEntry[] } = { raw: null, entries: [] };
-
-function readVault(): VaultEntry[] {
-  let raw: string | null = null;
-  try {
-    raw = localStorage.getItem(KEY);
-  } catch {
-    return cache.entries;
-  }
-  if (raw === cache.raw) return cache.entries;
-  let entries: VaultEntry[] = [];
-  try {
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    if (Array.isArray(parsed)) entries = parsed as VaultEntry[];
-  } catch {
-    // Dato corrupto: se empieza de cero.
-  }
-  cache = { raw, entries };
-  return entries;
-}
-
-function writeVault(entries: VaultEntry[]): void {
-  const raw = JSON.stringify(entries);
-  try {
-    localStorage.setItem(KEY, raw);
-    cache = { raw, entries };
-  } catch {
-    cache = { raw: null, entries };
-  }
-  window.dispatchEvent(new Event(EVENT));
+function patchEntry(nonce: string, patch: Partial<VaultEntry>): void {
+  vault.write(vault.read().map(e => (e.receipt.nonce === nonce ? { ...e, ...patch } : e)));
 }
 
 /** Guarda un ticket recién recibido (si ya estaba, no hace nada). Los más nuevos, primero. */
 export function addReceipt(receipt: ReceiptJSON): void {
-  const entries = readVault();
+  const entries = vault.read();
   if (entries.some(e => e.receipt.nonce === receipt.nonce)) return;
-  writeVault([{ receipt, receivedAt: Date.now() }, ...entries]);
+  vault.write([{ receipt, receivedAt: Date.now() }, ...entries]);
 }
 
 /** Marca un ticket como publicado: pasa de pendiente a la lista de compras con la señal enviada. */
 export function markPublished(nonce: string, sponsored: boolean): void {
-  writeVault(readVault().map(e => (e.receipt.nonce === nonce ? { ...e, publishedAt: Date.now(), sponsored } : e)));
+  patchEntry(nonce, { publishedAt: Date.now(), sponsored });
+}
+
+/** Apunta la reseña enviada con una compra: ya no se puede enviar otra con ella. */
+export function markReviewed(nonce: string, stars: number): void {
+  patchEntry(nonce, { reviewStars: stars });
 }
 
 /** "Borrar mis datos": todos los tickets de este dispositivo. */
 export function clearVault(): void {
-  writeVault([]);
-}
-
-function subscribe(onChange: () => void): () => void {
-  const onStorage = (e: StorageEvent) => { if (e.key === KEY) onChange(); };
-  window.addEventListener(EVENT, onChange);
-  window.addEventListener('storage', onStorage);
-  return () => {
-    window.removeEventListener(EVENT, onChange);
-    window.removeEventListener('storage', onStorage);
-  };
+  vault.write([]);
 }
 
 /** Los tickets del dispositivo, el más nuevo primero; se actualiza solo. */
-export function useVault(): VaultEntry[] {
-  return useSyncExternalStore(subscribe, readVault);
-}
+export const useVault = vault.use;

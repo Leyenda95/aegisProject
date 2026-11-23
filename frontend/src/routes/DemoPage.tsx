@@ -59,6 +59,7 @@ export default function DemoPage({ scene }: { scene: DemoScene }) {
   const facts: TourFacts = {
     stage, wallet: wallet !== null, storeChecked: flow.storeChecked,
     cartCount: flow.cartCount, cartGoal: cartGoal(soldInTour),
+    offerPublished: flow.offerPublished, couponIssued: flow.couponIssued,
   };
 
   // En el tour, el paso decide qué se ve: el mercado o la demo y, si la caja

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { advanceDelay, advancesOn, parseTourPath, revealScroll, TOURS, type Span, type TourFacts, type TourId, type TourStep } from './tour.ts';
+import { advanceDelay, advancesOn, parseTourPath, retreatsOn, revealScroll, TOURS, type Span, type TourFacts, type TourId, type TourStep } from './tour.ts';
 
 export type GuidedTour = { tour: TourId; index: number; total: number; step: TourStep; go: (n: number) => void };
 
@@ -38,24 +38,32 @@ export function useGuidedTour(facts: TourFacts): GuidedTour | null {
   return tour && { ...tour, go };
 }
 
-/** Pasa al siguiente paso cuando la demo pasa a haber hecho lo que pide el actual. */
+/**
+ * Pasa al siguiente paso cuando la demo pasa a haber hecho lo que pide el
+ * actual, y vuelve al anterior si deja la etapa que el paso necesita.
+ */
 function useAutoAdvance(tour: { index: number; step: TourStep } | null, facts: TourFacts, go: (n: number) => void) {
   const before = useRef(facts);
   const step = tour?.step;
   const index = tour?.index ?? 0;
-  const { stage, wallet, storeChecked, cartCount, cartGoal } = facts;
+  const { stage, wallet, storeChecked, cartCount, cartGoal, offerPublished, couponIssued } = facts;
   const timer = useRef<number | undefined>(undefined);
   // Si se sale del paso (o de la página) antes de tiempo, no se avanza.
   useEffect(() => () => window.clearTimeout(timer.current), [index]);
   useEffect(() => {
-    const now = { stage, wallet, storeChecked, cartCount, cartGoal };
+    const now = { stage, wallet, storeChecked, cartCount, cartGoal, offerPublished, couponIssued };
     const prev = before.current;
     before.current = now;
-    if (!step || !advancesOn(step, prev, now)) return;
+    if (!step) return;
+    if (retreatsOn(step, prev, now)) {
+      go(index - 1);
+      return;
+    }
+    if (!advancesOn(step, prev, now)) return;
     const delay = advanceDelay(step);
     if (delay === 0) go(index + 1);
     else timer.current = window.setTimeout(() => go(index + 1), delay);
-  }, [stage, wallet, storeChecked, cartCount, cartGoal, step, index, go]);
+  }, [stage, wallet, storeChecked, cartCount, cartGoal, offerPublished, couponIssued, step, index, go]);
 }
 
 /** Mientras dura el tour, la página deja sitio al panel (ver html.tour-open en index.css). */

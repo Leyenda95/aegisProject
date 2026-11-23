@@ -1,25 +1,66 @@
 /**
- * Estado privado del contrato Aegis: la clave secreta de quien está
- * actuando (admin al dar de alta una tienda, o la propia tienda al sellar
- * un recibo) y el recibo que se está intentando enviar como señal.
+ * Estado privado del contrato Aegis: lo que necesita quien está actuando
+ * para generar su prueba, y nada más. Cada papel lleva solo sus datos, así
+ * que quien prueba una señal (`buyer`) nunca recibe el secreto del cliente.
  *
  * Nada de esto sale nunca del proceso que lo mantiene en memoria: el recibo
- * completo (importe, timestamp) nunca debe persistirse ni registrarse en logs.
+ * completo (importe, timestamp) y los secretos nunca deben persistirse en el
+ * servidor ni registrarse en logs.
  */
-import type { Receipt, Witnesses } from './managed/aegis/contract/index.js';
+import { pureCircuits, type Receipt, type Witnesses } from './managed/aegis/contract/index.js';
 
-export type AegisPrivateState = {
-  readonly secretKey: Uint8Array;
-  readonly receipt: Receipt | null;
-};
+export type AegisPrivateState =
+  | { readonly as: 'nobody' }
+  /** Admin del registro de tiendas. */
+  | { readonly as: 'admin'; readonly secretKey: Uint8Array }
+  /** Tienda: sella un recibo, crea una campaña o canjea un cupón. */
+  | { readonly as: 'store'; readonly secretKey: Uint8Array; readonly receipt: Receipt | null }
+  /** Cliente que publica la señal de una compra y guarda su crédito. */
+  | { readonly as: 'buyer'; readonly receipt: Receipt; readonly customerKey: Uint8Array; readonly creditRand: Uint8Array }
+  /** Cliente que usa el crédito de una compra (aplicar a una oferta, reseñar). */
+  | { readonly as: 'holder'; readonly receipt: Receipt; readonly customerSecret: Uint8Array; readonly creditRand: Uint8Array };
 
-export const emptyPrivateState: AegisPrivateState = {
-  secretKey: new Uint8Array(32),
-  receipt: null,
-};
+export const emptyPrivateState: AegisPrivateState = { as: 'nobody' };
+
+/** Estado de quien publica la señal: derivado del secreto, pero sin incluirlo. */
+export function buyerState(receipt: Receipt, customerSecret: Uint8Array): AegisPrivateState {
+  return {
+    as: 'buyer',
+    receipt,
+    customerKey: pureCircuits.customerPublicKey(customerSecret),
+    creditRand: pureCircuits.creditRand(customerSecret, pureCircuits.receiptCommitment(receipt)),
+  };
+}
+
+/** Estado de quien usa el crédito de una compra ya publicada. */
+export function holderState(receipt: Receipt, customerSecret: Uint8Array): AegisPrivateState {
+  return {
+    as: 'holder',
+    receipt,
+    customerSecret,
+    creditRand: pureCircuits.creditRand(customerSecret, pureCircuits.receiptCommitment(receipt)),
+  };
+}
+
+/** El crédito (hoja del árbol) que deja una compra para un cliente. */
+export function creditOf(receipt: Receipt, customerSecret: Uint8Array): Uint8Array {
+  const commitment = pureCircuits.receiptCommitment(receipt);
+  return pureCircuits.creditCommitment(
+    commitment,
+    pureCircuits.customerPublicKey(customerSecret),
+    pureCircuits.creditRand(customerSecret, commitment),
+  );
+}
+
+function wrongRole(witness: string, state: AegisPrivateState): never {
+  throw new Error(`${witness}: no disponible actuando como "${state.as}"`);
+}
 
 export const witnesses: Witnesses<AegisPrivateState> = {
-  local_secret_key: ({ privateState }) => [privateState, privateState.secretKey],
+  local_secret_key: ({ privateState }) => {
+    if (privateState.as !== 'admin' && privateState.as !== 'store') return wrongRole('local_secret_key', privateState);
+    return [privateState, privateState.secretKey];
+  },
 
   // El árbol de tiendas ya está en el estado público (ledger); no hace
   // falta mantener una copia privada, basta con pedirle la ruta a la
@@ -31,7 +72,32 @@ export const witnesses: Witnesses<AegisPrivateState> = {
   },
 
   getReceipt: ({ privateState }) => {
-    if (!privateState.receipt) throw new Error('No receipt set in private state');
+    if (privateState.as === 'nobody' || privateState.as === 'admin' || !privateState.receipt) {
+      throw new Error('No receipt set in private state');
+    }
     return [privateState, privateState.receipt];
+  },
+
+  getCustomerKey: ({ privateState }) => {
+    if (privateState.as !== 'buyer') return wrongRole('getCustomerKey', privateState);
+    return [privateState, privateState.customerKey];
+  },
+
+  getCreditRand: ({ privateState }) => {
+    if (privateState.as !== 'buyer' && privateState.as !== 'holder') return wrongRole('getCreditRand', privateState);
+    return [privateState, privateState.creditRand];
+  },
+
+  getCustomerSecret: ({ privateState }) => {
+    if (privateState.as !== 'holder') return wrongRole('getCustomerSecret', privateState);
+    return [privateState, privateState.customerSecret];
+  },
+
+  // Igual que getStorePath: el árbol de créditos es público, la hoja la
+  // calcula el circuito y aquí solo se busca su ruta.
+  getCreditPath: ({ ledger, privateState }, leaf: Uint8Array) => {
+    const path = ledger.credits.findPathForLeaf(leaf);
+    if (!path) throw new Error('No credit for this purchase in the Merkle tree');
+    return [privateState, path];
   },
 };

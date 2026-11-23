@@ -33,11 +33,25 @@ for (const [category, subs] of Object.entries(SUBCATEGORIES)) {
 STATE.totalSignals = String(total);
 
 // Lo que sella la tienda al cobrar dos pares de calzado (subcategoría 6, shoes).
+// Blancos (color 2), del número 42 (escala 1, calzado).
+export const STORE_A = 'a1'.repeat(32);
+export const STORE_B = 'b2'.repeat(32);
 export const RECEIPT = {
-  lines: [{ subcategory: 6, qty: 2, amount: '21800' }],
+  store: STORE_A,
+  lines: [{ subcategory: 6, color: 2, sizeScale: 1, size: 42, qty: 2, amount: '21800' }],
   timestamp: String(NOW.getTime()),
   nonce: 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
 };
+
+// Las dos tiendas de la demo y una oferta de la segunda: calzado de moda,
+// del 41 al 43, comprado en otra tienda.
+export const STORES = [
+  { id: 'a', publicKey: STORE_A, registered: true, reviews: 12, stars: 55 },
+  { id: 'b', publicKey: STORE_B, registered: true, reviews: 0, stars: 0 },
+];
+export const CAMPAIGNS = [
+  { id: '0', store: STORE_B, condition: { subcategory: 6, size: { scale: 1, min: 41, max: 43 }, store: 2 }, reward: {}, discount: 15, expiry: '0', applications: 3 },
+];
 
 export const INSIGHTS = {
   summary: 'La moda y la alimentación concentran más de la mitad de las señales de la última semana. Las camisetas y los pantalones tiran de la moda, y el supermercado sigue siendo la compra más repetida.',
@@ -142,6 +156,8 @@ export async function mockBackend(page: Page, { fresh = false } = {}) {
       case '/receipt-status': return json({ sealed: true, used: false });
       case '/attest-receipt': return json({ receipt: RECEIPT, commitmentHex: 'ab'.repeat(32), sponsored: true });
       case '/build-tx/signal': return json({ sponsored: true });
+      case '/stores': return json({ stores: STORES });
+      case '/campaigns': return json({ campaigns: CAMPAIGNS });
       case '/insights': return json(INSIGHTS);
       default: return json({ error: 'Not found' }, 404);
     }

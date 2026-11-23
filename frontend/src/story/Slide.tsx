@@ -1,3 +1,4 @@
+import { useEffect, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import { usePreferences } from '../app/PreferencesProvider.tsx';
 import AegisMark from '../components/AegisMark.tsx';
@@ -19,6 +20,7 @@ export default function Slide({ layout, copy }: { layout: SlideLayout; copy: Sli
     case 'cover': return <Cover copy={copy} />;
     case 'feature': return <Feature layout={layout} copy={copy} />;
     case 'contrast': return <Contrast copy={copy} />;
+    case 'paradigm': return <Paradigm copy={copy} />;
     case 'stack': return <Stack copy={copy} links={layout.links} />;
     case 'mission': return <Mission copy={copy} steps={layout.steps} />;
     case 'checklist': return <Checklist copy={copy} />;
@@ -29,6 +31,7 @@ export default function Slide({ layout, copy }: { layout: SlideLayout; copy: Sli
 function Heading({ copy, center = false }: { copy: SlideCopy; center?: boolean }) {
   return (
     <div className={cx(styles.heading, center && styles.center)}>
+      {copy.kicker && <p className={styles.eyebrow}>{copy.kicker}</p>}
       <h2 className={styles.title}><Rich text={copy.title} /></h2>
       {copy.body && <p className={styles.body}><Rich text={copy.body} /></p>}
     </div>
@@ -127,6 +130,239 @@ function Contrast({ copy }: { copy: SlideCopy }) {
           </div>
         ))}
       </div>
+    </section>
+  );
+}
+
+const initials = (name: string) => name.split(' ').map(word => word[0]).join('');
+
+/** Lo que queda de un dato al cerrarse: una barra lisa de más o menos su largo. */
+const barWidth = (text: string) => ({ '--w': `${Math.min(Math.max(text.length, 4), 16)}ch` }) as CSSProperties;
+
+/** El icono de incógnito (sombrero y gafas) que sustituye a la cara al cerrarse la ficha. */
+function Incognito({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3.5 10.6h17v1.6h-17z" />
+      <path d="M6.8 10.6l1.5-5.3a1 1 0 0 1 1.3-.7l2.4.8 2.4-.8a1 1 0 0 1 1.3.7l1.5 5.3z" />
+      <circle cx="8" cy="16.4" r="2.7" />
+      <circle cx="16" cy="16.4" r="2.7" />
+      <path d="M10.5 15.9h3v1.1h-3z" />
+    </svg>
+  );
+}
+
+/** Lo que dura una vuelta de la animación de la ficha, con el final a la vista antes de volver a empezar. */
+const PARADIGM_CYCLE_MS = 13_000;
+
+/** Un número entre 0 y 1 fijo para cada n: el mismo desorden en cada vuelta. */
+const rand = (n: number) => {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+/**
+ * Las estrellas del cupón, en % de la caja de los efectos (la tarjeta con un
+ * margen alrededor): ocho iguales, repartidas por el margen, una grande y una
+ * pequeña. Salen todas a la vez del centro de la tarjeta, se apagan al
+ * llegar y luego, una a una, vuelven a brillar en el mismo sitio (ver star).
+ */
+const STAR_COUNT = 8;
+const STARS = Array.from({ length: STAR_COUNT }, (_, n) => {
+  const a = ((n + 0.5) / STAR_COUNT) * 2 * Math.PI;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  // El punto del borde de la caja en esa dirección, un poco hacia dentro.
+  const edge = 45 / Math.max(Math.abs(cos), Math.abs(sin));
+  return {
+    '--x': `${(50 + cos * edge).toFixed(1)}%`,
+    '--y': `${(50 + sin * edge).toFixed(1)}%`,
+    '--s': n % 2 === 0 ? '20px' : '13px',
+    // El orden en que vuelven a brillar: salteado, para que no dé la vuelta en corro.
+    '--t': `${(((n * 3) % STAR_COUNT) * 0.4).toFixed(1)}s`,
+  } as CSSProperties;
+});
+
+/**
+ * PROPUESTA (temporal): cómo sale el cupón. Sin nada, la tarjeta se da la
+ * vuelta (girar); con ?cupon=sorpresa, la oferta se aparta, el cupón salta a
+ * su sitio y, con el descuento, salen bolitas de alrededor de la tarjeta.
+ */
+type RewardFx = 'girar' | 'sorpresa';
+const rewardFxFromUrl = (): RewardFx =>
+  new URLSearchParams(window.location.search).get('cupon') === 'sorpresa' ? 'sorpresa' : 'girar';
+
+/**
+ * Las bolitas del cupón sorpresa. Cada una sale de detrás de la tarjeta, de
+ * un punto de su borde (en %), se aleja hacia fuera frenando (--dx, --dy, en
+ * px) y luego sube flotando mientras se apaga (ver orbOut). Una de cada tres
+ * es del azul de la marca; las demás, doradas.
+ */
+const ORB_COUNT = 14;
+const ORBS = Array.from({ length: ORB_COUNT }, (_, n) => {
+  const a = ((n + 0.5 + (rand(n + 21) - 0.5) * 0.6) / ORB_COUNT) * 2 * Math.PI - Math.PI / 2;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  // El punto del borde en esa dirección, un poco hacia dentro para que empiece escondida.
+  const edge = 46 / Math.max(Math.abs(cos), Math.abs(sin));
+  const dist = 26 + rand(n + 25) * 26;
+  return {
+    brand: n % 3 === 1,
+    style: {
+      '--x': `${(50 + cos * edge).toFixed(1)}%`,
+      '--y': `${(50 + sin * edge).toFixed(1)}%`,
+      '--dx': `${(cos * dist).toFixed(1)}px`,
+      '--dy': `${(sin * dist).toFixed(1)}px`,
+      '--s': `${(6 + rand(n + 29) * 7).toFixed(1)}px`,
+      '--t': `${(rand(n + 33) * 0.12).toFixed(3)}s`,
+    } as CSSProperties,
+  };
+});
+
+/** La tarjeta de la oferta: la cara de delante de la que se da la vuelta. */
+function OfferCard({ offer }: { offer: { offer: string; discount: string; clauses: readonly { text: string }[] } }) {
+  return (
+    <div className={styles.side}>
+      <div className={styles.offerHead}>
+        <span className={styles.sideBadge}><Icon id="cart" /></span>
+        <h3 className={styles.sideTitle}>{offer.offer}</h3>
+        <span className={styles.discount}>{offer.discount}</span>
+      </div>
+      <ul className={styles.clauses}>
+        {offer.clauses.map((c, k) => (
+          <li key={c.text} style={{ '--m': k } as CSSProperties}>
+            <span className={styles.clauseTick} aria-hidden="true">✓</span>
+            {c.text}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * El cambio de paradigma, animado: la ficha de una persona, todo lo que hoy
+ * sabe de ella quien le hace una oferta, se cierra dato a dato: cada dato
+ * se queda en una barra lisa y la cara, en un incógnito. Los que cumplen las
+ * condiciones de la oferta se encienden sin abrirse, cruza la prueba y la
+ * tienda concede el cupón: la oferta se da la vuelta y sale como una
+ * recompensa de juego. La línea de tiempo va en el CSS; al acabar la vuelta
+ * se funde y empieza otra.
+ */
+function Paradigm({ copy }: { copy: SlideCopy }) {
+  const [run, setRun] = useState(0);
+  const [fx] = useState(rewardFxFromUrl);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setRun(r => r + 1), PARADIGM_CYCLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [run]);
+  const p = copy.profile;
+  const o = p?.offers[run % p.offers.length];
+  return (
+    <section className={styles.plain}>
+      <Heading copy={copy} />
+      {p && o && (
+        <div key={run} className={styles.loop} style={{ animationDuration: `${PARADIGM_CYCLE_MS}ms` }}>
+          <div className={styles.stage}>
+            <div className={styles.profile}>
+              <span className={styles.tag}>
+                <span className={styles.tagBefore}>{p.before}</span>
+                <span className={styles.tagAfter}>{p.after}</span>
+              </span>
+              <div className={styles.profileHead}>
+                <span className={styles.avatar} aria-hidden="true">
+                  <span className={styles.txt}>{initials(p.name)}</span>
+                  <Incognito className={styles.incognito} />
+                </span>
+                <div className={styles.who}>
+                  <strong className={styles.profileName}>
+                    <span className={styles.txt}>{p.name}</span>
+                    <span className={styles.bar} style={barWidth(p.name)} />
+                  </strong>
+                  <span className={styles.profileDetails}>
+                    <span className={styles.txt}>{p.details}</span>
+                    <span className={styles.bar} />
+                  </span>
+                </div>
+              </div>
+              <dl className={styles.fields}>
+                {p.fields.map((f, i) => {
+                  const m = o.clauses.findIndex(c => c.field === i);
+                  return (
+                  <div
+                    key={f.label}
+                    className={cx(styles.field, m >= 0 && styles.meets)}
+                    style={{ '--i': i, '--m': Math.max(m, 0) } as CSSProperties}
+                  >
+                    <dt>{f.label}</dt>
+                    <dd>
+                      <span className={styles.txt}>{f.value}</span>
+                      <span className={styles.bar} style={barWidth(f.value)} />
+                    </dd>
+                  </div>
+                  );
+                })}
+              </dl>
+            </div>
+
+            <div className={styles.wire}>
+              <span className={styles.proof}>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 10.4l3 3L14.8 7" /></svg>
+                {p.proof}
+              </span>
+              <span className={styles.wireLine} aria-hidden="true" />
+              <span className={styles.wireNote}>{p.note}</span>
+            </div>
+
+            <div className={cx(styles.offerStack, fx === 'girar' ? styles.flipFx : styles.popFx)}>
+              {/* Detrás de la tarjeta, la luz de la recompensa: los rayos (al girar) y el halo. */}
+              <div className={styles.aura} aria-hidden="true">
+                {fx === 'girar' && <span className={styles.rays} />}
+                <span className={styles.halo} />
+              </div>
+
+              {/* También detrás, las bolitas de la sorpresa: asoman por el borde de la tarjeta. */}
+              {fx === 'sorpresa' && (
+                <div className={styles.orbs} aria-hidden="true">
+                  {ORBS.map(({ brand, style }, k) => (
+                    <span key={k} className={cx(styles.orb, brand && styles.orbBrand)} style={style} />
+                  ))}
+                </div>
+              )}
+
+              {/* La tarjeta, que flota: delante, la oferta; detrás, el cupón. */}
+              <div className={styles.float}>
+                <div className={styles.faces}>
+                  <OfferCard offer={o} />
+                  <div className={styles.coupon}>
+                    <span className={styles.couponLabel}>
+                      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 10.4l3 3L14.8 7" /></svg>
+                      {p.granted}
+                    </span>
+                    <strong className={styles.couponDiscount}>{o.discount}</strong>
+                    <span className={styles.couponCut} aria-hidden="true" />
+                    <span className={styles.couponOffer}>{o.offer}</span>
+                    <span className={styles.shine} aria-hidden="true" />
+                    {fx === 'girar' && <span className={styles.flash} aria-hidden="true" />}
+                  </div>
+                </div>
+              </div>
+
+              {/* Delante, al girar, el golpe: la onda y las estrellas, que luego se quedan brillando. */}
+              {fx === 'girar' && (
+                <div className={styles.burst} aria-hidden="true">
+                  <span className={styles.ring} />
+                  {STARS.map((style, k) => (
+                    <span key={k} className={styles.spark} style={style}>
+                      <span className={styles.star} />
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

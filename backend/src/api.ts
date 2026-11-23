@@ -1,26 +1,37 @@
 import http from 'node:http';
 import { writeFileSync } from 'node:fs';
 import type { ContractAddress } from '@midnight-ntwrk/compact-runtime';
+import { receiptToJSON } from '../../contract/receipt.js';
 import {
-  Subcategory, registerCampaign, readState, buildDeployTx, buildSignalTx, buildSeedTx, type SeedData,
-  buildRegisterStoreTx, buildAttestReceiptTx, isStoreRegistered, makeReceipt, receiptFromJSON, receiptToJSON,
-  getReceiptStatus, getContractStatesHex, isSignalTx, type ReceiptJSON, type ReceiptLineInput,
+  readState, buildDeployTx, buildSignalTx, buildSeedTx, type SeedData,
+  buildRegisterStoreTx, buildAttestReceiptTx, areStoresRegistered, newReceipt, readStores,
+  buildCreateCampaignTx, buildApplyOfferTx, buildRedeemCouponTx, buildReviewTx, campaignStore, readCampaigns,
+  getCouponStatus, getReceiptStatus, getContractStatesHex, isCustomerTx,
 } from './contract.js';
-import { generateInsights, matchCampaign, type Campaign } from './agent.js';
+import { generateInsights } from './agent.js';
 import {
   COUNTER_FIELDS, latestCounters, liveSnapshot, onLiveEvent, parseRange, readHistory, readPeriodStates, trackContractHistory,
   txHashByIdentifier,
 } from './history.js';
+import {
+  RequestError,
+  parseApplyRequest, parseAttestRequest, parseCampaignRequest, parseCouponStatusQuery, parseRedeemRequest,
+  parseRegisterStoreRequest, parseReviewRequest, parseSignalRequest,
+} from './requests.js';
 import { sponsorAvailable, sponsorConfigured, sponsorTx, takeSponsorQuota } from './sponsor.js';
 import type { AegisProviders } from './providers.js';
 import type { NetworkConfig } from './config.js';
 
 const NETWORK = process.env['MIDNIGHT_NETWORK'] ?? 'local';
-const ADDRESS_FILE = `.contract-address-${NETWORK}`;
+// Rama experimental: su contrato va en su propio archivo, y el de main no se toca.
+const ADDRESS_FILE = `.contract-address-${NETWORK}-experimental`;
 // Ver MOCK_CHAIN en contract.ts, aquí solo se usa para no exigir un
-// contrato desplegado en las rutas que en modo mock no lo necesitan.
+// contrato desplegado en las rutas que en modo mock no lo necesitan, y para
+// rechazar las que en ese modo no están.
 const MOCK_CHAIN = process.env['MOCK_CHAIN'] === 'true';
 const TOO_MANY_SPONSORED = 'Too many sponsored transactions from this connection, try again later';
+const NOT_DEPLOYED = 'Contract not deployed yet';
+const NOT_WITH_MOCK_CHAIN = 'Not available with MOCK_CHAIN';
 
 type AppContext = {
   providers: AegisProviders;
@@ -50,16 +61,15 @@ function stateFromIndexer(providers: AegisProviders, contractAddress: ContractAd
   return Promise.resolve(cachedState.state);
 }
 
-const campaigns = new Map<string, Campaign>();
-let campaignCounter = 0;
-
+/** Cuerpo JSON de la petición. Uno vacío cuenta como `{}`: hay rutas en las que todo es opcional. */
 function parseBody(req: http.IncomingMessage): Promise<any> {
   return new Promise((resolve, reject) => {
     let body = '';
     req.on('data', (chunk) => { body += chunk; });
     req.on('end', () => {
+      if (body.trim() === '') return resolve({});
       try { resolve(JSON.parse(body)); }
-      catch { reject(new Error('Invalid JSON')); }
+      catch { reject(new RequestError('Invalid JSON')); }
     });
   });
 }
@@ -72,6 +82,51 @@ function json(res: http.ServerResponse, status: number, data: unknown) {
     'Access-Control-Allow-Headers': 'Content-Type',
   });
   res.end(body);
+}
+
+/** La ruta sin la query: lo único de una URL que va al log (la query puede llevar la llave de un cupón). */
+function pathOf(url: string | undefined): string {
+  return (url ?? '').split('?')[0]!;
+}
+
+/**
+ * Un error para el log: su traza y las de sus causas, solo texto. El objeto
+ * entero no se escribe nunca, porque los errores del SDK pueden llevar
+ * colgados datos de la llamada (y en ella van recibos y secretos).
+ */
+function errorTrace(err: unknown): string {
+  const lines: string[] = [];
+  let current: unknown = err;
+  for (let depth = 0; depth < 5 && current !== undefined && current !== null; depth++) {
+    lines.push(current instanceof Error ? (current.stack ?? `${current.name}: ${current.message}`) : String(current));
+    current = current instanceof Error ? current.cause : undefined;
+  }
+  return lines.join('\ncaused by: ');
+}
+
+/**
+ * El motivo de un error para quien llama. Cuando un circuito falla dentro de
+ * un testigo (p. ej. la compra no tiene crédito en el árbol), el SDK lo
+ * envuelve en un error genérico: el motivo es el de dentro.
+ */
+function errorMessage(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const wrapped = (err as { _tag?: unknown })._tag === 'ContractRuntimeError' && err.cause instanceof Error;
+  return wrapped ? (err.cause as Error).message : err.message;
+}
+
+/**
+ * Lo que se responde con una transacción ya probada: la transacción, para
+ * que la pague la wallet conectada, o, con patrocinio, el id de la ya
+ * enviada (ver sponsor.ts). Con `withHash` se añade su hash, para enlazarla
+ * en el explorador: se pide al indexer (el frontend nunca habla con él, en
+ * preprod el token va en la URL).
+ */
+async function txResponse(ctx: AppContext, tx: string, sponsor: boolean, withHash = false) {
+  if (!sponsor) return { tx };
+  const txId = await sponsorTx(tx);
+  if (!withHash) return { sponsored: true, txId };
+  return { sponsored: true, txId, txHash: await txHashByIdentifier(ctx.config.indexer, txId) };
 }
 
 // Un mensaje cada 25 s aunque no pase nada: así la web sabe que la conexión
@@ -146,7 +201,7 @@ async function handleRequest(
     }
 
     if (method === 'POST' && url === '/build-tx/seed') {
-      if (!ctx.contractAddress) return json(res, 400, { error: 'Contract not deployed yet' });
+      if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
       const body = await parseBody(req);
       const fields: Array<keyof SeedData> = [
         'mobile','tablet','computer','camera','audio','gaming',
@@ -164,22 +219,28 @@ async function handleRequest(
       return json(res, 200, { tx });
     }
 
-    // ¿Ya está la tienda de demo registrada on-chain? Lo comprueba contra
-    // el ledger, sin necesitar wallet, así el frontend no repite el alta
-    // en cada recarga (ver diseño de privacidad/backend en la memoria).
+    // Las tiendas de demo (a y b) con lo que el contrato sabe de cada una:
+    // si está dada de alta, cuántas reseñas tiene y cuántas estrellas suman.
+    if (method === 'GET' && url === '/stores') {
+      return json(res, 200, { stores: await readStores(ctx.providers, ctx.contractAddress) });
+    }
+
+    // ¿Están ya las dos tiendas de demo registradas on-chain? Lo comprueba
+    // contra el ledger, sin necesitar wallet, así el frontend no repite el
+    // alta en cada recarga (ver diseño de privacidad/backend en la memoria).
     if (method === 'GET' && url?.startsWith('/store-registered')) {
-      if (!ctx.contractAddress && !MOCK_CHAIN) return json(res, 200, { registered: false });
       const fresh = new URL(url, 'http://localhost').searchParams.has('fresh');
-      const registered = await isStoreRegistered(ctx.providers, ctx.contractAddress as any, fresh);
+      const registered = await areStoresRegistered(ctx.providers, ctx.contractAddress, fresh);
       return json(res, 200, { registered });
     }
 
-    // El admin da de alta la tienda de demo en el árbol de tiendas registradas.
+    // El admin da de alta una tienda de demo en el árbol de tiendas registradas.
     // El backend prueba; Lace (conectada en el navegador) balancea, firma y
     // envía. Con MOCK_CHAIN=true no hace falta contrato desplegado (ver contract.ts).
     if (method === 'POST' && url === '/register-store') {
-      if (!ctx.contractAddress && !MOCK_CHAIN) return json(res, 400, { error: 'Contract not deployed yet' });
-      const tx = await buildRegisterStoreTx(ctx.providers, ctx.contractAddress as any);
+      if (!ctx.contractAddress && !MOCK_CHAIN) return json(res, 400, { error: NOT_DEPLOYED });
+      const { store } = parseRegisterStoreRequest(await parseBody(req));
+      const tx = await buildRegisterStoreTx(ctx.providers, ctx.contractAddress as ContractAddress, store);
       return json(res, 200, { tx });
     }
 
@@ -189,67 +250,50 @@ async function handleRequest(
     // completo: quien llama es responsable de convertirlo en QR y de no
     // guardarlo en ningún sitio más, ver el diseño de privacidad.
     if (method === 'POST' && url === '/attest-receipt') {
-      if (!ctx.contractAddress && !MOCK_CHAIN) return json(res, 400, { error: 'Contract not deployed yet' });
-      const body = await parseBody(req) as { lines?: { subcategory: string; qty: number; amount: number }[]; sponsor?: boolean };
-      const sponsor = body.sponsor === true && sponsorConfigured();
+      if (!ctx.contractAddress && !MOCK_CHAIN) return json(res, 400, { error: NOT_DEPLOYED });
+      const request = parseAttestRequest(await parseBody(req));
+      const sponsor = request.sponsor && sponsorConfigured();
       if (sponsor && !takeSponsorQuota(req)) return json(res, 429, { error: TOO_MANY_SPONSORED });
-      const rawLines = Array.isArray(body.lines) ? body.lines : [];
-      const lines: ReceiptLineInput[] = [];
-      for (const l of rawLines) {
-        const idx = Subcategory[l.subcategory as keyof typeof Subcategory];
-        if (idx === undefined) return json(res, 400, { error: `Invalid subcategory: ${l.subcategory}` });
-        if (typeof l.qty !== 'number' || l.qty <= 0) return json(res, 400, { error: 'Invalid qty' });
-        if (typeof l.amount !== 'number' || l.amount < 0) return json(res, 400, { error: 'Invalid amount' });
-        lines.push({ subcategory: idx as unknown as number, qty: Math.round(l.qty), amount: Math.round(l.amount) });
-      }
-      if (lines.length === 0) return json(res, 400, { error: 'Empty receipt' });
-      const receipt = makeReceipt(lines);
-      const { tx, commitmentHex } = await buildAttestReceiptTx(ctx.providers, ctx.contractAddress as any, receipt);
-      if (sponsor) {
-        const txId = await sponsorTx(tx);
-        // txId es un identificador de la transacción; para enlazarla en el
-        // explorador hace falta su hash, que se pide al indexer (el
-        // frontend nunca habla con él: en preprod el token va en la URL).
-        const txHash = await txHashByIdentifier(ctx.config.indexer, txId);
-        return json(res, 200, { sponsored: true, txId, txHash, receipt: receiptToJSON(receipt), commitmentHex });
-      }
-      return json(res, 200, { tx, receipt: receiptToJSON(receipt), commitmentHex });
+      const receipt = newReceipt(request.store, request.lines);
+      const { tx, commitmentHex } = await buildAttestReceiptTx(
+        ctx.providers, ctx.contractAddress as ContractAddress, request.store, receipt,
+      );
+      return json(res, 200, { ...await txResponse(ctx, tx, sponsor, true), receipt: receiptToJSON(receipt), commitmentHex });
     }
 
     // El usuario envía como señal un recibo ya sellado (escaneado de un QR).
+    // Del cliente solo llega su clave pública: quien prueba no ve su secreto.
     if (method === 'POST' && url === '/build-tx/signal') {
-      if (!ctx.contractAddress) return json(res, 400, { error: 'Contract not deployed yet' });
-      const body = await parseBody(req) as { receipt?: ReceiptJSON; sponsor?: boolean };
-      if (!body.receipt) return json(res, 400, { error: 'Missing receipt' });
-      const sponsor = body.sponsor === true && sponsorConfigured();
+      if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
+      const request = parseSignalRequest(await parseBody(req));
+      const sponsor = request.sponsor && sponsorConfigured();
       if (sponsor && !takeSponsorQuota(req)) return json(res, 429, { error: TOO_MANY_SPONSORED });
-      const { tx, commitmentHex } = await buildSignalTx(ctx.providers, ctx.contractAddress, receiptFromJSON(body.receipt));
-      if (sponsor) {
-        const txId = await sponsorTx(tx);
-        return json(res, 200, { sponsored: true, txId, commitmentHex });
-      }
-      return json(res, 200, { tx, commitmentHex });
+      const { tx, commitmentHex } = await buildSignalTx(
+        ctx.providers, ctx.contractAddress, request.receipt, request.customerKey, request.creditRand,
+      );
+      return json(res, 200, { ...await txResponse(ctx, tx, sponsor), commitmentHex });
     }
 
     // Estado público del contrato (serializado) para quien prueba su señal
     // en su propio equipo: el navegador lo necesita para ejecutar el
     // circuito, y el indexer de preprod pide un token que no puede ir allí.
     if (method === 'GET' && url === '/contract-states') {
-      if (!ctx.contractAddress) return json(res, 400, { error: 'Contract not deployed yet' });
+      if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
       const states = await getContractStatesHex(ctx.providers, ctx.contractAddress);
       if (!states) return json(res, 404, { error: 'Contract state not found' });
       return json(res, 200, states);
     }
 
-    // Señal ya probada en el equipo del usuario: el backend no la construye,
-    // solo comprueba que es una señal de este contrato y se la pasa al
-    // patrocinio. Sin patrocinio no hace falta esta ruta, la paga la wallet.
+    // Llamada del cliente (señal, aplicar a una oferta o reseñar) ya probada
+    // en su equipo: el backend no la construye, solo comprueba que es una de
+    // esas llamadas a este contrato y se la pasa al patrocinio. Sin
+    // patrocinio no hace falta esta ruta, la paga la wallet.
     if (method === 'POST' && url === '/sponsor-signal') {
-      if (!ctx.contractAddress) return json(res, 400, { error: 'Contract not deployed yet' });
+      if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
       if (!sponsorConfigured()) return json(res, 503, { error: 'Sponsored transactions are not configured' });
       const body = await parseBody(req) as { tx?: string };
-      if (typeof body.tx !== 'string' || !isSignalTx(body.tx, ctx.contractAddress)) {
-        return json(res, 400, { error: 'Not a signal transaction for this contract' });
+      if (typeof body.tx !== 'string' || !isCustomerTx(body.tx, ctx.contractAddress)) {
+        return json(res, 400, { error: 'Not a customer transaction for this contract' });
       }
       if (!takeSponsorQuota(req)) return json(res, 429, { error: TOO_MANY_SPONSORED });
       const txId = await sponsorTx(body.tx);
@@ -267,7 +311,7 @@ async function handleRequest(
     // frontend la usa para esperar a que una transacción se confirme antes
     // de dejar lanzar la siguiente, en vez de adivinar un tiempo fijo.
     if (method === 'GET' && url?.startsWith('/receipt-status')) {
-      if (!ctx.contractAddress) return json(res, 400, { error: 'Contract not deployed yet' });
+      if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
       const params = new URL(url, 'http://localhost').searchParams;
       const commitmentHex = params.get('commitment');
       if (!commitmentHex) return json(res, 400, { error: 'Missing commitment' });
@@ -275,20 +319,83 @@ async function handleRequest(
       return json(res, 200, status);
     }
 
+    // Las ofertas publicadas en el contrato, de la más nueva a la más antigua.
+    if (method === 'GET' && url === '/campaigns') {
+      if (!ctx.contractAddress) return json(res, 200, { campaigns: [] });
+      return json(res, 200, { campaigns: await readCampaigns(ctx.providers, ctx.contractAddress) });
+    }
+
+    // Una tienda de demo publica una oferta: la condición que debe cumplir
+    // una compra y el descuento. Como al sellar, el backend prueba con la
+    // clave de la tienda y envía la wallet conectada o el patrocinio.
     if (method === 'POST' && url === '/campaigns') {
-      if (!ctx.contractAddress) return json(res, 400, { error: 'Contract not deployed yet' });
-      const { targetCategory, minSignals, message } = await parseBody(req);
-      const id = String(campaignCounter++);
-      await registerCampaign(ctx.providers, ctx.contractAddress);
-      const campaign: Campaign = { id, targetCategory, minSignals, message };
-      campaigns.set(id, campaign);
-      return json(res, 201, { id });
+      if (MOCK_CHAIN) return json(res, 501, { error: NOT_WITH_MOCK_CHAIN });
+      if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
+      const request = parseCampaignRequest(await parseBody(req));
+      const sponsor = request.sponsor && sponsorConfigured();
+      if (sponsor && !takeSponsorQuota(req)) return json(res, 429, { error: TOO_MANY_SPONSORED });
+      const tx = await buildCreateCampaignTx(
+        ctx.providers, ctx.contractAddress, request.store, request.condition, request.reward, request.discount, request.expiry,
+      );
+      return json(res, 200, await txResponse(ctx, tx, sponsor, true));
+    }
+
+    // El cliente aplica a una oferta con una compra suya que la cumple. A
+    // diferencia de la señal, aquí llega su secreto: se usa para la prueba y
+    // no se guarda ni se escribe en ningún sitio.
+    if (method === 'POST' && url === '/build-tx/apply') {
+      if (MOCK_CHAIN) return json(res, 501, { error: NOT_WITH_MOCK_CHAIN });
+      if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
+      const request = parseApplyRequest(await parseBody(req));
+      const sponsor = request.sponsor && sponsorConfigured();
+      if (sponsor && !takeSponsorQuota(req)) return json(res, 429, { error: TOO_MANY_SPONSORED });
+      const tx = await buildApplyOfferTx(
+        ctx.providers, ctx.contractAddress, request.campaignId, request.receipt, request.customerSecret,
+      );
+      return json(res, 200, await txResponse(ctx, tx, sponsor));
+    }
+
+    // La tienda canjea el cupón que le enseña el cliente. Qué tienda de demo
+    // lo prueba lo dice la campaña: solo su dueña puede canjear.
+    if (method === 'POST' && url === '/redeem-coupon') {
+      if (MOCK_CHAIN) return json(res, 501, { error: NOT_WITH_MOCK_CHAIN });
+      if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
+      const request = parseRedeemRequest(await parseBody(req));
+      const store = await campaignStore(ctx.providers, ctx.contractAddress, request.campaignId);
+      if (!store) return json(res, 400, { error: 'Unknown campaign, or not one of a demo store' });
+      const sponsor = request.sponsor && sponsorConfigured();
+      if (sponsor && !takeSponsorQuota(req)) return json(res, 429, { error: TOO_MANY_SPONSORED });
+      const tx = await buildRedeemCouponTx(ctx.providers, ctx.contractAddress, store, request.campaignId, request.key);
+      return json(res, 200, await txResponse(ctx, tx, sponsor, true));
+    }
+
+    // Consulta barata de si el cupón de esa llave ya está emitido (la
+    // aplicación a la oferta se confirmó) y si ya se canjeó, como
+    // /receipt-status con los recibos.
+    if (method === 'GET' && url?.startsWith('/coupon-status')) {
+      if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
+      const { campaignId, key } = parseCouponStatusQuery(new URL(url, 'http://localhost').searchParams);
+      return json(res, 200, await getCouponStatus(ctx.providers, ctx.contractAddress, campaignId, key));
+    }
+
+    // Reseña anónima de una tienda con una compra hecha en ella. Como al
+    // aplicar a una oferta, llega el secreto del cliente y no se guarda.
+    if (method === 'POST' && url === '/build-tx/review') {
+      if (MOCK_CHAIN) return json(res, 501, { error: NOT_WITH_MOCK_CHAIN });
+      if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
+      const request = parseReviewRequest(await parseBody(req));
+      const sponsor = request.sponsor && sponsorConfigured();
+      if (sponsor && !takeSponsorQuota(req)) return json(res, 429, { error: TOO_MANY_SPONSORED });
+      const tx = await buildReviewTx(
+        ctx.providers, ctx.contractAddress, request.store, request.stars, request.receipt, request.customerSecret,
+      );
+      return json(res, 200, await txResponse(ctx, tx, sponsor));
     }
 
     // Contadores públicos del contrato para el frontend. Pasan por aquí porque
     // el indexer de preprod pide un token que no debe acabar en el navegador.
     if (method === 'GET' && url === '/state') {
-      if (!ctx.contractAddress) return json(res, 400, { error: 'Contract not deployed yet' });
+      if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
       // Desde la memoria de history.ts (al instante y sin bloquear el
       // proceso). Mientras se carga el historial, el último estado leído del
       // indexer, refrescado por detrás (ver stateFromIndexer).
@@ -299,14 +406,14 @@ async function handleRequest(
     // Lo mismo que /state pero en directo, sin tener que preguntar cada
     // pocos segundos (ver streamEvents).
     if (method === 'GET' && url === '/events') {
-      if (!ctx.contractAddress) return json(res, 400, { error: 'Contract not deployed yet' });
+      if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
       return streamEvents(req, res, ctx.contractAddress);
     }
 
     // Series de las gráficas: señales acumuladas en el periodo, el periodo
     // anterior para comparar y los contadores de los dos (ver series.ts).
     if (method === 'GET' && url?.startsWith('/history')) {
-      if (!ctx.contractAddress) return json(res, 400, { error: 'Contract not deployed yet' });
+      if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
       const range = parseRange(new URL(url, 'http://localhost').searchParams.get('range'));
       const history = await readHistory(ctx.config, ctx.contractAddress, range, 5_000);
       // Tras un reinicio el historial tarda en cargarse: la web vuelve a pedirlo.
@@ -315,7 +422,7 @@ async function handleRequest(
     }
 
     if (method === 'GET' && url?.startsWith('/insights')) {
-      if (!ctx.contractAddress) return json(res, 400, { error: 'Contract not deployed yet' });
+      if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
       const params = new URL(url, 'http://localhost').searchParams;
       const storeProfile = params.get('store') ?? undefined;
       const lang = params.get('lang') ?? 'en';
@@ -332,20 +439,11 @@ async function handleRequest(
       return json(res, 200, insights);
     }
 
-    if (method === 'GET' && url?.startsWith('/match/')) {
-      if (!ctx.contractAddress) return json(res, 400, { error: 'Contract not deployed yet' });
-      const id = url.split('/')[2];
-      const campaign = campaigns.get(id);
-      if (!campaign) return json(res, 404, { error: 'Campaign not found' });
-      const state = await readState(ctx.providers, ctx.contractAddress);
-      const result = await matchCampaign(campaign, state);
-      return json(res, 200, result);
-    }
-
     json(res, 404, { error: 'Not found' });
-  } catch (err: any) {
-    console.error('[DEBUG error]', url, err); // DEBUG temporal
-    json(res, 500, { error: err.message });
+  } catch (err) {
+    if (err instanceof RequestError) return json(res, 400, { error: err.message });
+    console.error(`[api] ${method} ${pathOf(url)} failed: ${errorTrace(err)}`);
+    json(res, 500, { error: errorMessage(err) });
   }
 }
 
@@ -359,7 +457,7 @@ export function createServer(ctx: AppContext, port = 3001): http.Server {
     // para ver en el log dónde se va el tiempo si la app va lenta.
     if (req.method === 'POST') {
       const started = Date.now();
-      res.on('finish', () => console.log(`[api] ${req.url} ${res.statusCode} (${((Date.now() - started) / 1000).toFixed(1)}s)`));
+      res.on('finish', () => console.log(`[api] ${pathOf(req.url)} ${res.statusCode} (${((Date.now() - started) / 1000).toFixed(1)}s)`));
     }
     void handleRequest(req, res, ctx);
   });
