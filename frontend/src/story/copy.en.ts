@@ -32,64 +32,13 @@ export const storyEn: StoryCopy = {
       title: 'Aegis',
       body: 'Every purchase says something about you, and today others sell that data. What if the market knew **what sells** without knowing **who bought it**? What if offers found you **without anyone looking for you**?',
     },
-    disclaimer: {
-      title: 'Before we start',
-      body: 'This is a **demo** on **Preprod**, the Midnight test network. The store and the products are made up and the signals have no real value. What is real: every step is an **actual transaction**, with a zero-knowledge proof anyone can verify.',
-    },
     problem: {
       title: 'Your purchases have an owner, and it is not you',
       body: 'Every purchase, every loyalty card, every click: data brokers and big platforms build **profiles about you** and sell them to the highest bidder. Small shops, which cannot afford them, **compete blind**.',
     },
     idea: {
       title: 'One purchase, one anonymous signal',
-      body: '*Aegis* turns every purchase into an **anonymous signal**: added together, they **draw the market**. On their own, they say nothing about anyone. The customer always decides what is revealed.',
-    },
-    players: {
-      title: 'Who takes part',
-      body: 'Five pieces, each with its own role, and none sees more than it needs.',
-      items: [
-        { title: 'Store', text: 'Charges and seals the receipt without showing its identity. Publishes offers with conditions to reach its ideal customer.' },
-        { title: 'Customer', text: 'Keeps their tickets on their phone and decides when to publish the signal and what gets published.' },
-        { title: 'Midnight', text: 'Runs the contract and verifies the proofs. Keeps the store registry and the public counters.' },
-        { title: 'Public market', text: 'Anyone can see what is happening in the market, in real time.' },
-        { title: 'AI agent', text: 'Reads only the anonymous signals and writes a personalised report for each store.' },
-      ],
-    },
-    flow: {
-      title: 'How a purchase travels',
-      body: 'From the store to the market in five steps.',
-      steps: [
-        'The store charges and seals the receipt: it publishes a commitment and proves, anonymously, that it is in the tree.',
-        'The customer gets the receipt as a QR and keeps it on their phone. The full receipt never goes on-chain.',
-        'Whenever they want, the customer publishes the signal: a ZK proof that their receipt is sealed and unused. They decide what to reveal.',
-        'The contract marks the receipt as used and adds the units to the public data.',
-        'The agent reads the public data and summarises the market in real time.',
-      ],
-    },
-    publicPrivate: {
-      title: 'What is public and what is not',
-      body: 'What anyone can see on-chain, and what never leaves your phone.',
-      columns: [
-        {
-          title: 'Public on Midnight',
-          items: [
-            'That a registered store sealed a receipt, not which one',
-            'The receipt commitment',
-            'The information from each receipt that the customer decides to publish',
-            'The counters for each category',
-            'Store offers and how many people have applied',
-          ],
-        },
-        {
-          title: 'Only on your phone',
-          items: [
-            'The full receipt: products, amount, card, etc.',
-            'The store where you bought',
-            'Your shopping profile',
-            'Ownership of your data',
-          ],
-        },
-      ],
+      body: '*Aegis* turns every purchase into an **anonymous signal**. Added together, they form a **public database** of the market, available to any store. On their own, they say nothing about anyone. The customer always decides what is revealed.',
     },
     rewards: {
       kicker: 'A paradigm shift',
@@ -163,6 +112,53 @@ export const storyEn: StoryCopy = {
         'Another store published an offer, and you proved you met it without showing your purchase',
       ],
     },
+    flow: {
+      title: 'How a purchase travels',
+      body: 'From the store to the market in five steps.',
+      steps: [
+        'The store charges and seals the receipt: it publishes a commitment and proves, anonymously, that it is in the tree.',
+        'The customer gets the receipt as a QR and keeps it on their phone. The full receipt never goes on-chain.',
+        'Whenever they want, the customer publishes the signal: a ZK proof that their receipt is sealed and unused. They decide what to reveal.',
+        'The contract marks the receipt as used and adds the units to the public data.',
+        'The agent reads the public data and summarises the market in real time.',
+      ],
+    },
+    players: {
+      title: 'Who takes part',
+      body: 'Five pieces, each with its own role, and none sees more than it needs.',
+      items: [
+        { title: 'Store', text: 'Charges and seals the receipt without showing its identity. Publishes offers with conditions to reach its ideal customer.' },
+        { title: 'Customer', text: 'Keeps their tickets on their phone and decides when to publish the signal and what gets published.' },
+        { title: 'Midnight', text: 'Runs the contract and verifies the proofs. Keeps the store registry and the public counters.' },
+        { title: 'Public market', text: 'Anyone can see what is happening in the market, in real time.' },
+        { title: 'AI agent', text: 'Reads only the anonymous signals and writes a personalised report for each store.' },
+      ],
+    },
+    publicPrivate: {
+      title: 'What is public and what is not',
+      body: 'What anyone can see on-chain, and what never leaves your phone.',
+      columns: [
+        {
+          title: 'Public on Midnight',
+          items: [
+            'That a registered store sealed a receipt, not which one',
+            'The receipt commitment',
+            'The information from each receipt that the customer decides to publish',
+            'The counters for each category',
+            'Store offers and how many people have applied',
+          ],
+        },
+        {
+          title: 'Only on your phone',
+          items: [
+            'The full receipt: products, amount, card, etc.',
+            'The store where you bought',
+            'Your shopping profile',
+            'Ownership of your data',
+          ],
+        },
+      ],
+    },
     beyond: {
       title: 'Beyond commerce',
       body: 'The purchase is just the example. The same idea works wherever you need to **count without watching** and **prove without showing**: a registered issuer seals a fact, and the person decides when to publish it and what to prove with it. Surveys, public transport, event attendance or the requirements of a clinical trial.',
@@ -170,6 +166,10 @@ export const storyEn: StoryCopy = {
     pieces: {
       title: 'Built on Midnight',
       body: 'What *Aegis* uses from Midnight, and where to read more.',
+    },
+    disclaimer: {
+      title: 'Before we start',
+      body: 'This is a **demo** on **Preprod**, the Midnight test network. The store and the products are made up and the signals have no real value. What is real: every step is an **actual transaction**, with a zero-knowledge proof anyone can verify.',
     },
     start: {
       title: 'Carry on by yourself',

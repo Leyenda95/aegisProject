@@ -32,64 +32,13 @@ export const storyEs: StoryCopy = {
       title: 'Aegis',
       body: 'Cada compra dice algo de ti, y hoy ese dato lo venden otros. ¿Y si el mercado supiera **qué se vende** sin saber **quién lo compra**? ¿Y si las ofertas te encontraran a ti **sin que nadie te busque**?',
     },
-    disclaimer: {
-      title: 'Antes de empezar',
-      body: 'Esto es una **demo** sobre **Preprod**, la red de pruebas de Midnight. La tienda y los productos son inventados y las señales no tienen valor real. Lo que sí es real: cada paso es una **transacción de verdad**, con una prueba de conocimiento cero que cualquiera puede verificar.',
-    },
     problem: {
       title: 'Tus compras tienen dueño, y no eres tú',
       body: 'Cada compra, cada tarjeta de fidelidad, cada clic: intermediarios de datos y grandes plataformas crean **perfiles sobre ti** y los venden al mejor postor. El pequeño comercio, que no puede pagarlos, **compite a ciegas**.',
     },
     idea: {
       title: 'Una compra, una señal anónima',
-      body: '*Aegis* convierte cada compra en una **señal anónima**: sumadas, **dibujan el mercado**. Por separado, no dicen nada de nadie. El cliente siempre decide qué se revela.',
-    },
-    players: {
-      title: 'Quién participa',
-      body: 'Cinco piezas, cada una con su papel y sin ver más de lo que necesita.',
-      items: [
-        { title: 'Tienda', text: 'Cobra y sella el recibo sin mostrar su identidad. Publica ofertas con condiciones para llegar a su cliente ideal.' },
-        { title: 'Cliente', text: 'Guarda sus tickets en el móvil y decide cuándo publicar la señal y qué se publica.' },
-        { title: 'Midnight', text: 'Ejecuta el contrato y verifica las pruebas. Guarda el registro de tiendas y los contadores públicos.' },
-        { title: 'Mercado público', text: 'Cualquiera puede ver lo que ocurre en el mercado en tiempo real.' },
-        { title: 'Agente de IA', text: 'Lee solo las señales anónimas y escribe un informe personalizado para cada tienda.' },
-      ],
-    },
-    flow: {
-      title: 'Cómo viaja una compra',
-      body: 'De la tienda al mercado en cinco pasos.',
-      steps: [
-        'La tienda cobra y sella el recibo: publica un compromiso y demuestra que está en el árbol de forma anónima.',
-        'El cliente recibe el recibo en un QR y lo guarda en su móvil. El recibo completo nunca va a la cadena.',
-        'Cuando quiere, el cliente publica la señal: una prueba ZK de que su recibo está sellado y sin usar. Él decide qué revelar.',
-        'El contrato marca el recibo como usado y suma las unidades a los datos públicos.',
-        'El agente lee los datos públicos y hace un resumen del mercado en tiempo real.',
-      ],
-    },
-    publicPrivate: {
-      title: 'Qué es público y qué no',
-      body: 'Lo que cualquiera puede ver en la cadena, y lo que nunca sale de tu móvil.',
-      columns: [
-        {
-          title: 'Público en Midnight',
-          items: [
-            'Una tienda registrada selló un recibo, sin decir cuál',
-            'El compromiso del recibo',
-            'La información de cada recibo que el cliente decide publicar',
-            'Los contadores de cada categoría',
-            'Las ofertas de las tiendas y cuántas personas han aplicado',
-          ],
-        },
-        {
-          title: 'Solo en tu móvil',
-          items: [
-            'El recibo completo: productos, importe, tarjeta, etc.',
-            'La tienda en la que compraste',
-            'Tu perfil de compra',
-            'La propiedad de tus datos',
-          ],
-        },
-      ],
+      body: '*Aegis* convierte cada compra en una **señal anónima**. Sumadas, forman una **base de datos pública** del mercado, al alcance de cualquier tienda. Por separado, no dicen nada de nadie. El cliente siempre decide qué se revela.',
     },
     rewards: {
       kicker: 'Un cambio de paradigma',
@@ -163,6 +112,53 @@ export const storyEs: StoryCopy = {
         'Otra tienda publicó una oferta, y demostraste que la cumplías sin enseñar tu compra',
       ],
     },
+    flow: {
+      title: 'Cómo viaja una compra',
+      body: 'De la tienda al mercado en cinco pasos.',
+      steps: [
+        'La tienda cobra y sella el recibo: publica un compromiso y demuestra que está en el árbol de forma anónima.',
+        'El cliente recibe el recibo en un QR y lo guarda en su móvil. El recibo completo nunca va a la cadena.',
+        'Cuando quiere, el cliente publica la señal: una prueba ZK de que su recibo está sellado y sin usar. Él decide qué revelar.',
+        'El contrato marca el recibo como usado y suma las unidades a los datos públicos.',
+        'El agente lee los datos públicos y hace un resumen del mercado en tiempo real.',
+      ],
+    },
+    players: {
+      title: 'Quién participa',
+      body: 'Cinco piezas, cada una con su papel y sin ver más de lo que necesita.',
+      items: [
+        { title: 'Tienda', text: 'Cobra y sella el recibo sin mostrar su identidad. Publica ofertas con condiciones para llegar a su cliente ideal.' },
+        { title: 'Cliente', text: 'Guarda sus tickets en el móvil y decide cuándo publicar la señal y qué se publica.' },
+        { title: 'Midnight', text: 'Ejecuta el contrato y verifica las pruebas. Guarda el registro de tiendas y los contadores públicos.' },
+        { title: 'Mercado público', text: 'Cualquiera puede ver lo que ocurre en el mercado en tiempo real.' },
+        { title: 'Agente de IA', text: 'Lee solo las señales anónimas y escribe un informe personalizado para cada tienda.' },
+      ],
+    },
+    publicPrivate: {
+      title: 'Qué es público y qué no',
+      body: 'Lo que cualquiera puede ver en la cadena, y lo que nunca sale de tu móvil.',
+      columns: [
+        {
+          title: 'Público en Midnight',
+          items: [
+            'Una tienda registrada selló un recibo, sin decir cuál',
+            'El compromiso del recibo',
+            'La información de cada recibo que el cliente decide publicar',
+            'Los contadores de cada categoría',
+            'Las ofertas de las tiendas y cuántas personas han aplicado',
+          ],
+        },
+        {
+          title: 'Solo en tu móvil',
+          items: [
+            'El recibo completo: productos, importe, tarjeta, etc.',
+            'La tienda en la que compraste',
+            'Tu perfil de compra',
+            'La propiedad de tus datos',
+          ],
+        },
+      ],
+    },
     beyond: {
       title: 'Más allá del comercio',
       body: 'La compra es solo el ejemplo. La misma idea sirve donde haga falta **contar sin vigilar** y **demostrar sin enseñar**: un emisor registrado sella un hecho, y la persona decide cuándo publicarlo y qué probar con él. Encuestas, transporte público, asistencia a eventos o los requisitos de un ensayo clínico.',
@@ -170,6 +166,10 @@ export const storyEs: StoryCopy = {
     pieces: {
       title: 'Construido sobre Midnight',
       body: 'Lo que *Aegis* usa de Midnight, y dónde leer más.',
+    },
+    disclaimer: {
+      title: 'Antes de empezar',
+      body: 'Esto es una **demo** sobre **Preprod**, la red de pruebas de Midnight. La tienda y los productos son inventados y las señales no tienen valor real. Lo que sí es real: cada paso es una **transacción de verdad**, con una prueba de conocimiento cero que cualquiera puede verificar.',
     },
     start: {
       title: 'Sigue por tu cuenta',

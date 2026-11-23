@@ -42,20 +42,20 @@ const MISSION: readonly MissionStep[] = [
 export const DECKS = {
   intro: [
     { id: 'welcome', layout: { kind: 'cover' } },
-    { id: 'disclaimer', layout: { kind: 'feature', art: 'disclaimer' } },
     { id: 'problem', layout: { kind: 'feature', art: 'problem' } },
     { id: 'idea', layout: { kind: 'feature', art: 'idea' } },
-    { id: 'players', layout: { kind: 'feature', art: 'players', items: 'cards' } },
-    { id: 'flow', layout: { kind: 'feature', art: 'flow', items: 'numbered' } },
-    { id: 'publicPrivate', layout: { kind: 'contrast' } },
     { id: 'rewards', layout: { kind: 'paradigm' } },
     { id: 'mission', layout: { kind: 'mission', steps: MISSION } },
     { id: 'ready', layout: { kind: 'feature', art: 'ready', cta: 'tour' } },
   ],
   recap: [
     { id: 'experienced', layout: { kind: 'checklist' } },
+    { id: 'flow', layout: { kind: 'feature', art: 'flow', items: 'numbered' } },
+    { id: 'players', layout: { kind: 'feature', art: 'players', items: 'cards' } },
+    { id: 'publicPrivate', layout: { kind: 'contrast' } },
     { id: 'beyond', layout: { kind: 'feature', art: 'beyond' } },
     { id: 'pieces', layout: { kind: 'stack', links: true } },
+    { id: 'disclaimer', layout: { kind: 'feature', art: 'disclaimer' } },
     { id: 'start', layout: { kind: 'getStarted' } },
   ],
 } as const satisfies Record<string, readonly { id: string; layout: SlideLayout }[]>;

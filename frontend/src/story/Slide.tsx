@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import { Link } from 'react-router';
 import { usePreferences } from '../app/PreferencesProvider.tsx';
 import AegisMark from '../components/AegisMark.tsx';
@@ -8,6 +8,7 @@ import type { Item, SlideCopy } from './copy.ts';
 import { STACK, STACK_GROUPS } from './ids.ts';
 import type { TourId } from './tour.ts';
 import Art from './art/Art.tsx';
+import DustReveal from './DustReveal.tsx';
 import CoverArt from './art/CoverArt.tsx';
 import LockTexture from './art/LockTexture.tsx';
 import Icon from './Icon.tsx';
@@ -184,13 +185,22 @@ const STARS = Array.from({ length: STAR_COUNT }, (_, n) => {
 });
 
 /**
- * PROPUESTA (temporal): cómo sale el cupón. Sin nada, la tarjeta se da la
- * vuelta (girar); con ?cupon=sorpresa, la oferta se aparta, el cupón salta a
- * su sitio y, con el descuento, salen bolitas de alrededor de la tarjeta.
+ * PROPUESTA (temporal): cómo sale el cupón. Sin nada, la oferta se deshace en
+ * polvo de oro y deja a la vista el cupón que tiene debajo (polvo); con
+ * ?cupon=girar, la tarjeta se da la vuelta; con ?cupon=sorpresa, la oferta se
+ * aparta, el cupón salta a su sitio y, con el descuento, salen bolitas de
+ * alrededor de la tarjeta.
  */
-type RewardFx = 'girar' | 'sorpresa';
-const rewardFxFromUrl = (): RewardFx =>
-  new URLSearchParams(window.location.search).get('cupon') === 'sorpresa' ? 'sorpresa' : 'girar';
+type RewardFx = 'polvo' | 'girar' | 'sorpresa';
+const rewardFxFromUrl = (): RewardFx => {
+  const fx = new URLSearchParams(window.location.search).get('cupon');
+  return fx === 'girar' || fx === 'sorpresa' ? fx : 'polvo';
+};
+
+/** Cuándo empieza a deshacerse la oferta, desde que empieza la vuelta (el mismo momento que en el CSS). */
+const DUST_START_MS = 7_300;
+
+const FX_CLASS: Record<RewardFx, string> = { polvo: styles.dustFx, girar: styles.flipFx, sorpresa: styles.popFx };
 
 /**
  * Las bolitas del cupón sorpresa. Cada una sale de detrás de la tarjeta, de
@@ -220,9 +230,14 @@ const ORBS = Array.from({ length: ORB_COUNT }, (_, n) => {
 });
 
 /** La tarjeta de la oferta: la cara de delante de la que se da la vuelta. */
-function OfferCard({ offer }: { offer: { offer: string; discount: string; clauses: readonly { text: string }[] } }) {
+function OfferCard({ offer, ref, sheen }: {
+  offer: { offer: string; discount: string; clauses: readonly { text: string }[] };
+  ref?: Ref<HTMLDivElement>;
+  sheen?: boolean;
+}) {
   return (
-    <div className={styles.side}>
+    <div ref={ref} className={styles.side}>
+      {sheen && <span className={cx(styles.sheen, styles.sheenLight)} aria-hidden="true" />}
       <div className={styles.offerHead}>
         <span className={styles.sideBadge}><Icon id="cart" /></span>
         <h3 className={styles.sideTitle}>{offer.offer}</h3>
@@ -245,13 +260,15 @@ function OfferCard({ offer }: { offer: { offer: string; discount: string; clause
  * sabe de ella quien le hace una oferta, se cierra dato a dato: cada dato
  * se queda en una barra lisa y la cara, en un incógnito. Los que cumplen las
  * condiciones de la oferta se encienden sin abrirse, cruza la prueba y la
- * tienda concede el cupón: la oferta se da la vuelta y sale como una
- * recompensa de juego. La línea de tiempo va en el CSS; al acabar la vuelta
+ * tienda concede el cupón: la oferta se deshace en polvo de oro y deja el
+ * cupón a la vista (o, a prueba, se da la vuelta y sale como una
+ * recompensa de juego). La línea de tiempo va en el CSS; al acabar la vuelta
  * se funde y empieza otra.
  */
 function Paradigm({ copy }: { copy: SlideCopy }) {
   const [run, setRun] = useState(0);
   const [fx] = useState(rewardFxFromUrl);
+  const offerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const timer = window.setTimeout(() => setRun(r => r + 1), PARADIGM_CYCLE_MS);
     return () => window.clearTimeout(timer);
@@ -314,7 +331,7 @@ function Paradigm({ copy }: { copy: SlideCopy }) {
               <span className={styles.wireNote}>{p.note}</span>
             </div>
 
-            <div className={cx(styles.offerStack, fx === 'girar' ? styles.flipFx : styles.popFx)}>
+            <div className={cx(styles.offerStack, FX_CLASS[fx])}>
               {/* Detrás de la tarjeta, la luz de la recompensa: los rayos (al girar) y el halo. */}
               <div className={styles.aura} aria-hidden="true">
                 {fx === 'girar' && <span className={styles.rays} />}
@@ -333,7 +350,7 @@ function Paradigm({ copy }: { copy: SlideCopy }) {
               {/* La tarjeta, que flota: delante, la oferta; detrás, el cupón. */}
               <div className={styles.float}>
                 <div className={styles.faces}>
-                  <OfferCard offer={o} />
+                  <OfferCard offer={o} ref={offerRef} sheen={fx === 'polvo'} />
                   <div className={styles.coupon}>
                     <span className={styles.couponLabel}>
                       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 10.4l3 3L14.8 7" /></svg>
@@ -342,10 +359,13 @@ function Paradigm({ copy }: { copy: SlideCopy }) {
                     <strong className={styles.couponDiscount}>{o.discount}</strong>
                     <span className={styles.couponCut} aria-hidden="true" />
                     <span className={styles.couponOffer}>{o.offer}</span>
-                    <span className={styles.shine} aria-hidden="true" />
+                    {fx === 'polvo'
+                      ? <span className={styles.sheen} aria-hidden="true" />
+                      : <span className={styles.shine} aria-hidden="true" />}
                     {fx === 'girar' && <span className={styles.flash} aria-hidden="true" />}
                   </div>
                 </div>
+                {fx === 'polvo' && <DustReveal cardRef={offerRef} startMs={DUST_START_MS} seed={run} />}
               </div>
 
               {/* Delante, al girar, el golpe: la onda y las estrellas, que luego se quedan brillando. */}

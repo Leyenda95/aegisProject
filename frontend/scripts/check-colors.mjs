@@ -19,7 +19,10 @@ const SRC = join(ROOT, 'src');
 const IGNORADOS = new Set([]);
 
 // Excepciones puntuales (archivo + literal exacto). Cada una debe llevar su motivo.
-const PERMITIDOS = [];
+const PERMITIDOS = [
+  // Máscaras (mask-image con radial-gradient): el negro solo marca la parte opaca, no se pinta.
+  { file: 'src/story/Slide.module.css', literal: '#000' },
+];
 
 const COLOR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\([^)]*\)/g;
 

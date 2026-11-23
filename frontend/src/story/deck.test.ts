@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { DECKS, keyStep, parseSlide, splitRich } from './deck.ts';
 
+describe('presentaciones', () => {
+  it('la intro tiene seis diapositivas, con los dos pilares seguidos', () => {
+    expect(DECKS.intro.map(s => s.id)).toEqual(['welcome', 'problem', 'idea', 'rewards', 'mission', 'ready']);
+  });
+});
+
 describe('diapositiva en la URL', () => {
   it('acepta del 1 al total de la presentación', () => {
     expect(parseSlide('intro', '1')).toBe(1);
