@@ -35,7 +35,26 @@ export function useOfferMatches(campaigns: readonly CampaignJSON[], entries: rea
   return useQuery({
     queryKey: ['offer-matches', campaigns.map(c => c.id).join(','), vaultKey],
     queryFn: () => matchOffers(campaigns, entries),
+    placeholderData: (previous, previousQuery) => previousIfSameVault(previous, previousQuery?.queryKey, vaultKey),
   });
+}
+
+/**
+ * Mientras se recalcula porque cambió la lista de ofertas, el resultado
+ * anterior sigue valiendo para las que ya estaban (cada oferta, por su id,
+ * no cambia). Si cambiaron los tickets, no: hay que esperar al cálculo nuevo.
+ */
+export function previousIfSameVault(
+  previous: Matches | undefined,
+  previousKey: readonly unknown[] | undefined,
+  vaultKey: string,
+): Matches | undefined {
+  return previousKey?.[2] === vaultKey ? previous : undefined;
+}
+
+/** Si las coincidencias cubren todas las ofertas (un resultado anterior puede no tener las nuevas). */
+export function coversAll(campaigns: readonly CampaignJSON[], matches: Matches | undefined): boolean {
+  return !!matches && campaigns.every(c => c.id in matches);
 }
 
 /**

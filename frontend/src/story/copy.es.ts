@@ -159,10 +159,6 @@ export const storyEs: StoryCopy = {
         },
       ],
     },
-    beyond: {
-      title: 'Más allá del comercio',
-      body: 'La compra es solo el ejemplo. La misma idea sirve donde haga falta **contar sin vigilar** y **demostrar sin enseñar**: un emisor registrado sella un hecho, y la persona decide cuándo publicarlo y qué probar con él. Encuestas, transporte público, asistencia a eventos o los requisitos de un ensayo clínico.',
-    },
     pieces: {
       title: 'Construido sobre Midnight',
       body: 'Lo que *Aegis* usa de Midnight, y dónde leer más.',
@@ -245,8 +241,12 @@ export const storyEs: StoryCopy = {
     },
     offer: {
       title: 'Del informe a la oferta',
-      body: 'Saber qué se vende es la mitad. La otra mitad es **llegar a quien lo compra**.\n\nPonte en la piel de **Bazar Olmo**, una tienda local que quiere clientes nuevos. Puede ofrecer zapatos a quien compró pantalones en los últimos 30 días, o una chaqueta negra a quien compró camisetas blancas, **en cualquier tienda**. Publica su oferta y di a quién busca: no recibirá ninguna lista, serán los clientes quienes demuestren que cumplen.',
+      body: 'Saber qué se vende es la mitad. La otra mitad es **llegar a quien lo compra**.\n\nPonte en la piel de **Bazar Olmo**, una tienda local que quiere clientes nuevos. Mira qué sube en el mercado público y elige a quién busca: por ejemplo, quien compró eso mismo **en otra tienda**. No recibirá ninguna lista. Los clientes demostrarán que cumplen.',
       todo: 'Pulsa «Publicar oferta»',
+    },
+    board: {
+      title: 'Un catálogo público de ofertas',
+      body: 'Aquí están las ofertas de todas las tiendas, a la vista de cualquiera. La marca verde la pone **tu móvil**. No se revela nada.\n\nBazar Olmo no sabe que existes. Tú ya sabes que cumples su oferta.',
     },
     apply: {
       title: 'Tu recibo es tu credencial',

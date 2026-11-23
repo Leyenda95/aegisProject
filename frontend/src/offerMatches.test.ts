@@ -3,7 +3,7 @@ import type { CampaignJSON } from '../../contract/offer.ts';
 import type { ReceiptJSON } from '../../contract/receipt.ts';
 import { STORE_RULES, SUBCATEGORY_INDEX } from './api.ts';
 import type { Coupon } from './coupons.ts';
-import { matchOffers, offersWithStatus } from './offerMatches.ts';
+import { coversAll, matchOffers, offersWithStatus, previousIfSameVault, type Matches } from './offerMatches.ts';
 import type { VaultEntry } from './vault.ts';
 
 const STORE_A = 'aa'.repeat(32);
@@ -68,5 +68,23 @@ describe('el estado de cada oferta para el cliente (offersWithStatus)', () => {
 
   it('sin cálculo aún, ninguna oferta se da por cumplida; el cupón de otra oferta no cuenta', () => {
     expect(offersWithStatus([forTrousers], undefined, [coupon('9')], 0)[0].status).toBe('notYet');
+  });
+});
+
+describe('el resultado anterior mientras cambia la lista de ofertas', () => {
+  const previous: Matches = { '0': { published: null, pending: null } };
+
+  it('se conserva si los tickets son los mismos, no si cambiaron', () => {
+    expect(previousIfSameVault(previous, ['offer-matches', '0', 'v1'], 'v1')).toBe(previous);
+    expect(previousIfSameVault(previous, ['offer-matches', '0', 'v1'], 'v2')).toBeUndefined();
+    expect(previousIfSameVault(undefined, undefined, 'v1')).toBeUndefined();
+  });
+
+  it('solo cuenta como completo si cubre todas las ofertas de la lista', () => {
+    const first = campaign('0', { subcategory: sub('bottoms') });
+    const added = campaign('1', { subcategory: sub('footwear') });
+    expect(coversAll([first], previous)).toBe(true);
+    expect(coversAll([first, added], previous)).toBe(false);
+    expect(coversAll([], undefined)).toBe(false);
   });
 });

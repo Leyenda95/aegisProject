@@ -159,10 +159,6 @@ export const storyEn: StoryCopy = {
         },
       ],
     },
-    beyond: {
-      title: 'Beyond commerce',
-      body: 'The purchase is just the example. The same idea works wherever you need to **count without watching** and **prove without showing**: a registered issuer seals a fact, and the person decides when to publish it and what to prove with it. Surveys, public transport, event attendance or the requirements of a clinical trial.',
-    },
     pieces: {
       title: 'Built on Midnight',
       body: 'What *Aegis* uses from Midnight, and where to read more.',
@@ -245,8 +241,12 @@ export const storyEn: StoryCopy = {
     },
     offer: {
       title: 'From the report to the offer',
-      body: 'Knowing what sells is half of it. The other half is **reaching whoever buys it**.\n\nStep into the shoes of **Elm Bazaar**, a local shop that wants new customers. It can offer shoes to anyone who bought trousers in the last 30 days, or a black jacket to anyone who bought white T-shirts, **at any store**. Publish its offer and say who it is looking for: it will get no list, the customers will be the ones proving they qualify.',
+      body: 'Knowing what sells is half of it. The other half is **reaching whoever buys it**.\n\nStep into the shoes of **Elm Bazaar**, a local shop that wants new customers. Look at what is rising in the public market and choose who it is looking for: for example, anyone who bought that same thing **at another store**. It won\'t receive a list. Customers will prove they qualify.',
       todo: 'Press "Publish offer"',
+    },
+    board: {
+      title: 'A public offers catalog',
+      body: 'Here are the offers from every store, for anyone to see. The green mark comes from **your phone**. Nothing is revealed.\n\nElm Bazaar does not know you exist. You already know you qualify for its offer.',
     },
     apply: {
       title: 'Your receipt is your credential',

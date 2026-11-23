@@ -416,7 +416,7 @@
    vista para leerla; se cierra entera en una ola suave (3,2 s a 5,2 s): cada
    dato se apaga y en su sitio crece una barra lisa, la cara pasa a incógnito
    y las barras de lo que cumple se encienden (5,7 s);
-   cruza la prueba (6,6 s); la oferta deja paso al cupón, que sale como una
+   cruza la prueba (6,6 s); la oferta se da la vuelta y sale el cupón como una
    recompensa (7,3 s a 8,9 s, ver más abajo).
    En cada vuelta sale otra oferta (ver Paradigm).
    La vuelta entera (PARADIGM_CYCLE_MS) se funde al empezar y al acabar. */
@@ -655,7 +655,7 @@
 /* La recompensa, como en un juego: la oferta se convierte en el cupón y el
    descuento aparece de golpe, con su brillo. Dos maneras (ver RewardFx en
    Slide.tsx), las dos desde los 7,3 s. Todo lo que comparten (el halo, el
-   descuento, los textos, el brillo que recorre la tarjeta y el flotar)
+   descuento, los textos y el brillo que recorre la tarjeta)
    cuelga del momento en que el cupón queda a la vista, --hit. */
 .offerStack {
   /* Lo que salen los efectos por los lados de la tarjeta y por arriba y abajo. */
@@ -675,8 +675,7 @@
   pointer-events: none;
 }
 
-/* La tarjeta flota, y la luz de detrás flota con ella. */
-.float, .aura { animation: bob 3.4s ease-in-out calc(var(--hit) + 0.7s) infinite; }
+/* La tarjeta y la luz de detrás se quedan quietas. */
 .float { position: relative; }
 
 .faces { display: grid; }
@@ -724,68 +723,6 @@
 .popFx { --hit: 7.8s; }
 .popFx .faces > .side { animation: offerOut 0.35s cubic-bezier(0.4, 0, 1, 1) 7.3s both; }
 .popFx .coupon { animation: couponPop 0.75s 7.5s both; }
-
-/* El polvo (7,3 s a 9,5 s): el cupón espera debajo, ya con todo a la vista,
-   y la oferta se deshace en polvo de oro de derecha a izquierda (ver
-   DustReveal y dust.ts), dejándolo al descubierto. El descuento queda libre
-   hacia la mitad del barrido (--hit): ahí se abre el halo. Sin rayos, sin
-   onda y sin estrellas: el golpe es el polvo. */
-.dustFx { --hit: 7.9s; }
-.dustFx .faces > .side { position: relative; z-index: 1; }
-.dustFx :is(.couponLabel, .couponLabel svg, .couponDiscount, .couponCut, .couponOffer) { animation: none; }
-
-/* El lienzo del polvo, más grande que la tarjeta: el viento lo lleva hacia
-   arriba a la derecha. */
-.dust {
-  position: absolute;
-  top: -130px;
-  left: -20px;
-  z-index: 2;
-  width: calc(100% + 150px);
-  height: calc(100% + 150px);
-  pointer-events: none;
-}
-
-/* El brillo metálico: un reflejo satinado que barre la tarjeta y vuelve a
-   pasar cada poco. Sobre el cupón (oscuro) se funde en overlay; sobre la
-   oferta (clara) tiñe de oro en multiply, porque el overlay no se ve sobre
-   el blanco. */
-.sheen {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(
-      115deg,
-      transparent 30%,
-      color-mix(in srgb, var(--slide-dark-to) 35%, transparent) 40%,
-      color-mix(in srgb, var(--deck-white) 55%, transparent) 47%,
-      color-mix(in srgb, var(--slide-reward-light) 70%, transparent) 50%,
-      color-mix(in srgb, var(--deck-white) 55%, transparent) 53%,
-      color-mix(in srgb, var(--slide-dark-to) 35%, transparent) 60%,
-      transparent 70%
-    ) 100% 0 / 300% 100% no-repeat;
-  mix-blend-mode: overlay;
-  pointer-events: none;
-  animation: sheenSweep 3.6s ease-in-out 0.6s infinite;
-}
-.sheenLight {
-  background: linear-gradient(
-      115deg,
-      transparent 34%,
-      color-mix(in srgb, var(--slide-reward-light) 60%, transparent) 46%,
-      var(--slide-reward-light) 50%,
-      color-mix(in srgb, var(--slide-reward-light) 60%, transparent) 54%,
-      transparent 66%
-    ) 100% 0 / 300% 100% no-repeat;
-  mix-blend-mode: multiply;
-}
-
-/* Con movimiento reducido: sin polvo ni barrido; la oferta se funde y deja
-   el cupón, y el brillo se queda quieto en medio. */
-@media (prefers-reduced-motion: reduce) {
-  .dustFx .faces > .side { animation: fadeOut 0.6s ease-out 7.3s both; }
-  .sheen { animation: none; background-position: 50% 0; }
-}
 
 .orbs { position: absolute; inset: 0; pointer-events: none; }
 
@@ -1028,8 +965,6 @@
 @keyframes pop { from { opacity: 0; transform: scale(0.3); } to { opacity: 1; transform: none; } }
 @keyframes riseIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes shine { 0% { background-position: 100% 0; } 40%, 100% { background-position: 0% 0; } }
-@keyframes sheenSweep { 0% { background-position: 100% 0; } 55%, 100% { background-position: 0% 0; } }
-@keyframes bob { 0%, 100% { transform: none; } 50% { transform: translateY(-6px); } }
 @keyframes raysIn { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: none; } }
 @keyframes raysTurn { to { --ray-turn: 22.5deg; } }
 @keyframes haloBloom {

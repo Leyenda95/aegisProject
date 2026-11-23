@@ -40,9 +40,9 @@ async function deckShot(page: Page, name: string, options: { threshold?: number 
 
 for (const theme of ['light', 'dark'] as const) {
   test.describe(theme, () => {
-    test('intro: diapositivas 1, 5, 6 y 11', async ({ page }) => {
+    test('intro: diapositivas 1, 5 y 6', async ({ page }) => {
       await open(page, theme, { path: '/intro/1' });
-      await expect(page.getByText('1 de 10')).toBeVisible();
+      await expect(page.getByText('1 de 6')).toBeVisible();
       // La cabecera de la web también tiene un h1 "AEGIS": se busca dentro de la intro.
       await expect(page.locator('[data-landing]').getByRole('heading', { name: 'Aegis', level: 1 })).toBeVisible();
       // El logo grande y su resplandor varían en color unos pocos píxeles de
@@ -55,23 +55,15 @@ for (const theme of ['light', 'dark'] as const) {
       const next = page.getByRole('button', { name: 'Siguiente' });
       for (let n = 2; n <= 5; n++) {
         await next.click();
-        await expect(page.getByText(`${n} de 10`)).toBeVisible();
+        await expect(page.getByText(`${n} de 6`)).toBeVisible();
       }
-      await expect(slideTitle(page, 'Quién participa')).toBeVisible();
+      await expect(slideTitle(page, 'Tu misión en esta demo')).toBeVisible();
       await deckShot(page, `${theme}-intro-5`);
 
       await next.click();
       await expect(page).toHaveURL(/\/intro\/6$/);
-      await expect(slideTitle(page, 'Cómo viaja una compra')).toBeVisible();
-      await deckShot(page, `${theme}-intro-6`);
-
-      for (let n = 7; n <= 10; n++) {
-        await next.click();
-        await expect(page.getByText(`${n} de 10`)).toBeVisible();
-      }
-      await expect(page).toHaveURL(/\/intro\/10$/);
       await expect(slideTitle(page, '¿Empezamos?')).toBeVisible();
-      await deckShot(page, `${theme}-intro-10`);
+      await deckShot(page, `${theme}-intro-6`);
     });
 
     test('resumen: diapositivas 1 y 3', async ({ page }) => {
@@ -83,17 +75,17 @@ for (const theme of ['light', 'dark'] as const) {
       // atender al teclado un instante después de dibujarse: una pulsación
       // demasiado pronto cuenta desde la anterior, y se repite.
       await page.keyboard.press('ArrowRight');
-      await expect(slideTitle(page, 'Más allá del comercio')).toBeVisible();
+      await expect(slideTitle(page, 'Cómo viaja una compra')).toBeVisible();
       await expect(async () => {
         await page.keyboard.press('ArrowRight');
         await expect(page).toHaveURL(/\/recap\/3$/, { timeout: 1000 });
       }).toPass();
-      await expect(slideTitle(page, 'Construido sobre Midnight')).toBeVisible();
+      await expect(slideTitle(page, 'Quién participa')).toBeVisible();
       await deckShot(page, `${theme}-recap-3`);
     });
 
     test('tour: paso 1, desde el final de la intro', async ({ page }) => {
-      await open(page, theme, { path: '/intro/10' });
+      await open(page, theme, { path: '/intro/6' });
       await expect(slideTitle(page, '¿Empezamos?')).toBeVisible();
       await page.getByRole('link', { name: /Iniciar el recorrido/ }).click();
       await expect(page).toHaveURL(/\/tour\/1$/);
@@ -141,12 +133,24 @@ for (const theme of ['light', 'dark'] as const) {
       await tourShot(page, `${theme}-tour-7`);
     });
 
-    test('tour: paso 12', async ({ page }) => {
-      await open(page, theme, { path: '/tour/12' });
+    test('tour: paso 11, con el catálogo de ofertas resaltado', async ({ page }) => {
+      await open(page, theme, { path: '/tour/11' });
+      // Este paso enseña el Mercado y deja la caja oculta: tourReady no vale aquí.
+      await expect(panel(page)).toBeVisible();
+      await expect(page.getByText(STATE.totalSignals, { exact: true }).first()).toBeVisible();
+      await expect(tourTitle(page, 'Un catálogo público de ofertas')).toBeVisible();
+      // El catálogo, resaltado y ya cargado con las ofertas de los mocks.
+      const board = page.locator('[data-tour="selected"]').filter({ has: page.getByRole('heading', { name: 'Catálogo de ofertas' }) });
+      await expect(board.getByText('La Percha').first()).toBeVisible();
+      await tourShot(page, `${theme}-tour-11`);
+    });
+
+    test('tour: paso 13', async ({ page }) => {
+      await open(page, theme, { path: '/tour/13' });
       await tourReady(page);
       await expect(tourTitle(page, 'Ahora, por tu cuenta')).toBeVisible();
       await expect(panel(page).getByRole('link', { name: /Ver el resumen/ })).toBeVisible();
-      await tourShot(page, `${theme}-tour-12`);
+      await tourShot(page, `${theme}-tour-13`);
     });
   });
 }

@@ -14,7 +14,7 @@ const USES: { icon: IconId; sx: number; sy: number }[] = [
 ];
 
 /**
- * Más allá del comercio (recap, "beyond"): el ojo de Aegis en el centro y,
+ * Más allá del comercio ("beyond", ya fuera del recap; solo en la galería /art): el ojo de Aegis en el centro y,
  * unidos por líneas discontinuas, otros usos de la misma idea.
  */
 export default function BeyondArt() {

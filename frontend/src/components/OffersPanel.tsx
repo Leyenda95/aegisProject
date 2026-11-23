@@ -6,7 +6,7 @@ import { addCoupon, useSyncedCoupons, type Coupon } from '../coupons.ts';
 import { cx } from '../cx.ts';
 import { T } from '../i18n.ts';
 import { explainTxError, type ReceiptJSON } from '../lace.ts';
-import { offersWithStatus, useOfferMatches } from '../offerMatches.ts';
+import { coversAll, offersWithStatus, useOfferMatches } from '../offerMatches.ts';
 import { averageStars, describeCondition, describeReward, storeName, type OfferStatus } from '../offers.ts';
 import {
   applyToOffer, couponCode, getCampaigns, getStores, type CampaignJSON, type DemoStore,
@@ -82,6 +82,16 @@ export default function OffersPanel({ lang, entries, localProof, localProofBlock
   }
 
   const offers = offersWithStatus(list, matches.data, coupons, Date.now());
+
+  // Para el tour: con todo cargado (o sin poder cargar las ofertas o comparar
+  // las compras), si no queda ninguna a la que aplicar, el paso de aplicar no
+  // bloquea «Siguiente». El resultado anterior, mientras se recalcula, cuenta
+  // como cargado solo si ya cubre todas las ofertas de la lista.
+  const matchesReady = !matches.isPending && (!matches.isPlaceholderData || coversAll(list, matches.data));
+  const loaded = campaigns.isError || (campaigns.isSuccess && matchesReady);
+  const nothingToApply = loaded && !offers.some(o => o.status === 'eligible');
+  useEffect(() => reportFlow({ nothingToApply }), [nothingToApply, reportFlow]);
+  useEffect(() => () => reportFlow({ nothingToApply: false }), [reportFlow]);
 
   return (
     <div className={styles.panel} data-tour={tourFocus}>

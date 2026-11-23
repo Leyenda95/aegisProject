@@ -53,7 +53,6 @@ export const DECKS = {
     { id: 'flow', layout: { kind: 'feature', art: 'flow', items: 'numbered' } },
     { id: 'players', layout: { kind: 'feature', art: 'players', items: 'cards' } },
     { id: 'publicPrivate', layout: { kind: 'contrast' } },
-    { id: 'beyond', layout: { kind: 'feature', art: 'beyond' } },
     { id: 'pieces', layout: { kind: 'stack', links: true } },
     { id: 'disclaimer', layout: { kind: 'feature', art: 'disclaimer' } },
     { id: 'start', layout: { kind: 'getStarted' } },

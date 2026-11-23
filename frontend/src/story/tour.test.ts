@@ -44,7 +44,7 @@ describe('resaltado del tour', () => {
 
 const facts = (patch: Partial<TourFacts>): TourFacts => ({
   stage: 'shop', wallet: false, storeChecked: false, cartCount: 0, cartGoal: 1,
-  offerPublished: false, couponIssued: false, ...patch,
+  offerPublished: false, couponIssued: false, nothingToApply: false, ...patch,
 });
 
 describe('la cesta, venta a venta', () => {
@@ -285,10 +285,18 @@ describe('el recorrido del tour', () => {
 describe('las recompensas en el tour', () => {
   const ids = TOUR.map(s => s.id);
 
-  it('van después del informe y en su orden: publicar la oferta y aplicar', () => {
-    const report = ids.indexOf('report');
-    expect(ids.slice(report + 1, report + 3)).toEqual(['offer', 'apply']);
-    expect(ids[ids.length - 1]).toBe('explore');
+  it('el tour tiene 13 pasos y acaba en informe, oferta, catálogo, aplicar y explorar', () => {
+    expect(TOUR).toHaveLength(13);
+    expect(ids.slice(-5)).toEqual(['report', 'offer', 'board', 'apply', 'explore']);
+  });
+
+  it('el catálogo se ve en el mercado, con el catálogo resaltado y el resto del mercado sin apagar', () => {
+    const board = TOUR[ids.indexOf('board')];
+    expect(board.view).toBe('market');
+    expect(board.waitFor).toBeUndefined();
+    expect(focusState(board, 'board')).toBe('selected');
+    expect(focusState(board, 'market')).toBeUndefined();
+    expect(focusState(board, 'campaign')).toBe('muted');
   });
 
   it('cada paso avanza solo con su hito, y con ningún otro', () => {
@@ -298,8 +306,19 @@ describe('las recompensas en el tour', () => {
     expect(advancesOn(apply, facts({}), facts({ offerPublished: true }))).toBe(false);
   });
 
-  it('son opcionales: cada uno es una transacción con su prueba y «Siguiente» no espera', () => {
-    for (const id of ['offer', 'apply']) expect(blocksNext(TOUR[ids.indexOf(id)], facts({}))).toBe(false);
+  it('son obligatorios: «Siguiente» espera a la oferta publicada y al cupón', () => {
+    const [offer, apply] = ['offer', 'apply'].map(id => TOUR[ids.indexOf(id)]);
+    expect(blocksNext(offer, facts({}))).toBe(true);
+    expect(blocksNext(offer, facts({ offerPublished: true }))).toBe(false);
+    expect(blocksNext(apply, facts({ offerPublished: true }))).toBe(true);
+    expect(blocksNext(apply, facts({ offerPublished: true, couponIssued: true }))).toBe(false);
+  });
+
+  it('aplicar no deja el tour sin salida: sin ninguna oferta a la que aplicar, «Siguiente» se desbloquea', () => {
+    const apply = TOUR[ids.indexOf('apply')];
+    expect(blocksNext(apply, facts({ offerPublished: true, nothingToApply: true }))).toBe(false);
+    // Pero no cuenta como hecho: no avanza solo por eso.
+    expect(advancesOn(apply, facts({}), facts({ nothingToApply: true }))).toBe(false);
   });
 
   it('el informe resalta solo el informe, no todas las herramientas', () => {

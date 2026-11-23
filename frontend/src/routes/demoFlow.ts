@@ -23,10 +23,12 @@ export type DemoFlow = {
   /** Recompensas: una tienda ha publicado una oferta y el cliente ha obtenido un cupón. */
   offerPublished: boolean;
   couponIssued: boolean;
+  /** La pestaña Ofertas, ya cargada, no tiene ninguna oferta a la que aplicar (ver OffersPanel). */
+  nothingToApply: boolean;
 };
 
 export const INITIAL_FLOW: DemoFlow = { cartCount: 0, sealing: false, sealedNonce: null, sheetOpen: false, publishing: null, storeChecked: false, dismissedNonce: null,
-  offerPublished: false, couponIssued: false,
+  offerPublished: false, couponIssued: false, nothingToApply: false,
 };
 
 /**

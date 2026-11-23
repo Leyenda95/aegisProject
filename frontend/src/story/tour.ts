@@ -6,15 +6,17 @@ import { parsePosition } from './position.ts';
  * Zonas que el tour puede resaltar. La caja (pos) contiene el catálogo, la
  * cesta, el recibo cobrado y el sello de tienda registrada; las demás no se
  * anidan, salvo el informe del agente (report) y crear oferta (campaign), que
- * van dentro de las herramientas de tienda, y la pestaña de ofertas (offers),
- * dentro del móvil. La wallet está en la cabecera, fuera de la demo.
+ * van dentro de las herramientas de tienda, la pestaña de ofertas (offers),
+ * dentro del móvil, y el catálogo de ofertas (board), al final del mercado.
+ * La wallet está en la cabecera, fuera de la demo.
  */
 export type TourTarget =
   | 'wallet' | 'ribbon' | 'pos' | 'registry' | 'catalog' | 'basket' | 'receipt'
-  | 'tools' | 'report' | 'campaign' | 'phone' | 'sheet' | 'offers' | 'market';
+  | 'tools' | 'report' | 'campaign' | 'phone' | 'sheet' | 'offers' | 'market' | 'board';
 
 const PARENT: Partial<Record<TourTarget, TourTarget>> = {
   registry: 'pos', catalog: 'pos', basket: 'pos', receipt: 'pos', report: 'tools', campaign: 'tools', offers: 'phone',
+  board: 'market',
 };
 
 /**
@@ -24,12 +26,14 @@ const PARENT: Partial<Record<TourTarget, TourTarget>> = {
  * wallet: llega al poco de cargar y haría saltar el primer paso sin leerlo.
  * La cesta cuenta unidades, y cartGoal es cuántas la dan por llena (ver cartGoal).
  * Las recompensas tienen sus dos hitos: oferta publicada y cupón obtenido.
+ * Además, el móvil sabe si no le queda ninguna oferta a la que aplicar (ya
+ * tiene el cupón de todas las que cumple, o no se han podido cargar).
  */
 export type TourFacts = {
   stage: Stage; wallet: boolean; storeChecked: boolean; cartCount: number; cartGoal: number;
-  offerPublished: boolean; couponIssued: boolean;
+  offerPublished: boolean; couponIssued: boolean; nothingToApply: boolean;
 };
-export type Milestone = Stage | 'wallet' | 'storeChecked' | 'offerPublished' | 'couponIssued';
+export type Milestone = Stage | 'wallet' | 'storeChecked' | 'offerPublished' | 'couponIssued' | 'nothingToApply';
 
 export type TourStep = {
   id: string;
@@ -43,7 +47,10 @@ export type TourStep = {
   waitFor?: Milestone;
   /** La acción solo adelanta el paso: «Siguiente» no espera a que se haga. */
   optional?: boolean;
-  /** «Siguiente» deja de esperar al llegar a esto, antes de que la acción termine. */
+  /**
+   * «Siguiente» deja de esperar al llegar a esto: antes de que la acción
+   * termine, o porque ya no se puede hacer.
+   */
   nextFrom?: Milestone;
   /**
    * El paso solo tiene sentido desde esta etapa: si la demo vuelve atrás (se
@@ -61,9 +68,14 @@ export type TourStep = {
  * mercado. Publicar la señal es un solo paso: «Siguiente» se desbloquea en
  * cuanto empieza la prueba, y el paso avanza solo cuando llega la señal.
  * Después, la misma compra sirve de credencial: una tienda publica una
- * oferta y el cliente demuestra que la cumple. Esos dos pasos son
- * opcionales: cada uno es una transacción con su prueba, y «Siguiente» no
- * espera por ellas. Canjear el cupón queda para la demo libre.
+ * oferta, el catálogo de ofertas la enseña junto a las de las demás
+ * tiendas y el cliente demuestra que cumple una. Publicar y aplicar son
+ * obligatorios, como publicar la señal: si la transacción falla, se
+ * reintenta. Para que aplicar no deje el tour sin salida, «Siguiente» se
+ * desbloquea si al móvil no le queda ninguna oferta a la que aplicar (la
+ * oferta de muestra de Bazar Olmo pide solo una compra verificada en otra
+ * tienda, así que tras la compra del tour casi siempre hay una). Canjear el
+ * cupón queda para la demo libre.
  */
 export const TOURS = {
   tour: [
@@ -76,8 +88,9 @@ export const TOURS = {
     { id: 'share', view: 'demo', side: 'user', focus: ['sheet'], waitFor: 'sent', nextFrom: 'proving', needs: 'sharing', art: 'disclosure' },
     { id: 'market', view: 'market', side: 'store', focus: ['market'], top: true, art: 'market' },
     { id: 'report', view: 'demo', side: 'store', focus: ['report'], art: 'agent' },
-    { id: 'offer', view: 'demo', side: 'store', focus: ['campaign'], waitFor: 'offerPublished', optional: true, art: 'offer' },
-    { id: 'apply', view: 'demo', side: 'user', focus: ['offers'], waitFor: 'couponIssued', optional: true, art: 'credential' },
+    { id: 'offer', view: 'demo', side: 'store', focus: ['campaign'], waitFor: 'offerPublished', art: 'offer' },
+    { id: 'board', view: 'market', side: 'user', focus: ['board'], art: 'credential' },
+    { id: 'apply', view: 'demo', side: 'user', focus: ['offers'], waitFor: 'couponIssued', nextFrom: 'nothingToApply', art: 'coupon' },
     { id: 'explore', view: 'demo', side: 'store', focus: [], top: true, art: 'explore' },
   ],
 } as const satisfies Record<string, readonly TourStep[]>;
@@ -109,6 +122,7 @@ function hasReached(milestone: Milestone, facts: TourFacts): boolean {
     case 'storeChecked': return facts.storeChecked;
     case 'offerPublished': return facts.offerPublished;
     case 'couponIssued': return facts.couponIssued;
+    case 'nothingToApply': return facts.nothingToApply;
     default: return reached(facts.stage, milestone);
   }
 }

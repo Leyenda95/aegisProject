@@ -43,14 +43,30 @@ export const RECEIPT = {
   nonce: 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
 };
 
-// Las dos tiendas de la demo y una oferta de la segunda: calzado de moda,
-// del 41 al 43, comprado en otra tienda.
+// Las cinco tiendas de la demo (ids a..e, como STORE_IDS del backend) y sus
+// ofertas, las mismas que publica /setup (src/sampleOffers.ts) más una de
+// calzado con talla. Los números son las posiciones de los enums del
+// contrato: subcategoría (shoes 6, tops 7, bottoms 8, outerwear 10,
+// clothing 17, footwear 18, furniture 20, decor 22), color (white 2) y regla
+// de tienda (any 0, same 1, other 2).
+export const STORE_C = 'c3'.repeat(32);
+export const STORE_D = 'd4'.repeat(32);
+export const STORE_E = 'e5'.repeat(32);
 export const STORES = [
   { id: 'a', publicKey: STORE_A, registered: true, reviews: 12, stars: 55 },
   { id: 'b', publicKey: STORE_B, registered: true, reviews: 0, stars: 0 },
+  { id: 'c', publicKey: STORE_C, registered: true, reviews: 3, stars: 13 },
+  { id: 'd', publicKey: STORE_D, registered: true, reviews: 0, stars: 0 },
+  { id: 'e', publicKey: STORE_E, registered: true, reviews: 5, stars: 22 },
 ];
 export const CAMPAIGNS = [
-  { id: '0', store: STORE_B, condition: { subcategory: 6, size: { scale: 1, min: 41, max: 43 }, store: 2 }, reward: {}, discount: 15, expiry: '0', applications: 3 },
+  { id: '0', store: STORE_B, condition: { store: 2 }, reward: {}, discount: 10, expiry: '0', applications: 7 },
+  { id: '1', store: STORE_B, condition: { subcategory: 20, store: 2 }, reward: { subcategory: 22 }, discount: 15, expiry: '0', applications: 2 },
+  { id: '2', store: STORE_E, condition: { subcategory: 7, color: 2, store: 2 }, reward: { subcategory: 10 }, discount: 20, expiry: '0', applications: 4 },
+  { id: '3', store: STORE_D, condition: { subcategory: 8, purchasedAfter: String(NOW.getTime() - 30 * 24 * 3_600_000), store: 2 }, reward: { subcategory: 6 }, discount: 15, expiry: '0', applications: 1 },
+  { id: '4', store: STORE_C, condition: { subcategory: 18, store: 2 }, reward: { subcategory: 17 }, discount: 10, expiry: '0', applications: 0 },
+  { id: '5', store: STORE_A, condition: { minAmount: '5000', store: 1 }, reward: {}, discount: 5, expiry: '0', applications: 3 },
+  { id: '6', store: STORE_B, condition: { subcategory: 6, size: { scale: 1, min: 41, max: 43 }, store: 2 }, reward: {}, discount: 15, expiry: '0', applications: 3 },
 ];
 
 export const INSIGHTS = {
@@ -158,6 +174,8 @@ export async function mockBackend(page: Page, { fresh = false } = {}) {
       case '/build-tx/signal': return json({ sponsored: true });
       case '/stores': return json({ stores: STORES });
       case '/campaigns': return json({ campaigns: CAMPAIGNS });
+      // Ningún cupón pedido todavía: el Mercado solo lo consulta si el dispositivo guarda alguno.
+      case '/coupon-status': return json({ issued: false, redeemed: false });
       case '/insights': return json(INSIGHTS);
       default: return json({ error: 'Not found' }, 404);
     }
@@ -233,7 +251,7 @@ export async function mockWallets(page: Page) {
 /** Con la intro abierta (primera diapositiva), la salta y deja la demo por libre. */
 export async function skipIntro(page: Page) {
   await expect(page).toHaveURL(/\/intro\/1$/);
-  await expect(page.getByText('1 de 10')).toBeVisible();
+  await expect(page.getByText('1 de 6')).toBeVisible();
   await page.getByRole('link', { name: 'Saltar intro' }).click();
   await expect(page).toHaveURL(/\/demo$/);
 }

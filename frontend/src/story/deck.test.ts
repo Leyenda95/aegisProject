@@ -7,6 +7,14 @@ describe('presentaciones', () => {
   });
 });
 
+describe('recap', () => {
+  it('queda en los dos pilares, sin abrir el foco al final', () => {
+    expect(DECKS.recap.map(s => s.id)).toEqual([
+      'experienced', 'flow', 'players', 'publicPrivate', 'pieces', 'disclaimer', 'start',
+    ]);
+  });
+});
+
 describe('diapositiva en la URL', () => {
   it('acepta del 1 al total de la presentación', () => {
     expect(parseSlide('intro', '1')).toBe(1);

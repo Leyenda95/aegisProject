@@ -8,6 +8,7 @@ import { describeCondition, describeReward, storeName } from '../offers.ts';
 import { getCampaigns, getStores } from '../rewards.ts';
 import { useVault } from '../vault.ts';
 import { useChain } from '../app/ChainProvider.tsx';
+import { useTourFocus } from '../story/tourFocus.ts';
 import styles from './OffersBoard.module.css';
 import VerifiedMark from './VerifiedMark.tsx';
 
@@ -38,7 +39,7 @@ export default function OffersBoard({ lang }: { lang: Lang }) {
   const offers = offersWithStatus(list, matches.data, coupons, Date.now());
 
   return (
-    <section className={styles.board}>
+    <section className={styles.board} data-tour={useTourFocus('board')}>
       <h2 className={styles.heading}>{t.marketOffers}</h2>
 
       {campaigns.isError ? (
