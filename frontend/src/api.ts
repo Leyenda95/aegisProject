@@ -13,7 +13,24 @@ export type AegisState = {
   signalsFurniture: string; signalsAppliances: string; signalsDecor: string; signalsTools: string;
   totalSignals: string; campaignCount: string;
   isSeeded?: string;
-};
+} & SharedCounters;
+
+/**
+ * Lo que el cliente elige compartir en una señal, además de los productos
+ * (ver contract/signal.ts): tramo del importe, día de la semana de la
+ * compra, tramo de edad y tramo de ticket medio. Los dos primeros los
+ * demuestra el recibo; edad y ticket medio son declarados.
+ */
+export const AMOUNT_FIELDS = ['ticketsUnder20', 'tickets20to50', 'tickets50to100', 'tickets100to300', 'ticketsOver300'] as const;
+/** En el orden del contrato: 0 domingo ... 6 sábado. */
+export const WEEKDAY_FIELDS = [
+  'buysSunday', 'buysMonday', 'buysTuesday', 'buysWednesday', 'buysThursday', 'buysFriday', 'buysSaturday',
+] as const;
+export const AGE_FIELDS = ['age18to24', 'age25to34', 'age35to44', 'age45to54', 'age55to64', 'age65plus'] as const;
+export const AVG_FIELDS = ['avgUnder20', 'avg20to50', 'avg50to100', 'avg100to300', 'avgOver300'] as const;
+export const SHARED_FIELDS = [...AMOUNT_FIELDS, ...WEEKDAY_FIELDS, ...AGE_FIELDS, ...AVG_FIELDS] as const;
+
+export type SharedCounters = Record<typeof SHARED_FIELDS[number], string>;
 
 // Las recomendaciones en texto plano (string) son el formato antiguo del
 // backend: se siguen aceptando por si Vercel y Railway no se despliegan a la vez.
@@ -155,6 +172,32 @@ export type History = {
   totals: { current: Counts; previous: Counts | null };
   /** De ellas, las de una carga de datos de demo en cada periodo (falsearían una comparación). */
   demo: { current: string; previous: string | null };
+  /**
+   * Unidades por fecha de compra (no de la señal) en el periodo y en el
+   * anterior, solo de quien compartió la fecha; null si el backend no pudo
+   * leerlas. Falta en lo guardado por una versión anterior (ver useHistory).
+   */
+  dates?: PurchaseDates | null;
+};
+
+/** Unidades de un tramo de días de compra (ver DatePeriod en backend/src/series.ts). */
+export type DatePeriod = {
+  /** Primer y último día (días desde el 1-1-1970 en hora fija UTC+1). */
+  firstDay: number;
+  lastDay: number;
+  /** Unidades por subcategoría, con el nombre de su contador; solo las que no son cero. */
+  units: Counts;
+  total: string;
+  /** Unidades de cada día, de firstDay a lastDay. */
+  daily: number[];
+};
+
+export type PurchaseDates = {
+  /** Hoy, como día de compra: el último del periodo actual. */
+  today: number;
+  current: DatePeriod;
+  /** Los mismos días justo antes. */
+  previous: DatePeriod;
 };
 
 export async function getHistory(range: TimeRange): Promise<History> {

@@ -23,6 +23,7 @@ import {
 } from './managed/aegis/contract/index.js';
 import { buildReward } from './offer.js';
 import { buildReceipt, type ReceiptLineInput } from './receipt.js';
+import { NOTHING_SHARED, type SignalArgs, submitPurchaseArgs } from './signal.js';
 import { type AegisPrivateState, buyerState, holderState, witnesses } from './witnesses.js';
 
 const COIN_PUBLIC_KEY = '0'.repeat(64);
@@ -42,6 +43,14 @@ export type SeedCounts = {
   totalElectronics?: bigint; totalFashion?: bigint; totalFood?: bigint;
   totalSports?: bigint; totalHome?: bigint;
   grandTotal?: bigint;
+  ticketsUnder20?: bigint; tickets20to50?: bigint; tickets50to100?: bigint;
+  tickets100to300?: bigint; ticketsOver300?: bigint;
+  sunday?: bigint; monday?: bigint; tuesday?: bigint; wednesday?: bigint;
+  thursday?: bigint; friday?: bigint; saturday?: bigint;
+  age18to24?: bigint; age25to34?: bigint; age35to44?: bigint;
+  age45to54?: bigint; age55to64?: bigint; age65plus?: bigint;
+  avgUnder20?: bigint; avg20to50?: bigint; avg50to100?: bigint;
+  avg100to300?: bigint; avgOver300?: bigint;
 };
 
 export class AegisSimulator {
@@ -51,6 +60,9 @@ export class AegisSimulator {
     private state: ContractState,
     private privateState: AegisPrivateState,
   ) {}
+
+  /** Lo que dejó a la vista la última llamada: su transcript público y su resultado. */
+  lastPublic: { publicTranscript: unknown; output: unknown }[] = [];
 
   /** Despliega el contrato en memoria; quien despliega queda como admin. */
   static async deploy(
@@ -102,6 +114,7 @@ export class AegisSimulator {
       privateState: this.privateState,
     }));
     this.state = results.context.callContext.currentQueryContext.state;
+    this.lastPublic = results.context.callProofDataTrace.map(p => ({ publicTranscript: p.publicTranscript, output: p.output }));
     return results.result;
   }
 
@@ -114,9 +127,9 @@ export class AegisSimulator {
     return this.run('attestReceipt', c => this.contract.impureCircuits.attestReceipt(c));
   }
 
-  /** Publica la señal del recibo con el que se llamó a asBuyer(). */
-  submitPurchase(): Promise<[]> {
-    return this.run('submitPurchase', c => this.contract.impureCircuits.submitPurchase(c));
+  /** Publica la señal del recibo con el que se llamó a asBuyer(); por defecto, sin compartir nada más. */
+  submitPurchase(share: SignalArgs = NOTHING_SHARED): Promise<[]> {
+    return this.run('submitPurchase', c => this.contract.impureCircuits.submitPurchase(c, ...submitPurchaseArgs(share)));
   }
 
   /** Sin reward, el descuento vale en toda la tienda. */
@@ -153,6 +166,14 @@ export class AegisSimulator {
       counts.totalElectronics ?? z, counts.totalFashion ?? z, counts.totalFood ?? z,
       counts.totalSports ?? z, counts.totalHome ?? z,
       counts.grandTotal ?? z,
+      counts.ticketsUnder20 ?? z, counts.tickets20to50 ?? z, counts.tickets50to100 ?? z,
+      counts.tickets100to300 ?? z, counts.ticketsOver300 ?? z,
+      counts.sunday ?? z, counts.monday ?? z, counts.tuesday ?? z, counts.wednesday ?? z,
+      counts.thursday ?? z, counts.friday ?? z, counts.saturday ?? z,
+      counts.age18to24 ?? z, counts.age25to34 ?? z, counts.age35to44 ?? z,
+      counts.age45to54 ?? z, counts.age55to64 ?? z, counts.age65plus ?? z,
+      counts.avgUnder20 ?? z, counts.avg20to50 ?? z, counts.avg50to100 ?? z,
+      counts.avg100to300 ?? z, counts.avgOver300 ?? z,
     ));
   }
 }

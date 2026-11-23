@@ -32,6 +32,21 @@ for (const [category, subs] of Object.entries(SUBCATEGORIES)) {
 }
 STATE.totalSignals = String(total);
 
+// Lo que se comparte además de los productos: la misma línea base que siembra
+// "Cargar datos demo" (DEFAULT_SEED en src/lace.ts), por familias en el orden
+// de sus tramos (días: de domingo a sábado).
+export const SHARED: Record<string, Record<string, number>> = {
+  amount: { ticketsUnder20: 610, tickets20to50: 720, tickets50to100: 450, tickets100to300: 260, ticketsOver300: 60 },
+  weekday: {
+    buysSunday: 190, buysMonday: 210, buysTuesday: 220, buysWednesday: 235, buysThursday: 260, buysFriday: 330, buysSaturday: 355,
+  },
+  age: { age18to24: 210, age25to34: 340, age35to44: 320, age45to54: 240, age55to64: 150, age65plus: 90 },
+  avg: { avgUnder20: 230, avg20to50: 390, avg50to100: 260, avg100to300: 140, avgOver300: 30 },
+};
+for (const family of Object.values(SHARED)) {
+  for (const [field, n] of Object.entries(family)) STATE[field] = String(n);
+}
+
 // Lo que sella la tienda al cobrar dos pares de calzado (subcategoría 6, shoes).
 // Blancos (color 2), del número 42 (escala 1, calzado).
 export const STORE_A = 'a1'.repeat(32);
@@ -103,10 +118,33 @@ export const activityAt = (t: number) => (t < DEPLOYED ? 0 : HOURLY[Math.min(HOU
 // Reparto por categoría en el periodo y en el anterior: unas suben y otras bajan.
 export const SHARES_NOW: Record<string, number> = { Fashion: 0.29, Food: 0.25, Electronics: 0.17, Sports: 0.14, Home: 0.09, Other: 0.06 };
 export const SHARES_BEFORE: Record<string, number> = { Fashion: 0.26, Food: 0.27, Electronics: 0.18, Sports: 0.12, Home: 0.11, Other: 0.06 };
-export const split = (n: number, shares: Record<string, number>) => ({
+// Qué parte de las señales comparte cada cosa, en el periodo y en el anterior.
+export const SHARING_NOW: Record<string, number> = { amount: 0.62, weekday: 0.48, age: 0.36, avg: 0.3 };
+export const SHARING_BEFORE: Record<string, number> = { amount: 0.58, weekday: 0.5, age: 0.32, avg: 0.31 };
+export const split = (n: number, shares: Record<string, number>, sharing: Record<string, number>) => ({
   ...Object.fromEntries(Object.entries(shares).map(([category, share]) => [`signals${category}`, String(Math.round(n * share))])),
   totalSignals: String(n),
+  // Cada familia, repartida como la línea base.
+  ...Object.fromEntries(Object.entries(SHARED).flatMap(([family, fields]) => {
+    const sum = Object.values(fields).reduce((a, b) => a + b, 0);
+    return Object.entries(fields).map(([field, base]) => [field, String(Math.round((n * sharing[family] * base) / sum))]);
+  })),
 });
+
+// Unidades por fecha de compra (GET /history, `dates`): días desde el
+// 1-1-1970 en hora fija UTC+1, como el contrato. Más los viernes y sábados.
+export const purchaseDayOf = (ms: number) => Math.floor((ms + HOUR) / DAY);
+const unitsOnDay = (day: number) => 40 + ((day * 7) % 23) + ([5, 6].includes((day + 4) % 7) ? 25 : 0);
+function datePeriod(firstDay: number, lastDay: number) {
+  const daily: number[] = [];
+  for (let d = firstDay; d <= lastDay; d++) daily.push(unitsOnDay(d));
+  const sum = daily.reduce((a, b) => a + b, 0);
+  return { firstDay, lastDay, units: { signalsTops: String(sum) }, total: String(sum), daily };
+}
+export function datesFor(days: number) {
+  const today = purchaseDayOf(NOW.getTime());
+  return { today, current: datePeriod(today - days + 1, today), previous: datePeriod(today - 2 * days + 1, today - days) };
+}
 
 /** Lo mismo que calcula backend/src/series.ts, sobre el historial inventado. */
 export function historyFor(range: string) {
@@ -126,13 +164,14 @@ export function historyFor(range: string) {
   return {
     range, from, to: now, span, since: DEPLOYED, current, previous,
     totals: {
-      current: split(current[current.length - 1][1], SHARES_NOW),
-      previous: previous ? split(previous[previous.length - 1][1], SHARES_BEFORE) : null,
+      current: split(current[current.length - 1][1], SHARES_NOW, SHARING_NOW),
+      previous: previous ? split(previous[previous.length - 1][1], SHARES_BEFORE, SHARING_BEFORE) : null,
     },
     demo: {
       current: String(demoAt(now) - demoAt(from)),
       previous: previous ? String(demoAt(from) - demoAt(from - span)) : null,
     },
+    dates: datesFor(span / DAY),
   };
 }
 
@@ -174,9 +213,10 @@ export async function mockBackend(page: Page, { fresh = false } = {}) {
       });
       case '/sponsor-status': return json({ available: true });
       case '/store-registered': return json({ registered: !fresh });
-      case '/receipt-status': return json({ sealed: true, used: false });
+      // Una pregunta por petición: la caja por el sello, el móvil por el anulador.
+      case '/receipt-status': return url.searchParams.has('nullifier') ? json({ used: false }) : json({ sealed: true });
       case '/attest-receipt': return json({ receipt: RECEIPT, commitmentHex: 'ab'.repeat(32), sponsored: true });
-      case '/build-tx/signal': return json({ sponsored: true });
+      case '/build-tx/signal': return json({ sponsored: true, nullifierHex: 'cd'.repeat(32) });
       case '/stores': return json({ stores: STORES });
       case '/campaigns': return json({ campaigns: CAMPAIGNS });
       // Ningún cupón pedido todavía: el Mercado solo lo consulta si el dispositivo guarda alguno.

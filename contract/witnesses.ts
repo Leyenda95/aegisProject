@@ -8,6 +8,7 @@
  * servidor ni registrarse en logs.
  */
 import { pureCircuits, type Receipt, type Witnesses } from './managed/aegis/contract/index.js';
+import { purchaseDay, purchaseWeek } from './signal.js';
 
 export type AegisPrivateState =
   | { readonly as: 'nobody' }
@@ -50,6 +51,13 @@ export function creditOf(receipt: Receipt, customerSecret: Uint8Array): Uint8Arr
     pureCircuits.customerPublicKey(customerSecret),
     pureCircuits.creditRand(customerSecret, commitment),
   );
+}
+
+const MAX_UINT32 = 2n ** 32n - 1n;
+
+/** El valor si cabe en un Uint<32> del circuito; si no, 0. */
+function fitsUint32(value: bigint): bigint {
+  return value >= 0n && value <= MAX_UINT32 ? value : 0n;
 }
 
 function wrongRole(witness: string, state: AegisPrivateState): never {
@@ -99,5 +107,31 @@ export const witnesses: Witnesses<AegisPrivateState> = {
     const path = ledger.credits.findPathForLeaf(leaf);
     if (!path) throw new Error('No credit for this purchase in the Merkle tree');
     return [privateState, path];
+  },
+
+  // El árbol de sellos también es público: la hoja (el compromiso del
+  // recibo) la calcula el circuito y aquí solo se busca su ruta. Sin ruta,
+  // el recibo no está sellado; el mensaje es el mismo que el del circuito.
+  getSealPath: ({ ledger, privateState }, leaf: Uint8Array) => {
+    const path = ledger.sealedReceipts.findPathForLeaf(leaf);
+    if (!path) throw new Error('Receipt not attested by a registered store');
+    return [privateState, path];
+  },
+
+  // Día y semana de la compra (Compact no divide). Salen del recibo de
+  // quien publica la señal; el circuito los comprueba multiplicando. Los
+  // dos son Uint<32>: si el día no cabe, 0 en vez de lanzar, porque el
+  // runtime escribiría el valor (la fecha del recibo) en el error. Sin
+  // compartir la fecha no se usan; compartiéndola, el circuito falla con
+  // "Wrong day", sin enseñar nada.
+  getPurchaseDay: ({ privateState }) => {
+    if (privateState.as !== 'buyer') return wrongRole('getPurchaseDay', privateState);
+    return [privateState, fitsUint32(purchaseDay(privateState.receipt.timestamp))];
+  },
+
+  getPurchaseWeek: ({ privateState }) => {
+    if (privateState.as !== 'buyer') return wrongRole('getPurchaseWeek', privateState);
+    const day = purchaseDay(privateState.receipt.timestamp);
+    return [privateState, fitsUint32(day) === day ? purchaseWeek(day) : 0n];
   },
 };

@@ -1,16 +1,20 @@
 import { useSyncExternalStore } from 'react';
 
 // Qué compartir por defecto al publicar una señal, además de la categoría y
-// la subcategoría (pestaña Privacidad del móvil). La ventana de publicar
-// arranca con esto marcado y se puede cambiar compra a compra. Hoy es solo
-// la vista previa de la revelación selectiva: el contrato publica siempre la
-// subcategoría y la cantidad, y nada más (ver RedactedTicket).
-export type ShareField = 'amount' | 'datetime' | 'products' | 'age' | 'avgTicket';
-export const SHARE_FIELDS: ShareField[] = ['amount', 'datetime', 'products', 'age', 'avgTicket'];
+// la subcategoría, que van siempre (pestaña Privacidad del móvil). La ventana
+// de publicar arranca con esto marcado y se puede cambiar compra a compra; lo
+// marcado al pulsar Publicar es lo que se prueba (ver signalShare.ts).
+export type ShareField = 'amount' | 'date' | 'age' | 'avgTicket';
+export const SHARE_FIELDS: ShareField[] = ['amount', 'date', 'age', 'avgTicket'];
+
+/** Lo que demuestra el recibo sellado y lo que solo declara el cliente (edad, ticket medio). */
+export const PROVEN_FIELDS: ReadonlySet<ShareField> = new Set(['amount', 'date']);
 
 const KEY = 'aegis-share-defaults';
 const EVENT = 'aegis-share-defaults';
 const NONE: ShareField[] = [];
+// Nombre que tenía "Día de la compra" cuando era fecha y hora exactas.
+const LEGACY_DATE = 'datetime';
 
 let cache: { raw: string | null; fields: ShareField[] } = { raw: null, fields: NONE };
 
@@ -25,7 +29,9 @@ function readDefaults(): ShareField[] {
   let fields = NONE;
   try {
     const parsed: unknown = raw ? JSON.parse(raw) : [];
-    if (Array.isArray(parsed)) fields = SHARE_FIELDS.filter(f => parsed.includes(f));
+    if (Array.isArray(parsed)) {
+      fields = SHARE_FIELDS.filter(f => parsed.includes(f) || (f === 'date' && parsed.includes(LEGACY_DATE)));
+    }
   } catch {
     // Dato corrupto: nada marcado.
   }

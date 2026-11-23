@@ -6,7 +6,7 @@ import {
   createUnprovenCallTx, createUnprovenDeployTx, type Ledger9CallTxOptionsWithPrivateStateId,
 } from '@midnight-ntwrk/midnight-js-contracts';
 import { CompiledContract, type Contract as CompactContract } from '@midnight-ntwrk/compact-js';
-import { ContractState, sampleSigningKey } from '@midnight-ntwrk/compact-runtime';
+import { CompactTypeUnsignedInteger, ContractState, sampleSigningKey, type ChargedState } from '@midnight-ntwrk/compact-runtime';
 import type { ContractAddress, SigningKey } from '@midnight-ntwrk/compact-runtime';
 import type { SerializedContractState } from '@midnight-ntwrk/midnight-js-types';
 import { isValidSigningKey } from '@midnight-ntwrk/midnight-js-utils';
@@ -17,6 +17,7 @@ import {
 } from '../../contract/managed/aegis/contract/index.js';
 import { campaignToJSON, type CampaignJSON } from '../../contract/offer.js';
 import { buildReceipt, toHex, type ReceiptLineInput } from '../../contract/receipt.js';
+import { submitPurchaseArgs, type SignalArgs } from '../../contract/signal.js';
 import { holderState, witnesses, type AegisPrivateState } from '../../contract/witnesses.js';
 import type { AegisProviders } from './providers.js';
 
@@ -49,6 +50,66 @@ export const CompiledAegisContract = CompiledContract.make<AegisContract>('aegis
 /** Estado público del contrato, tipado, a partir de lo que devuelve el indexer. */
 export function decodeAegisState(contractState: SerializedContractState): Ledger {
   return ledger(contractState.deserialize({ v9: ContractState }).data);
+}
+
+const UINT64 = new CompactTypeUnsignedInteger(2n ** 64n - 1n, 8);
+
+/**
+ * Sitio de unitsByDay dentro del estado del contrato: el mismo camino
+ * (asArray()[4].asArray()[14]) que usan los accesores que genera el
+ * compilador en managed/aegis/contract/index.js. Esos accesores no dejan
+ * recorrer un Map de Counter (solo member y lookup), así que las claves se
+ * sacan del mapa en crudo. Si al recompilar cambia el orden de los campos,
+ * unitsByDayEntries lo detecta comparando con el accesor y falla.
+ */
+const UNITS_BY_DAY_PATH = [4, 14] as const;
+
+// true en cuanto el camino se ha comprobado contra el accesor con un mapa no
+// vacío. El orden de los campos es del contrato compilado, no de cada estado,
+// así que basta con comprobarlo una vez. Y conviene: ledger(data) crea por
+// dentro objetos de WebAssembly (el QueryContext, el modelo de costes, uno
+// más por cada consulta) que quedan en un cierre del código generado, sin
+// forma de liberarlos desde aquí.
+let unitsByDayLayoutChecked = false;
+
+/**
+ * Todas las entradas de unitsByDay (clave día * 32 + subcategoría, y
+ * unidades) de un estado del contrato. Lee el mapa entero: crece una entrada
+ * por día y subcategoría con compras fechadas, unas 9.000 por año como mucho
+ * con las 25 subcategorías. Quien llama filtra los días que le sirven (ver
+ * dayUnitsFrom en series.ts).
+ */
+export function unitsByDayEntries(data: ChargedState): [bigint, bigint][] {
+  // Los objetos de WebAssembly que se crean aquí se liberan al acabar (ver
+  // readCounters en history.ts).
+  const toFree: unknown[] = [];
+  const keep = <T>(o: T): T => { toFree.push(o); return o; };
+  try {
+    const root = keep(data.state);
+    const top = root.asArray();
+    top?.forEach(keep);
+    const group = top?.[UNITS_BY_DAY_PATH[0]]?.asArray();
+    group?.forEach(keep);
+    const map = group?.[UNITS_BY_DAY_PATH[1]]?.asMap();
+    if (!map) throw new Error('unitsByDay not found in the contract state');
+    keep(map);
+    const entries = map.keys().map((key): [bigint, bigint] => {
+      const value = keep(map.get(key)!);
+      return [UINT64.fromValue([...key.value]), UINT64.fromValue([...value.asCell().value])];
+    });
+    if (!unitsByDayLayoutChecked) {
+      const l = ledger(data);
+      const first = entries[0];
+      if (BigInt(entries.length) !== l.unitsByDay.size() || (first && l.unitsByDay.lookup(first[0]).read() !== first[1])) {
+        throw new Error('unitsByDay does not match the compiled contract layout');
+      }
+      // Con el mapa vacío la comprobación dice poco: se repite hasta tener entradas.
+      if (first) unitsByDayLayoutChecked = true;
+    }
+    return entries;
+  } finally {
+    for (const o of toFree) (o as { free?: () => void }).free?.();
+  }
 }
 
 async function readLedger(providers: AegisProviders, contractAddress: ContractAddress): Promise<Ledger | null> {
@@ -154,6 +215,19 @@ export type AegisState = {
   totalSignals: bigint;
   campaignCount: bigint;
   isSeeded: bigint;
+} & SharedCounters<bigint>;
+
+/**
+ * Lo que el cliente elige compartir además de los productos, con el nombre
+ * de cada contador en el contrato. Cada señal suma como mucho uno en cada
+ * familia. Importe y día salen del recibo sellado (demostrados);
+ * edad y ticket medio los declara el cliente y no se demuestran.
+ */
+export type SharedCounters<T> = {
+  ticketsUnder20: T; tickets20to50: T; tickets50to100: T; tickets100to300: T; ticketsOver300: T;
+  buysSunday: T; buysMonday: T; buysTuesday: T; buysWednesday: T; buysThursday: T; buysFriday: T; buysSaturday: T;
+  age18to24: T; age25to34: T; age35to44: T; age45to54: T; age55to64: T; age65plus: T;
+  avgUnder20: T; avg20to50: T; avg50to100: T; avg100to300: T; avgOver300: T;
 };
 
 export async function readState(
@@ -234,7 +308,7 @@ export type SeedData = {
   equipment: number; clothing: number; footwear: number; supplements: number;
   furniture: number; appliances: number; decor: number; tools: number;
   other: number;
-};
+} & SharedCounters<number>;
 
 export async function buildSeedTx(
   providers: AegisProviders,
@@ -260,6 +334,12 @@ export async function buildSeedTx(
     b(data.other),
     totalElectronics, totalFashion, totalFood, totalSports, totalHome,
     grandTotal,
+    // Línea base de lo que se comparte además de los productos, en el orden del circuito.
+    b(data.ticketsUnder20), b(data.tickets20to50), b(data.tickets50to100), b(data.tickets100to300), b(data.ticketsOver300),
+    b(data.buysSunday), b(data.buysMonday), b(data.buysTuesday), b(data.buysWednesday),
+    b(data.buysThursday), b(data.buysFriday), b(data.buysSaturday),
+    b(data.age18to24), b(data.age25to34), b(data.age35to44), b(data.age45to54), b(data.age55to64), b(data.age65plus),
+    b(data.avgUnder20), b(data.avg20to50), b(data.avg50to100), b(data.avg100to300), b(data.avgOver300),
   );
 }
 
@@ -366,21 +446,25 @@ export async function buildAttestReceiptTx(
 
 /**
  * El usuario envía como señal un recibo ya sellado por una tienda (escaneado
- * de un QR). Del cliente llegan su clave PÚBLICA y la aleatoriedad del
- * crédito que deja la compra: su secreto no hace falta aquí y no debe llegar.
+ * de un QR), con lo que elige compartir. Del cliente llegan su clave PÚBLICA
+ * y la aleatoriedad del crédito que deja la compra: su secreto no hace falta
+ * aquí y no debe llegar. Devuelve el anulador del recibo, que es lo que
+ * publica la señal (no el sello): con él se pregunta si ya está publicada.
  */
 export async function buildSignalTx(
   providers: AegisProviders,
   contractAddress: ContractAddress,
   receipt: Receipt,
+  share: SignalArgs,
   customerKey: Uint8Array,
   creditRand: Uint8Array,
-): Promise<{ tx: string; commitmentHex: string }> {
-  const commitmentHex = toHex(pureCircuits.receiptCommitment(receipt));
+): Promise<{ tx: string; nullifierHex: string }> {
+  const nullifierHex = toHex(pureCircuits.receiptNullifier(receipt));
   const tx = await proveCall(
     providers, contractAddress, 'submitPurchase', { as: 'buyer', receipt, customerKey, creditRand },
+    ...submitPurchaseArgs(share),
   );
-  return { tx, commitmentHex };
+  return { tx, nullifierHex };
 }
 
 /** Una tienda de demo publica una oferta. El id de la campaña lo asigna el contrato. */
@@ -550,19 +634,32 @@ export function isOnlyCustomerCall(tx: Transaction<any, any, any>, contractAddre
 }
 
 /**
- * Lectura barata (sin probar nada) de si un commitment ya está sellado
- * (attestReceipt confirmado) y/o ya usado (submitPurchase confirmado), tal y
- * como lo ve el backend a través del indexer. Pensado para que el frontend
- * espere a que una transacción se confirme antes de lanzar la siguiente en
- * vez de adivinar un tiempo fijo.
+ * Qué se sabe de un recibo por UNO de sus identificadores: por el sello
+ * (compromiso), si está sellado; por el anulador, si su señal ya está
+ * publicada. Nunca los dos a la vez (ver parseReceiptStatusQuery). Los
+ * sellos viven en un árbol Merkle: está sellado si el árbol tiene una ruta
+ * para esa hoja, la misma búsqueda que hace el testigo getSealPath.
+ */
+export function receiptStatusOf(
+  l: Ledger,
+  query: { commitment: Uint8Array } | { nullifier: Uint8Array },
+): { sealed: boolean } | { used: boolean } {
+  if ('commitment' in query) return { sealed: l.sealedReceipts.findPathForLeaf(query.commitment) !== undefined };
+  return { used: l.usedReceipts.member(query.nullifier) };
+}
+
+/**
+ * Lectura barata (sin probar nada) de receiptStatusOf, tal y como lo ve el
+ * backend a través del indexer. Pensado para que el frontend espere a que
+ * una transacción se confirme antes de lanzar la siguiente en vez de
+ * adivinar un tiempo fijo.
  */
 export async function getReceiptStatus(
   providers: AegisProviders,
   contractAddress: ContractAddress,
-  commitmentHex: string,
-): Promise<{ sealed: boolean; used: boolean }> {
-  const commitment = new Uint8Array(Buffer.from(commitmentHex, 'hex'));
+  query: { commitment: Uint8Array } | { nullifier: Uint8Array },
+): Promise<{ sealed: boolean } | { used: boolean }> {
   const l = await readLedger(providers, contractAddress);
-  if (!l) return { sealed: false, used: false };
-  return { sealed: l.sealedReceipts.member(commitment), used: l.usedReceipts.member(commitment) };
+  if (!l) return 'commitment' in query ? { sealed: false } : { used: false };
+  return receiptStatusOf(l, query);
 }

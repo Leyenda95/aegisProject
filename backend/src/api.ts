@@ -16,10 +16,10 @@ import {
 import {
   RequestError,
   parseApplyRequest, parseAttestRequest, parseCampaignRequest, parseCouponStatusQuery, parseInsightsQuery, parseRedeemRequest,
-  parseRegisterStoreRequest, parseReviewRequest, parseSeedRequest, parseSignalRequest,
+  parseReceiptStatusQuery, parseRegisterStoreRequest, parseReviewRequest, parseSeedRequest, parseSignalRequest,
 } from './requests.js';
 import { checkSetupToken, type SetupAccess } from './setupToken.js';
-import { sponsorAvailable, sponsorConfigured, sponsorTx, takeSponsorQuota } from './sponsor.js';
+import { isSubmissionRejected, sponsorAvailable, sponsorConfigured, sponsorTx, takeSponsorQuota } from './sponsor.js';
 import { clientIp, perIpLimit, type Reservation } from './rateLimit.js';
 import type { AegisProviders } from './providers.js';
 import type { NetworkConfig } from './config.js';
@@ -44,6 +44,14 @@ const TOO_MANY_SPONSORED = {
 const TOO_MANY_CAMPAIGNS = { error: 'Too many offers from this connection, try again later', code: 'TOO_MANY_CAMPAIGNS' };
 const TOO_MANY_INSIGHTS = { error: 'Too many reports from this connection, try again later', code: 'TOO_MANY_INSIGHTS' };
 const INSIGHTS_FAILED = { error: 'The report could not be generated, try again later', code: 'INSIGHTS_FAILED' };
+// La red rechazó una llamada probada en el navegador porque otra cambió antes
+// el estado que leyó (ver isSubmissionRejected): hay que volver a probarla.
+const RETRY_SIGNAL = {
+  error: 'Another transaction changed the contract first, prove this one again', code: 'RETRY_SIGNAL',
+};
+// Antes de volver a probar una señal rechazada, lo que tarda un bloque: así
+// el indexer ya enseña la transacción que se adelantó.
+const CLASH_RETRY_DELAY_MS = 6_000;
 
 const HOUR_MS = 60 * 60 * 1000;
 // Los límites por IP salen de variables de entorno (ver perIpLimit y
@@ -311,10 +319,23 @@ async function handleRequest(
       const request = parseSignalRequest(await parseBody(req));
       const sponsor = request.sponsor && sponsorConfigured();
       if (sponsor && !takeSponsorQuota(req)) return json(res, 429, TOO_MANY_SPONSORED);
-      const { tx, commitmentHex } = await buildSignalTx(
-        ctx.providers, ctx.contractAddress, request.receipt, request.customerKey, request.creditRand,
+      const address = ctx.contractAddress;
+      const build = () => buildSignalTx(
+        ctx.providers, address, request.receipt, request.share, request.customerKey, request.creditRand,
       );
-      return json(res, 200, { ...await txResponse(ctx, tx, sponsor), commitmentHex });
+      const { tx, nullifierHex } = await build();
+      try {
+        return json(res, 200, { ...await txResponse(ctx, tx, sponsor), nullifierHex });
+      } catch (err) {
+        // Otra señal se adelantó (p. ej. estrenó la misma clave de
+        // unitsByDay): se vuelve a probar una vez con el estado nuevo. El
+        // anulador no cambia, sale del recibo.
+        if (!sponsor || !isSubmissionRejected(err)) throw err;
+        console.warn('[api] /build-tx/signal: the network rejected the signal, proving it again once');
+        await new Promise((r) => setTimeout(r, CLASH_RETRY_DELAY_MS));
+        const again = await build();
+        return json(res, 200, { ...await txResponse(ctx, again.tx, sponsor), nullifierHex });
+      }
     }
 
     // Estado público del contrato (serializado) para quien prueba su señal
@@ -339,8 +360,16 @@ async function handleRequest(
         return json(res, 400, { error: 'Not a customer transaction for this contract' });
       }
       if (!takeSponsorQuota(req)) return json(res, 429, TOO_MANY_SPONSORED);
-      const txId = await sponsorTx(body.tx);
-      return json(res, 200, { sponsored: true, txId });
+      try {
+        return json(res, 200, { sponsored: true, txId: await sponsorTx(body.tx) });
+      } catch (err) {
+        // Probada en el navegador: aquí no se puede volver a probar. La web
+        // pide el estado otra vez (/contract-states), la vuelve a probar y la
+        // manda de nuevo.
+        if (!isSubmissionRejected(err)) throw err;
+        console.warn('[api] /sponsor-signal: the network rejected the transaction, asking to prove it again');
+        return json(res, 409, RETRY_SIGNAL);
+      }
     }
 
     // ¿Puede el backend pagar las transacciones del usuario? (ver sponsor.ts)
@@ -349,17 +378,16 @@ async function handleRequest(
       return json(res, 200, { available: sponsorAvailable() });
     }
 
-    // Consulta barata (sin probar nada) de si un commitment ya está sellado
-    // y/o usado on-chain, según lo que ve el backend por el indexer. El
-    // frontend la usa para esperar a que una transacción se confirme antes
-    // de dejar lanzar la siguiente, en vez de adivinar un tiempo fijo.
+    // Consulta barata (sin probar nada) de un recibo, según lo que ve el
+    // backend por el indexer, con un solo identificador por petición:
+    // ?commitment= responde { sealed } (la caja, tras sellar) y ?nullifier=
+    // responde { used } (el móvil, tras publicar la señal). El frontend la
+    // usa para esperar a que una transacción se confirme antes de dejar
+    // lanzar la siguiente, en vez de adivinar un tiempo fijo.
     if (method === 'GET' && url?.startsWith('/receipt-status')) {
       if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
-      const params = new URL(url, 'http://localhost').searchParams;
-      const commitmentHex = params.get('commitment');
-      if (!commitmentHex) return json(res, 400, { error: 'Missing commitment' });
-      const status = await getReceiptStatus(ctx.providers, ctx.contractAddress, commitmentHex);
-      return json(res, 200, status);
+      const query = parseReceiptStatusQuery(new URL(url, 'http://localhost').searchParams);
+      return json(res, 200, await getReceiptStatus(ctx.providers, ctx.contractAddress, query));
     }
 
     // Las ofertas publicadas en el contrato, de la más nueva a la más antigua.
@@ -504,7 +532,7 @@ async function handleRequest(
       let period = await readPeriodStates(ctx.config, ctx.contractAddress, range, 10_000);
       if (!period) {
         console.log('[api] /insights: history still loading, using the current state');
-        period = { range, current: await stateFromIndexer(ctx.providers, ctx.contractAddress), previous: null };
+        period = { range, current: await stateFromIndexer(ctx.providers, ctx.contractAddress), previous: null, dates: null };
       }
       const key = insightsCacheKey({
         range, lang, store: storeProfile, totalSignals: period.current.totalSignals, compared: period.previous !== null,

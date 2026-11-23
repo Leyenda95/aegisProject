@@ -2,7 +2,7 @@
 // backend (GET /state): el indexer de preprod, en Blockfrost, exige un token
 // que no debe ir en el navegador. Así tampoco hace falta cargar aquí el runtime
 // del contrato (~11MB de WebAssembly) solo para leer el estado.
-import { API_BASE, type AegisState } from './api.ts';
+import { API_BASE, SHARED_FIELDS, type AegisState } from './api.ts';
 
 const STATE_FIELDS = [
   'signalsElectronics', 'signalsFashion', 'signalsFood', 'signalsSports', 'signalsHome', 'signalsOther',
@@ -12,6 +12,7 @@ const STATE_FIELDS = [
   'signalsEquipment', 'signalsClothing', 'signalsFootwear', 'signalsSupplements',
   'signalsFurniture', 'signalsAppliances', 'signalsDecor', 'signalsTools',
   'totalSignals', 'campaignCount', 'isSeeded',
+  ...SHARED_FIELDS,
 ] as const satisfies readonly (keyof AegisState)[];
 
 const ZERO_STATE = Object.fromEntries(STATE_FIELDS.map(k => [k, '0'])) as AegisState;

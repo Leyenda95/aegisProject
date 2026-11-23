@@ -9,8 +9,8 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "compact": "compact compile aegis.compact managed/aegis",
-    "compact:fast": "compact compile --skip-zk aegis.compact managed/aegis",
+    "compact": "compact compile +0.36.0 aegis.compact managed/aegis",
+    "compact:fast": "compact compile +0.36.0 --skip-zk aegis.compact managed/aegis",
     "format": "compact format aegis.compact",
     "build": "npm run compact && tsc",
     "typecheck": "tsc --noEmit",

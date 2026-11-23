@@ -46,6 +46,7 @@ const { LedgerTransaction } = await import('@midnight-ntwrk/midnight-js-types');
 const { pureCircuits } = await import('../../contract/managed/aegis/contract/index.js');
 const { buyerState } = await import('../../contract/witnesses.js');
 const { toHex } = await import('../../contract/receipt.js');
+const { ageBand, purchaseDay, signalArgsToJSON, weekdayOf } = await import('../../contract/signal.js');
 const { getConfig } = await import('../src/config.js');
 const { buildProviders } = await import('../src/providers.js');
 const { zkConfigPath } = await import('../src/contract.js');
@@ -57,6 +58,9 @@ assert.equal(config.networkId, 'undeployed');
 for (const url of [config.indexer, config.indexerWS, config.proofServer, config.relayURL]) {
   assert.ok(LOCAL_HOSTS.has(new URL(url).hostname), `no es una dirección local: ${url}`);
 }
+
+// Contadores de día (0 domingo ... 6 sábado), en el orden de weekdayOf.
+const WEEKDAY_FIELDS = ['buysSunday', 'buysMonday', 'buysTuesday', 'buysWednesday', 'buysThursday', 'buysFriday', 'buysSaturday'];
 
 const started = Date.now();
 const log = (message: string) => console.log(`[e2e +${((Date.now() - started) / 1000).toFixed(0)}s] ${message}`);
@@ -172,17 +176,45 @@ async function main() {
   const { receiptFromJSON } = await import('../../contract/receipt.js');
   const buyer = buyerState(receiptFromJSON(sale.receipt), customerSecret);
   assert.equal(buyer.as, 'buyer');
-  const signal = await api<{ tx: string; commitmentHex: string }>('POST', '/build-tx/signal', {
-    receipt: sale.receipt, customerKey: toHex(buyer.customerKey), creditRand: toHex(buyer.creditRand),
+  // Comparte el importe, la fecha de la compra y su tramo de edad
+  // (declarado); el ticket medio no.
+  const share = signalArgsToJSON({ shareAmount: true, shareDate: true, ageBand: ageBand(31), avgBand: 0n });
+  const signal = await api<{ tx: string; nullifierHex: string }>('POST', '/build-tx/signal', {
+    receipt: sale.receipt, share, customerKey: toHex(buyer.customerKey), creditRand: toHex(buyer.creditRand),
   });
-  assert.equal(signal.commitmentHex, sale.commitmentHex);
+  const saleReceipt = receiptFromJSON(sale.receipt);
+  assert.equal(signal.nullifierHex, toHex(pureCircuits.receiptNullifier(saleReceipt)));
+  assert.notEqual(signal.nullifierHex, sale.commitmentHex);
+  assert.deepEqual(await api('GET', `/receipt-status?nullifier=${signal.nullifierHex}`), { used: false });
+  await assert.rejects(
+    api('GET', `/receipt-status?commitment=${sale.commitmentHex}&nullifier=${signal.nullifierHex}`), /-> 400/,
+  );
   await send(signal.tx);
-  await until('la señal', () => api('GET', `/receipt-status?commitment=${sale.commitmentHex}`), (s) => s.used);
+  await until('la señal', () => api('GET', `/receipt-status?nullifier=${signal.nullifierHex}`), (s) => s.used);
+  // Por el sello solo se sabe que está sellado, nunca si su señal está publicada.
+  assert.deepEqual(await api('GET', `/receipt-status?commitment=${sale.commitmentHex}`), { sealed: true });
   const state = await until('los contadores', () => api('GET', '/state'), (s) => s.totalSignals === '3');
   assert.equal(state.signalsFootwear, '1');
   assert.equal(state.signalsCafes, '2');
   assert.equal(state.signalsSports, '1');
-  log('señal publicada: 3 unidades en los contadores');
+  // El importe del ticket suma el de cada línea: 89,99 + 6,50 = 96,49 EUR, tramo 50-100.
+  assert.equal(state.tickets50to100, '1');
+  assert.equal(state[WEEKDAY_FIELDS[Number(weekdayOf(saleReceipt.timestamp))]!], '1');
+  assert.equal(state.age25to34, '1');
+  const sharedFamilies = [
+    ['ticketsUnder20', 'tickets20to50', 'tickets50to100', 'tickets100to300', 'ticketsOver300'],
+    WEEKDAY_FIELDS,
+    ['age18to24', 'age25to34', 'age35to44', 'age45to54', 'age55to64', 'age65plus'],
+  ];
+  for (const family of sharedFamilies) assert.equal(family.reduce((sum, f) => sum + Number(state[f]), 0), 1);
+  for (const f of ['avgUnder20', 'avg20to50', 'avg50to100', 'avg100to300', 'avgOver300']) assert.equal(state[f], '0');
+  // Con la fecha compartida, las unidades cuentan el día de la compra (GET /history).
+  const dated = await until('las fechas de compra', () => api('GET', '/history?range=7d'),
+    (h) => h.dates?.current.total === '3');
+  assert.equal(dated.dates.today, Number(purchaseDay(saleReceipt.timestamp)));
+  assert.deepEqual(dated.dates.current.units, { signalsCafes: '2', signalsFootwear: '1' });
+  assert.equal(dated.dates.current.daily.at(-1), 3);
+  log('señal publicada: 3 unidades y un contador por cada familia compartida');
 
   // 5. La tienda b publica una oferta para quien compró zapatillas azules en otra tienda.
   const campaign = await api<{ tx: string }>('POST', '/campaigns', {

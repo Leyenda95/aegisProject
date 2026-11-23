@@ -20,9 +20,13 @@ export async function buyerKeys(receipt: ReceiptJSON, secretHex: string): Promis
   };
 }
 
-/** Sello (compromiso) de un recibo, en hex: con él se pregunta si su señal ya está publicada. */
-export function commitmentOf(receipt: ReceiptJSON): string {
-  return toHex(pureCircuits.receiptCommitment(receiptFromJSON(receipt)));
+/**
+ * Anulador de un recibo, en hex: lo que deja on-chain su señal. Con él (y
+ * nunca con el sello, que uniría la señal con el sellado) pregunta el móvil
+ * si la señal ya está publicada.
+ */
+export function nullifierOf(receipt: ReceiptJSON): string {
+  return toHex(pureCircuits.receiptNullifier(receiptFromJSON(receipt)));
 }
 
 /** La primera compra (por orden de la lista) que cumple la condición de la campaña, o null. */

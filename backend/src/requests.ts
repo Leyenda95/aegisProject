@@ -15,6 +15,7 @@ import {
   conditionFromJSON, conditionToJSON, rewardFromJSON, rewardToJSON, type ConditionJSON, type RewardJSON,
 } from '../../contract/offer.js';
 import { MAX_LINE_QTY, MAX_RECEIPT_LINES, MAX_RECEIPT_QTY, receiptFromJSON, type ReceiptLineInput } from '../../contract/receipt.js';
+import { NOTHING_SHARED, signalArgsFromJSON, type SignalArgs } from '../../contract/signal.js';
 import { isStoreId, type SeedData, type StoreId } from './contract.js';
 
 /** Petición mal formada: la API responde 400 con este mensaje. */
@@ -23,6 +24,14 @@ export class RequestError extends Error {}
 const MAX_UINT8 = 255;
 const MAX_UINT16 = 65_535;
 const MAX_UINT64 = 2n ** 64n - 1n;
+
+/**
+ * Último instante (ms) que vale como fecha de un recibo: el 1-1-2100. Con
+ * shareDate, submitPurchase recibe el día de la compra como Uint<32>, y un
+ * día que no cabe hace fallar al runtime con un error que escribe el valor
+ * (la fecha del recibo). Ningún recibo de verdad se acerca a este tope.
+ */
+export const MAX_RECEIPT_TIMESTAMP = BigInt(Date.UTC(2100, 0, 1));
 
 type Fields = Record<string, unknown>;
 
@@ -130,6 +139,7 @@ function receipt(value: unknown): Receipt {
   const store = bytes32(r['store'], 'receipt: store');
   const nonce = bytes32(r['nonce'], 'receipt: nonce');
   const timestamp = uint64(r['timestamp'], 'receipt: timestamp');
+  if (timestamp > MAX_RECEIPT_TIMESTAMP) fail('Invalid receipt: timestamp');
   const lines = (rawLines as unknown[]).map((raw, i) => {
     const at = `receipt: lines[${i}]`;
     const line = objectOf(raw, at);
@@ -151,17 +161,53 @@ function receipt(value: unknown): Receipt {
 }
 
 /**
- * POST /build-tx/signal: el recibo y, del cliente, solo su clave PÚBLICA y la
- * aleatoriedad del crédito. El secreto no viaja en esta llamada.
+ * Lo que el cliente elige compartir, con la forma de SignalArgsJSON
+ * (contract/signal.ts). Sin el campo no comparte nada más que los productos.
  */
-export function parseSignalRequest(body: unknown): { receipt: Receipt; customerKey: Uint8Array; creditRand: Uint8Array; sponsor: boolean } {
+function share(value: unknown): SignalArgs {
+  if (value === undefined) return NOTHING_SHARED;
+  try {
+    return signalArgsFromJSON(objectOf(value, 'share'));
+  } catch (err) {
+    if (err instanceof RequestError) throw err;
+    // signalArgsFromJSON ya nombra el campo y nunca el valor.
+    return fail(`Invalid share: ${err instanceof Error ? err.message : 'invalid'}`);
+  }
+}
+
+/**
+ * POST /build-tx/signal: el recibo, lo que el cliente elige compartir y, del
+ * cliente, solo su clave PÚBLICA y la aleatoriedad del crédito. El secreto
+ * no viaja en esta llamada.
+ */
+export function parseSignalRequest(body: unknown): {
+  receipt: Receipt; share: SignalArgs; customerKey: Uint8Array; creditRand: Uint8Array; sponsor: boolean;
+} {
   const fields = objectOf(body, 'body');
   return {
     receipt: receipt(fields['receipt']),
+    share: share(fields['share']),
     customerKey: bytes32(fields['customerKey'], 'customerKey'),
     creditRand: bytes32(fields['creditRand'], 'creditRand'),
     sponsor: sponsored(fields),
   };
+}
+
+/**
+ * GET /receipt-status: un solo identificador por consulta. `commitment` (el
+ * sello) lo usa la caja, que ya conoce el recibo, para saber si está
+ * sellado; `nullifier` lo usa el móvil, después de enviar la señal, para
+ * saber si ya está publicada. Pedir los dos a la vez uniría sello y señal en
+ * una misma petición, que es justo lo que el anulador evita.
+ */
+export function parseReceiptStatusQuery(params: URLSearchParams):
+  { commitment: Uint8Array; nullifier?: never } | { nullifier: Uint8Array; commitment?: never } {
+  const commitment = params.get('commitment');
+  const nullifier = params.get('nullifier');
+  if (commitment !== null && nullifier !== null) fail('Ask for commitment or nullifier, not both');
+  if (commitment !== null) return { commitment: bytes32(commitment, 'commitment') };
+  if (nullifier !== null) return { nullifier: bytes32(nullifier, 'nullifier') };
+  return fail('Missing commitment or nullifier');
 }
 
 /** Una condición con la forma de ConditionJSON (contract/offer.ts): lo que no se indica no se exige. */
@@ -280,7 +326,21 @@ const SEED_CATEGORIES: Record<string, ReadonlyArray<keyof SeedData>> = {
   other: ['other'],
 };
 
-/** POST /build-tx/seed: un entero 0-65535 por subcategoría, y que las sumas también quepan. */
+/**
+ * Campos de POST /build-tx/seed con lo que se comparte además de los
+ * productos, con el nombre de su contador en el contrato: tramo del importe,
+ * día de la semana de la compra, tramo de edad y tramo de ticket medio. Cada uno
+ * va a su contador como Uint<16> y no suma a ningún total, así que solo se
+ * comprueba que cada uno quepa.
+ */
+const SEED_SHARED: ReadonlyArray<keyof SeedData> = [
+  'ticketsUnder20', 'tickets20to50', 'tickets50to100', 'tickets100to300', 'ticketsOver300',
+  'buysSunday', 'buysMonday', 'buysTuesday', 'buysWednesday', 'buysThursday', 'buysFriday', 'buysSaturday',
+  'age18to24', 'age25to34', 'age35to44', 'age45to54', 'age55to64', 'age65plus',
+  'avgUnder20', 'avg20to50', 'avg50to100', 'avg100to300', 'avgOver300',
+];
+
+/** POST /build-tx/seed: un entero 0-65535 por campo, y que las sumas de productos también quepan. */
 export function parseSeedRequest(body: unknown): SeedData {
   const fields = objectOf(body, 'body');
   const data = {} as SeedData;
@@ -294,7 +354,9 @@ export function parseSeedRequest(body: unknown): SeedData {
     if (sum > MAX_UINT16) fail(`Invalid ${category}: total over ${MAX_UINT16}`);
     total += sum;
   }
-  return total > MAX_UINT16 ? fail(`Invalid total: over ${MAX_UINT16}`) : data;
+  if (total > MAX_UINT16) fail(`Invalid total: over ${MAX_UINT16}`);
+  for (const name of SEED_SHARED) data[name] = integer(fields[name], 0, MAX_UINT16, name);
+  return data;
 }
 
 /** Descuento que puede proponer el agente: ni simbólico ni ruinoso para una tienda pequeña. */

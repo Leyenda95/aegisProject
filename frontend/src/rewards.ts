@@ -6,10 +6,11 @@
 // transacción; la paga el patrocinio o, si no hay, la wallet conectada.
 import type { CampaignJSON, ConditionJSON, RewardJSON } from '../../contract/offer.ts';
 import { API_BASE, type Lang } from './api.ts';
-import { requestError } from './backendError.ts';
+import { requestError, retryIfOvertaken } from './backendError.ts';
 import { customerSecret } from './customer.ts';
+import { T } from './i18n.ts';
 import {
-  getReceiptStatus, payIfNotSponsored, payLocallyProven, pollUntil, sealedPart, type ConnectedAPI, type ReceiptJSON,
+  isReceiptUsed, payIfNotSponsored, payLocallyProven, pollUntil, sealedPart, type ConnectedAPI, type ReceiptJSON,
 } from './lace.ts';
 import { setupAuthHeader } from './setupToken.ts';
 
@@ -75,18 +76,26 @@ export type ProofOptions = {
   onWaiting?: () => void;
 };
 
-/** Prueba una llamada del cliente donde este haya elegido y la paga. Devuelve true si la pagó el patrocinio. */
+/**
+ * Prueba una llamada del cliente donde este haya elegido y la paga. Devuelve
+ * true si la pagó el patrocinio. Probada en su equipo, si otra transacción se
+ * adelanta, se vuelve a probar una vez sin avisar; si vuelve a pasar, falla
+ * con `failText`, el error de siempre de esa acción.
+ */
 async function proveAndPay(
   lace: ConnectedAPI | null,
   lang: Lang,
   { localProof = false, sponsored = false, contractAddress = null }: ProofOptions,
   local: (prover: typeof import('./localProver.ts'), contractAddress: string) => Promise<string>,
   remote: () => Promise<Built>,
+  failText: string,
 ): Promise<boolean> {
   if (!localProof) return payIfNotSponsored(lace, await remote(), lang);
   if (!contractAddress) throw new Error('Contract not deployed yet');
-  const tx = await local(await import('./localProver.ts'), contractAddress);
-  return payLocallyProven(lace, tx, sponsored, lang);
+  const address = contractAddress;
+  const prover = await import('./localProver.ts');
+  // Cada prueba pide antes el estado del contrato (ver proveLocally).
+  return retryIfOvertaken(async () => payLocallyProven(lace, await local(prover, address), sponsored, lang), failText);
 }
 
 /**
@@ -95,9 +104,9 @@ async function proveAndPay(
  * en vez de dejar que la prueba falle por haber ido demasiado deprisa.
  */
 async function untilCredited(receipt: ReceiptJSON, lang: Lang): Promise<void> {
-  const { commitmentOf } = await import('./proofs.ts');
-  const commitment = commitmentOf(sealedPart(receipt));
-  await pollUntil(async () => (await getReceiptStatus(commitment)).used, lang);
+  const { nullifierOf } = await import('./proofs.ts');
+  const nullifier = nullifierOf(sealedPart(receipt));
+  await pollUntil(() => isReceiptUsed(nullifier), lang);
 }
 
 /**
@@ -149,6 +158,7 @@ export async function applyToOffer(
     () => postJson<Built>('/build-tx/apply', {
       campaignId, receipt: sealedPart(receipt), customerSecret: customerSecret(), sponsor: lace === null,
     }),
+    T[lang].offerError,
   );
   options.onWaiting?.();
   await pollUntil(async () => (await getCouponStatus(campaignId, key)).issued, lang);
@@ -190,6 +200,7 @@ export async function reviewStore(
     () => postJson<Built>('/build-tx/review', {
       store: receipt.store, stars, receipt: sealedPart(receipt), customerSecret: customerSecret(), sponsor: lace === null,
     }),
+    T[lang].reviewError,
   );
   options.onWaiting?.();
   await pollUntil(async () => (await reviewsOf()) > before, lang);

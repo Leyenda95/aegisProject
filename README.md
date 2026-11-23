@@ -141,7 +141,7 @@ The browser never talks to Blockfrost: its token stays in the backend, and the f
 
 ## Project status
 
-- [x] Anonymous signals: only subcategory and units are revealed.
+- [x] Anonymous signals: category and subcategory are always sent; you decide the rest.
 - [x] Anonymous stores, and each receipt can only be published once.
 - [x] Sponsored fees.
 - [x] Phone app: tickets stay on the device. Proving can be local too.

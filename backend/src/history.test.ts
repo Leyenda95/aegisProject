@@ -1,0 +1,120 @@
+// Las fechas de compra de GET /history tras un reinicio, con el indexer de
+// mentira: la suscripción (graphql-ws) y las consultas HTTP (fetch).
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { ContractState } from '@midnight-ntwrk/compact-runtime';
+import { Color, SizeScale, Subcategory } from '../../contract/managed/aegis/contract/index.js';
+import { AegisSimulator } from '../../contract/simulator.js';
+import { getAdminKey, getStoreKey, getStorePublicKey, newReceipt } from './contract.js';
+import { readHistory } from './history.js';
+import { COUNTER_FIELDS, serializeSnapshots, type Snapshot } from './series.js';
+import type { AegisState } from './contract.js';
+
+// Lo que la suscripción del indexer emite a quien se suscriba desde un bloque.
+const indexer = vi.hoisted(() => ({
+  actions: [] as { state: string; transaction: { block: { height: number; timestamp: number } } }[],
+}));
+
+vi.mock('graphql-ws', () => ({
+  createClient: () => ({
+    subscribe: (
+      payload: { variables: { offset: { height: number } } },
+      sink: { next: (m: { data: unknown }) => void },
+    ) => {
+      const from = payload.variables.offset.height;
+      for (const action of indexer.actions.filter((a) => a.transaction.block.height >= from)) {
+        sink.next({ data: { contractActions: action } });
+      }
+      return () => {};
+    },
+    dispose: async () => {},
+  }),
+}));
+
+const HISTORY_FILE = `.history-${process.env['MIDNIGHT_NETWORK'] ?? 'local'}-experimental.json`;
+const ANA = new Uint8Array(32).fill(10);
+const ZERO = Object.fromEntries(COUNTER_FIELDS.map((f) => [f, 0n])) as AegisState;
+
+beforeAll(() => {
+  process.chdir(mkdtempSync(path.join(tmpdir(), 'aegis-history-test-')));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  indexer.actions = [];
+});
+
+/** Estado serializado (hex) de un contrato con una compra de 3 pares de zapatos que comparte la fecha. */
+async function stateWithDatedPurchase(): Promise<string> {
+  const sim = await AegisSimulator.deploy(getAdminKey());
+  await sim.asAdmin(getAdminKey()).registerStore(getStorePublicKey('a'));
+  const receipt = newReceipt('a', [
+    { subcategory: Subcategory.footwear, qty: 3n, amount: 8999n, color: Color.blue, sizeScale: SizeScale.shoe, size: 42n },
+  ]);
+  await sim.asStore(getStoreKey('a'), receipt).attestReceipt();
+  await sim.asBuyer(receipt, ANA).submitPurchase({ shareAmount: false, shareDate: true, ageBand: 0n, avgBand: 0n });
+  const contractState = new ContractState();
+  contractState.data = (sim as unknown as { state: ContractState['data'] }).state;
+  return Buffer.from(contractState.serialize()).toString('hex');
+}
+
+/** Historial guardado de un reinicio, con un snapshot por bloque. */
+function saveHistory(contractAddress: string, heights: number[]): void {
+  const snapshots: Snapshot[] = heights.map((height) => ({ height, timestamp: Date.now() - 60_000, state: ZERO, seeded: ZERO, exact: true }));
+  writeFileSync(HISTORY_FILE, serializeSnapshots(contractAddress, snapshots));
+}
+
+/** El indexer por HTTP: el último bloque del contrato y, si se pide, su estado. Cuenta las veces que se pide el estado. */
+function stubIndexerHttp(latestHeight: number, state: string): { stateReads: number } {
+  const calls = { stateReads: 0 };
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => {
+    if (init.body.includes('{ state }')) {
+      calls.stateReads++;
+      return new Response(JSON.stringify({ data: { contractAction: { state } } }));
+    }
+    return new Response(JSON.stringify({ data: { contractAction: { transaction: { block: { height: latestHeight } } } } }));
+  }));
+  return calls;
+}
+
+const INDEXER = { indexer: 'http://indexer.test/graphql', indexerWS: 'ws://indexer.test/graphql' };
+
+describe('fechas de compra tras un reinicio', () => {
+  it('la suscripción vuelve a traer el último bloque guardado, y de él salen las fechas', async () => {
+    const state = await stateWithDatedPurchase();
+    saveHistory('c1', [1, 2, 3]);
+    indexer.actions = [{ state, transaction: { block: { height: 3, timestamp: Date.now() - 60_000 } } }];
+    const http = stubIndexerHttp(3, state);
+
+    const history = await readHistory(INDEXER, 'c1', '7d', 5_000);
+    expect(history?.dates?.current.total).toBe('3');
+    expect(http.stateReads).toBe(0);
+  });
+
+  it('sin ninguna transacción recibida, lee el estado actual del indexer una sola vez', async () => {
+    const state = await stateWithDatedPurchase();
+    // El indexer va por detrás del fichero: se da por cargado sin recibir nada.
+    saveHistory('c2', [1, 2, 3]);
+    const http = stubIndexerHttp(2, state);
+
+    const history = await readHistory(INDEXER, 'c2', '7d', 5_000);
+    expect(history?.dates?.current.total).toBe('3');
+    expect((await readHistory(INDEXER, 'c2', '7d', 5_000))?.dates?.current.total).toBe('3');
+    expect(http.stateReads).toBe(1);
+  });
+
+  it('un estado que no se puede leer se recuerda: ni se vuelve a deshacer ni a avisar', async () => {
+    saveHistory('c3', [1, 2, 3]);
+    // Un estado sin los campos de Aegis: unitsByDay no está.
+    const empty = Buffer.from(new ContractState().serialize()).toString('hex');
+    stubIndexerHttp(2, empty);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    expect((await readHistory(INDEXER, 'c3', '7d', 5_000))?.dates).toBeNull();
+    expect((await readHistory(INDEXER, 'c3', '7d', 5_000))?.dates).toBeNull();
+    expect(log.mock.calls.filter(([m]) => String(m).includes('unitsByDay'))).toHaveLength(1);
+  });
+});

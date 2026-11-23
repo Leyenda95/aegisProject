@@ -5,6 +5,9 @@ import { submitSignal, explainTxError, type ReceiptJSON } from '../lace.ts';
 import { decodeReceiptFromQr, isReceiptJSON } from '../receiptCodec.ts';
 import { addReceipt, markPublished, useVault } from '../vault.ts';
 import { useShareDefaults } from '../sharePrefs.ts';
+import { useAge } from '../account.ts';
+import { averageTicketBand } from '../signalShare.ts';
+import type { SignalArgs } from '../../../contract/signal.ts';
 import QrScanner from './QrScanner.tsx';
 import RedactedTicket, { type PublishProgressState } from './RedactedTicket.tsx';
 import UserPhone from './UserPhone.tsx';
@@ -69,6 +72,7 @@ export default function UserView({ lang, variant = 'demo', goToContributeSignal 
   const { confirming: confirmingMsg } = useTx();
   const vault = useVault();
   const shareDefaults = useShareDefaults();
+  const age = useAge();
   const reportFlow = useReportFlow();
 
   const [scanning, setScanning] = useState(false);
@@ -128,14 +132,14 @@ export default function UserView({ lang, variant = 'demo', goToContributeSignal 
     }
   }
 
-  async function handlePublish() {
+  async function handlePublish(share: SignalArgs) {
     if (needsLace || !open || confirmingMsg || localProofBlocked || publishing) return;
     const receipt = open;
     setPublication({ receipt, before: receiptCounters(receipt, state), step: 'proving', signed: false, sponsored: false, error: null });
     const update = (patch: Partial<Publication>) =>
       setPublication(p => (p && p.receipt.nonce === receipt.nonce ? { ...p, ...patch } : p));
     try {
-      const paidBySponsor = await submitSignal(lace, receipt, lang, {
+      const paidBySponsor = await submitSignal(lace, receipt, share, lang, {
         localProof, sponsored, contractAddress,
         onSigning: () => update({ step: 'signing', signed: true }),
       });
@@ -208,7 +212,7 @@ export default function UserView({ lang, variant = 'demo', goToContributeSignal 
         onScan={() => { setScanError(null); setScanning(true); }}
         messages={messages}
         offers={<OffersPanel lang={lang} entries={vault} localProof={localProof} localProofBlocked={localProofBlocked} />}
-        privacy={<PrivacyPanel lang={lang} count={vault.length} proofPicker={proofPicker} />}
+        privacy={<PrivacyPanel lang={lang} count={vault.length} age={age} proofPicker={proofPicker} />}
         purchaseExtra={receipt => (
           <StoreReview lang={lang} receipt={receipt} localProof={localProof} localProofBlocked={localProofBlocked} />
         )}
@@ -224,7 +228,9 @@ export default function UserView({ lang, variant = 'demo', goToContributeSignal 
           key={open.nonce}
           lang={lang}
           receipt={open}
-          onConfirm={() => void handlePublish()}
+          onConfirm={share => void handlePublish(share)}
+          age={age}
+          avgBand={averageTicketBand(vault.map(e => e.receipt), open)}
           onCancel={closeSheet}
           confirmDisabled={!!confirmingMsg || localProofBlocked || publishing}
           initialShare={shareDefaults}

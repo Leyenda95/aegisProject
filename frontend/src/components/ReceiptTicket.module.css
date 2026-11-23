@@ -235,6 +235,14 @@
   color: var(--price);
 }
 
+/* Si lo demuestra el recibo o solo lo declara el cliente. */
+.shareMark {
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--ink-faint);
+}
+
 .panel {
   display: flex;
   flex-direction: column;

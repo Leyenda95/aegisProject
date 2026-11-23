@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { Color, pureCircuits, SizeScale, StoreRule, Subcategory } from '../../contract/managed/aegis/contract/index.js';
 import { buildCondition, buildReward } from '../../contract/offer.js';
 import { buildReceipt, MAX_LINE_QTY, MAX_RECEIPT_QTY, receiptToJSON, type ReceiptJSON } from '../../contract/receipt.js';
+import { NOTHING_SHARED } from '../../contract/signal.js';
 import {
-  RequestError, MAX_STORE_PROFILE,
+  RequestError, MAX_RECEIPT_TIMESTAMP, MAX_STORE_PROFILE,
   parseApplyRequest, parseAttestRequest, parseCampaignRequest, parseCouponStatusQuery, parseInsightsQuery, parseRedeemRequest,
-  parseOfferProposal, parseRegisterStoreRequest, parseReviewRequest, parseSeedRequest, parseSignalRequest,
+  parseOfferProposal, parseReceiptStatusQuery, parseRegisterStoreRequest, parseReviewRequest, parseSeedRequest, parseSignalRequest,
 } from './requests.js';
 
 const HEX_A = 'ab'.repeat(32);
@@ -209,6 +210,63 @@ describe('parseSignalRequest', () => {
     const receipt = receiptWith((r) => { r.lines[0].amount = 'secreto-123'; });
     expect(() => parseSignalRequest({ ...body, receipt })).toThrow(/^(?!.*secreto-123)/);
   });
+
+  it('sin share no comparte nada más que los productos', () => {
+    expect(parseSignalRequest(body).share).toEqual(NOTHING_SHARED);
+  });
+
+  it('lee lo que el cliente elige compartir', () => {
+    const share = { shareAmount: true, shareDate: false, ageBand: 6, avgBand: 5 };
+    expect(parseSignalRequest({ ...body, share }).share).toEqual({ shareAmount: true, shareDate: false, ageBand: 6n, avgBand: 5n });
+  });
+
+  it.each<[string, unknown, string]>([
+    ['share que no es un objeto', true, 'Invalid share'],
+    ['share null', null, 'Invalid share'],
+    ['shareAmount que no es booleano', { shareAmount: 1, shareDate: false, ageBand: 0, avgBand: 0 }, 'shareAmount'],
+    ['shareDate que falta', { shareAmount: false, ageBand: 0, avgBand: 0 }, 'shareDate'],
+    ['tramo de edad 7', { shareAmount: false, shareDate: false, ageBand: 7, avgBand: 0 }, 'ageBand'],
+    ['tramo de edad negativo', { shareAmount: false, shareDate: false, ageBand: -1, avgBand: 0 }, 'ageBand'],
+    ['tramo de ticket medio 6', { shareAmount: false, shareDate: false, ageBand: 0, avgBand: 6 }, 'avgBand'],
+    ['tramo de ticket medio con decimales', { shareAmount: false, shareDate: false, ageBand: 0, avgBand: 2.5 }, 'avgBand'],
+  ])('rechaza %s con un 400 que nombra el campo', (_name, share, field) => {
+    expect(() => parseSignalRequest({ ...body, share })).toThrow(RequestError);
+    expect(() => parseSignalRequest({ ...body, share })).toThrow(field);
+  });
+
+  it('el error de share no repite el valor', () => {
+    const share = { shareAmount: false, shareDate: false, ageBand: 4321, avgBand: 0 };
+    expect(() => parseSignalRequest({ ...body, share })).toThrow(/^(?!.*4321)/);
+  });
+
+  it('acepta un recibo fechado hasta el 1-1-2100 y rechaza uno posterior sin repetir la fecha', () => {
+    const max = MAX_RECEIPT_TIMESTAMP.toString();
+    expect(parseSignalRequest({ ...body, receipt: receiptWith((r) => { r.timestamp = max; }) }).receipt.timestamp)
+      .toBe(MAX_RECEIPT_TIMESTAMP);
+    // Un día que no cabe en 32 bits haría fallar al runtime con la fecha en el mensaje.
+    const far = (2n ** 32n * 86_400_000n).toString();
+    for (const timestamp of [(MAX_RECEIPT_TIMESTAMP + 1n).toString(), far]) {
+      const receipt = receiptWith((r) => { r.timestamp = timestamp; });
+      expect(() => parseSignalRequest({ ...body, receipt })).toThrow('Invalid receipt: timestamp');
+      expect(() => parseSignalRequest({ ...body, receipt })).toThrow(new RegExp(`^(?!.*${timestamp})`));
+    }
+  });
+});
+
+describe('parseReceiptStatusQuery', () => {
+  const q = (query: string) => parseReceiptStatusQuery(new URLSearchParams(query));
+
+  it('por el sello o por el anulador, nunca los dos', () => {
+    expect(q(`commitment=${HEX_A}`)).toEqual({ commitment: bytes(HEX_A) });
+    expect(q(`nullifier=${HEX_B}`)).toEqual({ nullifier: bytes(HEX_B) });
+    expect(() => q(`commitment=${HEX_A}&nullifier=${HEX_B}`)).toThrow(RequestError);
+  });
+
+  it.each(['', 'commitment=', 'nullifier=abcd', `commitment=${HEX_A}00`, `nullifier=${'zz'.repeat(32)}`, 'other=1'])(
+    'rechaza %j', (query) => {
+      expect(() => q(query)).toThrow(RequestError);
+    },
+  );
 });
 
 describe('parseCampaignRequest', () => {
@@ -391,21 +449,40 @@ describe('parseOfferProposal', () => {
 });
 
 describe('parseSeedRequest', () => {
-  const SEED_FIELDS = [
+  const PRODUCT_FIELDS = [
     'mobile', 'tablet', 'computer', 'camera', 'audio', 'gaming',
     'shoes', 'tops', 'bottoms', 'accessories', 'outerwear',
     'groceries', 'restaurant', 'cafes', 'fastfood', 'localshops',
     'equipment', 'clothing', 'footwear', 'supplements',
     'furniture', 'appliances', 'decor', 'tools', 'other',
   ];
+  const SHARED_FIELDS = [
+    'ticketsUnder20', 'tickets20to50', 'tickets50to100', 'tickets100to300', 'ticketsOver300',
+    'buysSunday', 'buysMonday', 'buysTuesday', 'buysWednesday', 'buysThursday', 'buysFriday', 'buysSaturday',
+    'age18to24', 'age25to34', 'age35to44', 'age45to54', 'age55to64', 'age65plus',
+    'avgUnder20', 'avg20to50', 'avg50to100', 'avg100to300', 'avgOver300',
+  ];
+  const SEED_FIELDS = [...PRODUCT_FIELDS, ...SHARED_FIELDS];
   const SEED = Object.fromEntries(SEED_FIELDS.map((k) => [k, 2]));
   const message = (body: unknown) => {
     try { parseSeedRequest(body); } catch (err) { return err instanceof RequestError ? err.message : 'otro error'; }
     return 'sin error';
   };
 
-  it('devuelve los 25 campos, sin los que sobran', () => {
+  it('devuelve los 48 campos, sin los que sobran', () => {
+    expect(SEED_FIELDS).toHaveLength(48);
     expect(parseSeedRequest({ ...SEED, extra: 7 })).toEqual(SEED);
+  });
+
+  it('lo compartido acepta hasta 65535 en cada campo y no suma al total de productos', () => {
+    const shared = Object.fromEntries(SHARED_FIELDS.map((k) => [k, 65_535]));
+    expect(parseSeedRequest({ ...SEED, ...shared, mobile: 65_535 - 2 * 24 }).avgOver300).toBe(65_535);
+  });
+
+  it.each(['ticketsOver300', 'buysSunday', 'buysSaturday', 'age65plus', 'avgUnder20'])('rechaza %s fuera de rango o que falta', (field) => {
+    expect(message({ ...SEED, [field]: 65_536 })).toBe(`Invalid ${field}`);
+    expect(message({ ...SEED, [field]: -1 })).toBe(`Invalid ${field}`);
+    expect(message({ ...SEED, [field]: undefined })).toBe(`Invalid ${field}`);
   });
 
   it('acepta 0 y 65535 si las sumas caben', () => {

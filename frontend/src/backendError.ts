@@ -40,6 +40,45 @@ export async function requestError(r: Response, fallback?: string): Promise<Requ
 /** El texto traducido de un error del backend con código conocido, o undefined. */
 export function backendErrorText(e: unknown, lang: Lang): string | undefined {
   const code = e instanceof RequestError ? e.code : undefined;
-  const texts: Record<string, string> = T[lang].backendErrors;
+  // RETRY_SIGNAL no tiene texto propio: normalmente se reintenta sin avisar
+  // (ver retryIfOvertaken), y si aun así llega aquí, el error de envío de siempre.
+  const texts: Record<string, string> = { ...T[lang].backendErrors, RETRY_SIGNAL: T[lang].sendSignalError };
   return code !== undefined && Object.prototype.hasOwnProperty.call(texts, code) ? texts[code] : undefined;
+}
+
+/**
+ * El patrocinio rechazó una transacción probada en este equipo (señal,
+ * aplicar a una oferta o reseña) porque otra cambió antes el estado del
+ * contrato: hay que volver a probarla.
+ */
+export function isRetrySignal(e: unknown): boolean {
+  return e instanceof RequestError && e.code === 'RETRY_SIGNAL';
+}
+
+// Antes de volver a probar, lo que tarda un bloque: así el estado que se
+// pide ya trae la transacción que se adelantó (lo mismo espera el backend).
+export const RETRY_SIGNAL_DELAY_MS = 6_000;
+
+/**
+ * Prueba y envía (`attempt`, que pide de nuevo el estado del contrato cada
+ * vez) y, si otra transacción se adelantó, lo repite una vez sin avisar. Si
+ * vuelve a pasar, falla con `failText`, el error de siempre de esa acción.
+ */
+export async function retryIfOvertaken<R>(
+  attempt: () => Promise<R>,
+  failText: string,
+  delayMs = RETRY_SIGNAL_DELAY_MS,
+): Promise<R> {
+  try {
+    return await attempt();
+  } catch (e) {
+    if (!isRetrySignal(e)) throw e;
+  }
+  await new Promise(resolve => setTimeout(resolve, delayMs));
+  try {
+    return await attempt();
+  } catch (again) {
+    if (isRetrySignal(again)) throw new Error(failText);
+    throw again;
+  }
 }

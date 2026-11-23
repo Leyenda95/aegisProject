@@ -1,5 +1,6 @@
 import type { AegisState } from './contract.js';
-import type { PeriodStates, TimeRange } from './history.js';
+import type { PeriodStates, PurchaseDates, TimeRange } from './history.js';
+import { SUBCATEGORY_FIELDS, purchaseDayStart } from './series.js';
 import { PROPOSAL_DISCOUNT, parseOfferProposal, type OfferProposal } from './requests.js';
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
@@ -69,6 +70,108 @@ ${l.home.toUpperCase()} (${s(state.signalsHome)} ${l.signals}):
 
 ${l.other.toUpperCase()}: ${s(state.signalsOther)} ${l.signals}
 `.trim();
+}
+
+/**
+ * Lo que los clientes eligen compartir además de los productos, por
+ * familias. Cada compra suma como mucho uno en cada familia, y solo si el
+ * cliente la comparte: las familias no suman lo mismo entre sí ni lo mismo
+ * que los productos (que cuentan unidades).
+ */
+const SHARED_LABELS = {
+  en: {
+    title: 'WHAT SHOPPERS CHOSE TO SHARE (whole Aegis network, all product categories together; purchases, not units; each purchase counts once per group and only if the shopper chose to share it)',
+    amount: 'Ticket amount, proven from the receipt sealed by the store',
+    weekday: 'Day of the week, proven from the sealed receipt',
+    age: 'Age, declared by the shopper and NOT verified',
+    average: "Shopper's average ticket, declared by the shopper and NOT verified",
+    amounts: ['under 20 EUR', '20 to 50 EUR', '50 to 100 EUR', '100 to 300 EUR', '300 EUR or more'],
+    weekdays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+    ages: ['18 to 24', '25 to 34', '35 to 44', '45 to 54', '55 to 64', '65 or older'],
+  },
+  es: {
+    title: 'LO QUE LOS CLIENTES ELIGIERON COMPARTIR (toda la red Aegis, todas las categorías juntas; compras, no unidades; cada compra cuenta una vez por grupo y solo si el cliente eligió compartirlo)',
+    amount: 'Importe del ticket, demostrado con el recibo sellado por la tienda',
+    weekday: 'Día de la semana, demostrado con el recibo sellado',
+    age: 'Edad, declarada por el cliente y NO verificada',
+    average: 'Ticket medio del cliente, declarado por el cliente y NO verificado',
+    amounts: ['menos de 20 EUR', '20 a 50 EUR', '50 a 100 EUR', '100 a 300 EUR', '300 EUR o más'],
+    weekdays: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'],
+    ages: ['18 a 24', '25 a 34', '35 a 44', '45 a 54', '55 a 64', '65 o más'],
+  },
+};
+
+/** Las cinco distribuciones de lo compartido, siempre de toda la red (también con sector). */
+export function buildSharedDescription(state: AegisState, lang = 'en'): string {
+  const l = SHARED_LABELS[lang as keyof typeof SHARED_LABELS] ?? SHARED_LABELS.en;
+  const row = (title: string, labels: readonly string[], counts: readonly bigint[]) =>
+    `${title}:\n  ${labels.map((label, i) => `${label}: ${counts[i]!.toString()}`).join(' | ')}`;
+  return [
+    l.title,
+    row(l.amount, l.amounts, [state.ticketsUnder20, state.tickets20to50, state.tickets50to100, state.tickets100to300, state.ticketsOver300]),
+    row(l.weekday, l.weekdays, [
+      state.buysMonday, state.buysTuesday, state.buysWednesday, state.buysThursday,
+      state.buysFriday, state.buysSaturday, state.buysSunday,
+    ]),
+    row(l.age, l.ages, [state.age18to24, state.age25to34, state.age35to44, state.age45to54, state.age55to64, state.age65plus]),
+    row(l.average, l.amounts, [state.avgUnder20, state.avg20to50, state.avg50to100, state.avg100to300, state.avgOver300]),
+  ].join('\n\n');
+}
+
+const DATE_LABELS = {
+  en: {
+    title: 'UNITS BY PURCHASE DATE in this period (only purchases whose shoppers chose to share the date, proven from the sealed receipt; counted on the day of the purchase, not the day it was shared; the most recent days can still grow because a purchase can be shared later)',
+    byProduct: 'By product',
+    byDay: 'By day',
+    byDayAll: 'By day, all product categories together',
+    none: 'none',
+  },
+  es: {
+    title: 'UNIDADES POR FECHA DE COMPRA en este periodo (solo las compras cuyos clientes eligieron compartir la fecha, demostrada con el recibo sellado; cuentan el día de la compra, no el día en que se compartió; los últimos días aún pueden crecer porque una compra se puede compartir más tarde)',
+    byProduct: 'Por producto',
+    byDay: 'Por día',
+    byDayAll: 'Por día, todas las categorías de producto juntas',
+    none: 'ninguna',
+  },
+};
+
+/** Contador de productos (signalsShoes) a su clave en LABELS (shoes). */
+const subcategoryKey = (field: string) => field.slice('signals'.length).toLowerCase() as keyof typeof LABELS.en;
+
+/**
+ * Lo comprado por fecha de compra en el periodo: por producto (con sector,
+ * solo los suyos, como el resto de productos) y por día, de toda la red con
+ * sector o sin él (como lo compartido). Los días sin compras no se listan.
+ */
+export function buildDatesDescription(dates: PurchaseDates, lang: string, sector: string | null): string {
+  const l = LABELS[lang as keyof typeof LABELS] ?? LABELS.en;
+  const d = DATE_LABELS[lang as keyof typeof DATE_LABELS] ?? DATE_LABELS.en;
+  const { current } = dates;
+  const allowed = sector && SECTOR_SUBCATS[sector] ? new Set<string>(SECTOR_SUBCATS[sector].subcats) : null;
+  const products = SUBCATEGORY_FIELDS
+    .filter((f) => current.units[f] !== undefined && (!allowed || allowed.has(subcategoryKey(f))))
+    .map((f) => `${l[subcategoryKey(f)]}: ${current.units[f]}`);
+  const fmt = new Intl.DateTimeFormat(lang === 'es' ? 'es-ES' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Etc/GMT-1' });
+  const days = current.daily
+    .map((units, i) => ({ units, day: current.firstDay + i }))
+    .filter((e) => e.units > 0)
+    .map((e) => `${fmt.format(purchaseDayStart(e.day))}: ${e.units}`);
+  return [
+    d.title,
+    `${d.byProduct}:\n  ${products.length ? products.join(' | ') : d.none}`,
+    `${allowed ? d.byDayAll : d.byDay}:\n  ${days.length ? days.join(' | ') : d.none}`,
+  ].join('\n\n');
+}
+
+/**
+ * Todo lo que ve el modelo de un periodo: los productos (con sector, solo
+ * los suyos) y, aparte, lo compartido, que es de toda la red.
+ */
+export function describeState(state: AegisState, lang: string, sector: string | null): string {
+  const products = sector && SECTOR_SUBCATS[sector]
+    ? buildSectorStateDescription(state, lang, sector)
+    : buildStateDescription(state, lang);
+  return `${products}\n\n${buildSharedDescription(state, lang)}`;
 }
 
 async function callClaude(systemPrompt: string, userMessage: string, schema: object): Promise<string> {
@@ -329,14 +432,13 @@ export async function generateInsights(period: PeriodStates, storeProfile?: stri
       .sort((a, b) => b.count - a.count);
     const trendingData = sorted.map(e => `${e.name}: ${e.count}`).join('\n');
     trendingRule = `trending: use EXACTLY these entries in this exact order (already sorted for you):\n${trendingData}\nCopy them verbatim into the JSON array. Do NOT add or remove entries.`;
-    stateDescription = buildSectorStateDescription(state, lang, sector);
-    if (period.previous) previousDescription = buildSectorStateDescription(period.previous, lang, sector);
-    scopeRule = `\n- This store only sells ${l[sector as keyof typeof l]}. The data above is the only category you have, do not mention or compare it against other product categories.`;
+    scopeRule = `\n- This store only sells ${l[sector as keyof typeof l]}. The product numbers above are the only category you have, do not mention or compare it against other product categories. The shopper profile figures (ticket amount, day, age, average ticket) are NOT specific to ${l[sector as keyof typeof l]}, they mix all categories: use them only as general context about shoppers and never present them as figures of this sector.`;
   } else {
     trendingRule = `trending: list the top 6 subcategories by signal count (highest first). Format: "Name: N".`;
-    stateDescription = buildStateDescription(state, lang);
-    if (period.previous) previousDescription = buildStateDescription(period.previous, lang);
   }
+  stateDescription = describeState(state, lang, sector);
+  if (period.dates) stateDescription += `\n\n${buildDatesDescription(period.dates, lang, sector)}`;
+  if (period.previous) previousDescription = describeState(period.previous, lang, sector);
 
   // Sin periodo anterior comparable (ver PeriodStates) o sin compras en él no
   // hay con qué comparar: mejor no darle un periodo vacío o una carga de demo
@@ -356,6 +458,7 @@ ${stateDescription}${comparison}
 Content rules:
 - summary: TWO or THREE short sentences, max 60 words in total. Start with the most important takeaway for this store, said plainly. Then add the context that explains it: what is pulling the demand, what is falling behind, or what is coming with the season. Talk about this period in plain words (for example "${RANGE_LABELS[period.range].es}" in Spanish), and if there is a comparison, say what is growing or dropping.
 - If there were very few or no purchases in this period, say so honestly and base the tips on the time of year instead of inventing trends.
+- The shopper profile figures only count the purchases whose shoppers chose to share that detail. Ticket amount, day of the week and purchase date are proven from the receipt the store sealed, so you can state them as facts. In the units by purchase date, the most recent days can still go up because shoppers can share a purchase days later: do not read a low figure for the last days as a drop. Age and average ticket are what shoppers say about themselves and nobody checks them: present them as what shoppers declare, never as verified facts. If a group has few or no purchases, do not draw conclusions from it.
 - ${trendingRule}
 - recommendations: exactly 3 tips, the ones with the most impact. Each one has:
   - title: a short action, 3 to 7 words, starting with a verb (e.g. "Pon las zapatillas a la vista").

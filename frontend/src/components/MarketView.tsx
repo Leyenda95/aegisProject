@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import NumberFlow from '@number-flow/react';
 import {
-  CATEGORIES, CATEGORY_LABELS, SUBCATEGORIES, SUBCATEGORY_LABELS,
-  type AegisState, type Category, type Change, type Lang, type TimeRange,
+  AGE_FIELDS, AMOUNT_FIELDS, AVG_FIELDS, CATEGORIES, CATEGORY_LABELS, SUBCATEGORIES, SUBCATEGORY_LABELS, WEEKDAY_FIELDS,
+  type AegisState, type Category, type Change, type History, type Lang, type TimeRange,
 } from '../api.ts';
-import { periodFigures } from '../periodFigures.ts';
+import { dateFigures, periodFigures, sharedFigures } from '../periodFigures.ts';
 import { T } from '../i18n.ts';
 import { cx } from '../cx.ts';
 import { useChain } from '../app/ChainProvider.tsx';
@@ -15,6 +15,7 @@ import TrendChart from './TrendChart.tsx';
 import { useTourFocus } from '../story/tourFocus.ts';
 import Delta from './Delta.tsx';
 import OffersBoard from './OffersBoard.tsx';
+import Sparkline from './Sparkline.tsx';
 import styles from './MarketView.module.css';
 
 const TIME_RANGES: TimeRange[] = ['7d', '30d', '90d', '365d'];
@@ -27,7 +28,11 @@ function subcategoryKey(sub: string): keyof AegisState {
 
 type FeedLine = { category: Category; subcategory: string; qty: number };
 
-/** Qué subcategorías y cuántas unidades trae una transacción (lo único que revela una señal). */
+/**
+ * Qué subcategorías y cuántas unidades trae una transacción. Una señal
+ * revela además lo que el cliente eligió compartir (tramos, día de la
+ * compra), que la cinta no enseña.
+ */
 function feedLines(change: Change): FeedLine[] {
   const lines: FeedLine[] = [];
   for (const category of CATEGORIES) {
@@ -103,10 +108,89 @@ function LiveFeed({ lang }: { lang: Lang }) {
   );
 }
 
+// Los días de la semana en el orden en que se leen (de lunes a domingo); el
+// número es su posición en WEEKDAY_FIELDS (0 domingo, como el contrato).
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+type SharedRow = { key: string; label: string; count: number; change: number | null };
+
+/** Un bloque de lo compartido: barras como las de las categorías, en el orden de sus tramos. */
+function SharedBlock({ lang, title, declared = false, rows, stale, children }: {
+  lang: Lang; title: string; declared?: boolean; rows: SharedRow[]; stale: boolean; children?: ReactNode;
+}) {
+  const t = T[lang];
+  const number = new Intl.NumberFormat(t.locale);
+  const max = Math.max(1, ...rows.map(r => r.count));
+  return (
+    <section className={styles.card}>
+      <div className={styles.cardHeader}>
+        <h3 className={styles.cardTitle}>{title}</h3>
+        {declared && <span className={styles.declared}>{t.marketDeclared}</span>}
+      </div>
+      <ul className={cx(styles.categoryList, stale && styles.stale)}>
+        {rows.map(row => (
+          <li key={row.key} className={styles.category}>
+            <span className={styles.categoryName}>{row.label}</span>
+            <span className={styles.barTrack}>
+              <span className={styles.bar} style={{ width: `${(row.count / max) * 100}%` }} />
+            </span>
+            <span className={styles.categoryValue}>{number.format(row.count)}</span>
+            <span className={styles.categoryChange}>
+              {row.change !== null && <Delta change={row.change} locale={t.locale} />}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * Lo que comparten los clientes además de los productos, en el periodo
+ * elegido: importe, días de compra (por día de la semana y por fecha de
+ * compra), y edad y ticket medio, que son declarados.
+ */
+function SharedBlocks({ lang, data, range, stale }: { lang: Lang; data: History; range: TimeRange; stale: boolean }) {
+  const t = T[lang];
+  const number = new Intl.NumberFormat(t.locale);
+  const rows = (figures: { field: string; count: number; change: number | null }[], labels: readonly string[]): SharedRow[] =>
+    figures.map((f, i) => ({ key: f.field, label: labels[i], count: f.count, change: f.change }));
+  const weekdays = sharedFigures(data, WEEKDAY_FIELDS);
+  const dates = dateFigures(data);
+  return (
+    <div className={styles.shared}>
+      <SharedBlock lang={lang} title={t.marketSpend} rows={rows(sharedFigures(data, AMOUNT_FIELDS), t.amountBands)} stale={stale} />
+      <SharedBlock
+        lang={lang} title={t.marketWhen} stale={stale}
+        rows={WEEK_ORDER.map(day => ({ key: weekdays[day].field, label: t.weekdays[day], count: weekdays[day].count, change: weekdays[day].change }))}
+      >
+        {dates && (
+          <div className={styles.byDate}>
+            <div>
+              <div className={styles.figureLabel}>{t.marketCurrentName[range]}</div>
+              <div className={styles.byDateFigure}>{number.format(dates.total)}</div>
+              {dates.change !== null && (
+                <div className={styles.comparison}>
+                  <Delta change={dates.change} locale={t.locale} /> {t.marketVsPrevious[range]}
+                </div>
+              )}
+            </div>
+            <Sparkline points={dates.daily} />
+          </div>
+        )}
+      </SharedBlock>
+      <SharedBlock lang={lang} title={t.marketAge} declared rows={rows(sharedFigures(data, AGE_FIELDS), t.ageBands)} stale={stale} />
+      <SharedBlock lang={lang} title={t.marketAvgTicket} declared rows={rows(sharedFigures(data, AVG_FIELDS), t.amountBands)} stale={stale} />
+    </div>
+  );
+}
+
 /**
  * Mercado: lo que cualquiera puede ver del agregado en la cadena. Actividad
  * por periodo (cifra, gráfica frente al periodo anterior y categorías) y, al
- * lado, las últimas señales en directo. Debajo, el catálogo de ofertas.
+ * lado, las últimas señales en directo. Debajo, lo que comparten los
+ * clientes (importe, días, edad y ticket medio) y el catálogo de ofertas.
  */
 export default function MarketView({ lang }: { lang: Lang }) {
   const t = T[lang];
@@ -198,6 +282,8 @@ export default function MarketView({ lang }: { lang: Lang }) {
 
         <LiveFeed lang={lang} />
       </div>
+
+      {data && <SharedBlocks lang={lang} data={data} range={range} stale={history.isPlaceholderData} />}
 
       <OffersBoard lang={lang} />
     </div>

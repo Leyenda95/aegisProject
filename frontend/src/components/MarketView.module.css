@@ -339,3 +339,41 @@
     grid-row: 2;
   }
 }
+
+/* Lo que comparten los clientes (SharedBlocks): cuatro tarjetas, de dos en dos. */
+.shared {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+/* "Declarado": edad y ticket medio no los demuestra ningún recibo. */
+.declared {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--ink-dim);
+}
+
+/* Unidades por fecha de compra del periodo, bajo los días de la semana. */
+.byDate {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.byDateFigure {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-bright);
+}
+
+@media (max-width: 859px) {
+  .shared { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Subcategory, StoreRule } from '../../contract/managed/aegis/contract/index.js';
-import { InsightsCache, insightsCacheKey, insightsFromModel, type MarketInsights } from './agent.js';
+import {
+  InsightsCache, buildDatesDescription, buildSharedDescription, describeState, insightsCacheKey, insightsFromModel,
+  type MarketInsights,
+} from './agent.js';
+import type { AegisState } from './contract.js';
+import { ZERO_COUNTERS, dayUnitsFrom, purchaseDates, purchaseDayOf } from './series.js';
 
 const OFFER = { boughtSubcategory: 'decor', where: 'other', offerSubcategory: null, discount: 10 };
 const rec = (offer: unknown) => ({ title: 'Haz algo', detail: 'Porque sí.', offer });
@@ -95,5 +100,64 @@ describe('InsightsCache', () => {
     expect(cache.get('a', 3)).toBeUndefined();
     expect(cache.get('b', 3)).toBeDefined();
     expect(cache.get('c', 3)).toBeDefined();
+  });
+});
+
+describe('describeState', () => {
+  const STATE: AegisState = {
+    ...ZERO_COUNTERS,
+    signalsFashion: 9n, signalsShoes: 9n, signalsElectronics: 4n, signalsMobile: 4n, totalSignals: 13n,
+    ticketsUnder20: 11n, tickets50to100: 12n, buysSaturday: 13n, buysMonday: 14n, age25to34: 15n, avg20to50: 16n,
+  };
+
+  it('añade las cinco distribuciones de lo compartido con sus cifras', () => {
+    const text = describeState(STATE, 'en', null);
+    for (const n of ['11', '12', '13', '14', '15', '16']) expect(text).toContain(`: ${n}`);
+    expect(text).toContain('Saturday: 13');
+    expect(text).toContain('Monday: 14');
+    expect(text).toContain('25 to 34: 15');
+  });
+
+  it('dice qué está demostrado con el recibo y qué lo declara el cliente sin verificar', () => {
+    const text = buildSharedDescription(STATE, 'en');
+    expect(text).toMatch(/Ticket amount, proven from the receipt sealed by the store/);
+    expect(text).toMatch(/Day of the week, proven/);
+    expect(text).not.toMatch(/Time of day/);
+    expect(text).toMatch(/Age, declared by the shopper and NOT verified/);
+    expect(text).toMatch(/average ticket, declared by the shopper and NOT verified/);
+    expect(buildSharedDescription(STATE, 'es')).toMatch(/Edad, declarada por el cliente y NO verificada/);
+  });
+
+  it('con sector, los productos son solo los suyos y lo compartido sigue siendo de toda la red', () => {
+    const text = describeState(STATE, 'es', 'fashion');
+    expect(text).toContain('MODA (9 señales)');
+    expect(text).not.toContain('ELECTRÓNICA');
+    expect(text).not.toContain('Móvil');
+    expect(text).toMatch(/toda la red Aegis, todas las categorías juntas/);
+    expect(text).toContain('Sábado: 13');
+  });
+});
+
+describe('buildDatesDescription', () => {
+  // Lunes 23-11-2026 a mediodía.
+  const NOW = Date.UTC(2026, 10, 23, 12);
+  const TODAY = purchaseDayOf(NOW);
+  const key = (day: number, sub: number) => BigInt(day) * 32n + BigInt(sub);
+  const dates = purchaseDates(dayUnitsFrom([
+    [key(TODAY, Subcategory.footwear), 3n], [key(TODAY - 2, Subcategory.mobile), 5n],
+  ], TODAY), '7d', NOW);
+
+  it('da las unidades por producto y por día, y avisa de que los últimos días aún crecen', () => {
+    const text = buildDatesDescription(dates, 'en', null);
+    expect(text).toContain('Mobile: 5 | Footwear: 3');
+    expect(text).toContain('Sat 21 Nov: 5 | Mon 23 Nov: 3');
+    expect(text).toMatch(/can still grow/);
+  });
+
+  it('con sector, solo sus productos y los días de todas las categorías juntas', () => {
+    const text = buildDatesDescription(dates, 'es', 'sports');
+    expect(text).toContain('Calzado deportivo: 3');
+    expect(text).not.toContain('Móvil');
+    expect(text).toMatch(/todas las categorías de producto juntas/);
   });
 });

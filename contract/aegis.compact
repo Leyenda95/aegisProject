@@ -1,6 +1,8 @@
 pragma language_version >= 0.20;
 import CompactStandardLibrary;
 
+// Como mucho 32 valores: la clave de unitsByDay es día * 32 + subcategoría
+// y dos claves no pueden coincidir mientras la subcategoría sea menor que 32.
 export enum Subcategory {
   // Electronics
   mobile, tablet, computer, camera, audio, gaming,
@@ -157,7 +159,15 @@ export ledger isSeeded: Counter;
 // con un sello ya publicado antes de revelar categoría/subcategoría.
 export sealed ledger admin: Bytes<32>;
 export ledger registeredStores: HistoricMerkleTree<10, Bytes<32>>;
-export ledger sealedReceipts: Set<Bytes<32>>;
+// Sellos en un árbol: insertar no enseña el sello y la señal demuestra que
+// el suyo está sin decir cuál es. Desde fuera no hay un enlace exacto entre
+// sellado y señal, pero queda la correlación estadística: el momento de
+// cada transacción (y shareDate lo acota más), la forma de la cesta que
+// publica la señal y, para la tienda que vendió, el anulador, que ella sí
+// sabe calcular (ver receiptNullifier).
+// Profundidad 20, como los créditos (uno por compra).
+export ledger sealedReceipts: HistoricMerkleTree<20, Bytes<32>>;
+// Anuladores de los recibos ya publicados (ver receiptNullifier), no sus sellos.
 export ledger usedReceipts: Set<Bytes<32>>;
 
 // Créditos: lo insertado en el árbol queda oculto y la prueba de
@@ -176,6 +186,53 @@ export ledger redeemedCoupons: Set<Bytes<32>>;
 export ledger reviewed: Set<Bytes<32>>;
 export ledger storeReviews: Map<Bytes<32>, Counter>;
 export ledger storeStars: Map<Bytes<32>, Counter>;
+
+// --- Lo que el cliente elige compartir además de los productos ---
+//
+// Cada señal suma como mucho uno en cada familia, y nada en las que el
+// cliente no comparte. Importe y fecha salen del recibo sellado y se
+// calculan dentro de la prueba; edad y ticket medio los declara el cliente
+// y no se demuestran.
+//
+// Tickets por tramo de importe total (demostrado con el recibo).
+export ledger ticketsUnder20: Counter;
+export ledger tickets20to50: Counter;
+export ledger tickets50to100: Counter;
+export ledger tickets100to300: Counter;
+export ledger ticketsOver300: Counter;
+// Compras por día de la semana, en hora fija UTC+1 (demostrado con el recibo).
+export ledger buysSunday: Counter;
+export ledger buysMonday: Counter;
+export ledger buysTuesday: Counter;
+export ledger buysWednesday: Counter;
+export ledger buysThursday: Counter;
+export ledger buysFriday: Counter;
+export ledger buysSaturday: Counter;
+// Compras por tramo de edad (declarado por el cliente, sin demostrar).
+export ledger age18to24: Counter;
+export ledger age25to34: Counter;
+export ledger age35to44: Counter;
+export ledger age45to54: Counter;
+export ledger age55to64: Counter;
+export ledger age65plus: Counter;
+// Compras por tramo de ticket medio del cliente (declarado, sin demostrar).
+export ledger avgUnder20: Counter;
+export ledger avg20to50: Counter;
+export ledger avg50to100: Counter;
+export ledger avg100to300: Counter;
+export ledger avgOver300: Counter;
+// Unidades por día de compra y subcategoría, solo de quien comparte la
+// fecha. Clave: día * 32 + subcategoría, con el día contado desde el
+// 1-1-1970 en hora fija UTC+1 (ver dayKey en signal.ts). El día es el de
+// la compra, no el de la señal.
+export ledger unitsByDay: Map<Uint<64>, Counter>;
+
+// Cociente de la fecha entre un día y entre una semana: Compact no divide,
+// así que lo aporta quien prueba y el circuito lo comprueba multiplicando.
+witness getPurchaseDay(): Uint<32>;
+witness getPurchaseWeek(): Uint<32>;
+// Ruta del sello del recibo en el árbol; el circuito la ata a su hoja.
+witness getSealPath(leaf: Bytes<32>): MerkleTreePath<20, Bytes<32>>;
 
 // Clave secreta de quien actúa como admin o como tienda.
 witness local_secret_key(): Bytes<32>;
@@ -300,7 +357,8 @@ circuit registeredStoreKey(): Bytes<32> {
 
 // Una tienda registrada sella un recibo, demostrando que pertenece al
 // árbol sin revelar cuál de las tiendas es, y que el recibo lleva su
-// propia identidad. Solo se publica el compromiso.
+// propia identidad. El compromiso entra en un árbol Merkle, que solo
+// publica el hash de la hoja.
 export circuit attestReceipt(): [] {
   const pk = registeredStoreKey();
   const receipt = getReceipt();
@@ -364,20 +422,135 @@ circuit bumpSubcategory(sub: Subcategory, q: Uint<16>): [] {
   }
 }
 
-export circuit submitPurchase(): [] {
+// Anulador del recibo: impide publicarlo dos veces. Sale del sello y del
+// nonce, así que va atado a ESTE recibo: otra tienda que conozca el nonce y
+// selle un recibo suyo con él obtiene otro sello y otro anulador, y no
+// puede bloquear la señal del cliente. Quien no tiene el recibo no puede
+// calcularlo ni unirlo con un sello concreto (no hay enlace exacto, solo la
+// correlación estadística de la nota de sealedReceipts). La tienda que
+// vendió sí lo calcula: puede reconocer la señal de su venta (riesgo
+// aceptado).
+// Sin prefijo de dominio y con dos elementos a propósito: un tercero
+// duplica la clave de submitPurchase. La separación es estructural: los
+// demás hashes de dos elementos empiezan por un prefijo fijo y aquí el
+// primero es un compromiso.
+export circuit receiptNullifier(r: Receipt): Bytes<32> {
+  return nullifierOf(receiptCommitment(r), r.nonce);
+}
+
+// submitPurchase ya tiene el sello calculado: así no lo calcula dos veces.
+circuit nullifierOf(commitment: Bytes<32>, nonce: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<2, Bytes<32>>>([commitment, nonce]);
+}
+
+// Importe de una línea, solo si es activa: el relleno no cuenta aunque
+// lleve importe.
+circuit activeAmount(r: Receipt, i: Uint<8>): Uint<64> {
+  return i < r.lineCount ? r.lines[i].amount : 0;
+}
+
+// Importe total del recibo en céntimos, sumando solo las líneas activas.
+export circuit ticketTotal(r: Receipt): Uint<128> {
+  return (activeAmount(r, 0) + activeAmount(r, 1) + activeAmount(r, 2) + activeAmount(r, 3)
+    + activeAmount(r, 4) + activeAmount(r, 5) + activeAmount(r, 6) + activeAmount(r, 7)) as Uint<128>;
+}
+
+// Tramo de un importe en céntimos: 1 (<20), 2 (20-50), 3 (50-100),
+// 4 (100-300), 5 (300 o más). El 0 queda para "no se comparte". Los mismos
+// cortes sirven para el ticket medio.
+export circuit amountBand(total: Uint<128>): Uint<8> {
+  return total < 2000 ? 1 : total < 5000 ? 2 : total < 10000 ? 3 : total < 30000 ? 4 : 5;
+}
+
+// Tramo del importe total de un recibo.
+export circuit ticketBucket(r: Receipt): Uint<8> {
+  return amountBand(ticketTotal(r));
+}
+
+// Los bump* reciben valores ya revelados y suben un solo contador.
+circuit bumpTicketBucket(b: Uint<8>): [] {
+  if (b == 1) { ticketsUnder20.increment(1); }
+  else if (b == 2) { tickets20to50.increment(1); }
+  else if (b == 3) { tickets50to100.increment(1); }
+  else if (b == 4) { tickets100to300.increment(1); }
+  else { ticketsOver300.increment(1); }
+}
+
+circuit bumpAvgBand(b: Uint<8>): [] {
+  if (b == 1) { avgUnder20.increment(1); }
+  else if (b == 2) { avg20to50.increment(1); }
+  else if (b == 3) { avg50to100.increment(1); }
+  else if (b == 4) { avg100to300.increment(1); }
+  else { avgOver300.increment(1); }
+}
+
+circuit bumpAgeBand(b: Uint<8>): [] {
+  if (b == 1) { age18to24.increment(1); }
+  else if (b == 2) { age25to34.increment(1); }
+  else if (b == 3) { age35to44.increment(1); }
+  else if (b == 4) { age45to54.increment(1); }
+  else if (b == 5) { age55to64.increment(1); }
+  else { age65plus.increment(1); }
+}
+
+// Día de la semana: 0 domingo ... 6 sábado.
+circuit bumpWeekday(d: Uint<8>): [] {
+  if (d == 0) { buysSunday.increment(1); }
+  else if (d == 1) { buysMonday.increment(1); }
+  else if (d == 2) { buysTuesday.increment(1); }
+  else if (d == 3) { buysWednesday.increment(1); }
+  else if (d == 4) { buysThursday.increment(1); }
+  else if (d == 5) { buysFriday.increment(1); }
+  else { buysSaturday.increment(1); }
+}
+
+// Suma `q` unidades en una clave de unitsByDay; la crea si no existe.
+circuit bumpDayUnits(key: Uint<64>, q: Uint<16>): [] {
+  if (!unitsByDay.member(key)) {
+    unitsByDay.insert(key, default<Counter>);
+  }
+  unitsByDay.lookup(key).increment(q);
+}
+
+// El cliente publica la señal de una compra sellada y elige qué más
+// comparte: el tramo del importe (shareAmount), la fecha de la compra
+// (shareDate: sus unidades por día y subcategoría y el día de la semana), y
+// los tramos que declara de edad (ageBand, 1..6) y de ticket medio
+// (avgBand, 1..5); 0 es "no se comparte".
+export circuit submitPurchase(
+  shareAmount: Boolean, shareDate: Boolean, ageBand: Uint<8>, avgBand: Uint<8>
+): [] {
   const receipt = getReceipt();
-  const commitment = disclose(receiptCommitment(receipt));
-  assert(sealedReceipts.member(commitment), "Receipt not attested by a registered store");
-  assert(!usedReceipts.member(commitment), "Receipt already used");
-  usedReceipts.insert(commitment);
+  const commitment = receiptCommitment(receipt);
+  // El sello está en el árbol, sin decir cuál es. La ruta va atada a la
+  // hoja: sin esto se podría presentar la ruta del sello de otro recibo.
+  const sealPath = getSealPath(commitment);
+  assert(disclose(sealPath.leaf == commitment), "Path is for another receipt");
+  assert(sealedReceipts.checkRoot(disclose(merkleTreePathRoot<20, Bytes<32>>(sealPath))),
+    "Receipt not attested by a registered store");
+  const nul = disclose(nullifierOf(commitment, receipt.nonce));
+  assert(!usedReceipts.member(nul), "Receipt already used");
+  usedReceipts.insert(nul);
 
   // El crédito de esta compra entra oculto en el árbol, ligado a la clave
   // del cliente. La tienda que vendió conoce el sello del recibo, pero no
   // puede reconocer ni usar el crédito.
   credits.insert(creditCommitment(commitment, getCustomerKey(), getCreditRand()));
 
-  // Se revela cuántas líneas y, por cada una, subcategoría y unidades.
-  // Tienda, color, talla, importe, timestamp y nonce nunca se revelan.
+  // Día de la compra: días desde el 1-1-1970 en hora fija UTC+1, sacado
+  // del timestamp del recibo sellado. Compact no divide: lo aporta quien
+  // prueba y aquí se comprueba multiplicando. Si no se comparte la fecha,
+  // ni se comprueba ni se usa: no queda nada de él en la transacción.
+  const dated = disclose(shareDate);
+  const day = getPurchaseDay();
+  if (dated) {
+    const t = receipt.timestamp + 3600000;
+    assert(disclose(day * 86400000 <= t && t < (day + 1) * 86400000), "Wrong day");
+  }
+
+  // Productos, siempre: por cada línea activa, subcategoría y unidades.
+  // Tienda, color, talla, importe, timestamp y nonce nunca se revelan; el
+  // día, solo si el cliente comparte la fecha.
   const count = receipt.lineCount;
   for (const i of 0..8) {
     if (disclose((i as Uint<8>) < count)) {
@@ -385,7 +558,40 @@ export circuit submitPurchase(): [] {
       const q = disclose(receipt.lines[i].qty);
       bumpSubcategory(sub, q);
       totalSignals.increment(q);
+      if (dated) {
+        bumpDayUnits((disclose(day) * 32 + (sub as Field as Uint<8>)) as Uint<64>, q);
+      }
     }
+  }
+
+  // Importe: solo el tramo, calculado dentro de la prueba con el recibo sellado.
+  if (disclose(shareAmount)) {
+    bumpTicketBucket(disclose(ticketBucket(receipt)));
+  }
+
+  // Fecha: además de las unidades por día, el día de la semana de ese mismo
+  // día de compra. La semana la aporta quien prueba, igual que el día. El
+  // 1-1-1970 fue jueves, de ahí el +4.
+  if (dated) {
+    const week = getPurchaseWeek();
+    const shifted = day + 4;
+    assert(disclose(week * 7 <= shifted && shifted < week * 7 + 7), "Wrong week");
+    bumpWeekday(disclose((shifted - week * 7) as Uint<8>));
+  }
+
+  // Edad: tramo declarado por el cliente. No se demuestra nada.
+  const age = disclose(ageBand);
+  assert(age <= 6, "Unknown age band");
+  if (age != 0) {
+    bumpAgeBand(age);
+  }
+
+  // Ticket medio: tramo declarado por el cliente (lo calcula su móvil con
+  // sus compras). No se demuestra.
+  const avg = disclose(avgBand);
+  assert(avg <= 5, "Unknown average band");
+  if (avg != 0) {
+    bumpAvgBand(avg);
   }
 }
 
@@ -400,7 +606,15 @@ export circuit seed(
   initOther: Uint<16>,
   totalElectronics: Uint<16>, totalFashion: Uint<16>, totalFood: Uint<16>,
   totalSports: Uint<16>, totalHome: Uint<16>,
-  grandTotal: Uint<16>
+  grandTotal: Uint<16>,
+  ticketsUnder20Init: Uint<16>, tickets20to50Init: Uint<16>, tickets50to100Init: Uint<16>,
+  tickets100to300Init: Uint<16>, ticketsOver300Init: Uint<16>,
+  sundayInit: Uint<16>, mondayInit: Uint<16>, tuesdayInit: Uint<16>, wednesdayInit: Uint<16>,
+  thursdayInit: Uint<16>, fridayInit: Uint<16>, saturdayInit: Uint<16>,
+  age18to24Init: Uint<16>, age25to34Init: Uint<16>, age35to44Init: Uint<16>,
+  age45to54Init: Uint<16>, age55to64Init: Uint<16>, age65plusInit: Uint<16>,
+  avgUnder20Init: Uint<16>, avg20to50Init: Uint<16>, avg50to100Init: Uint<16>,
+  avg100to300Init: Uint<16>, avgOver300Init: Uint<16>
 ): [] {
   // Solo el admin, igual que registerStore: si no, cualquiera podría inflar
   // los contadores públicos sin ninguna compra verificada detrás. Se revela
@@ -447,6 +661,34 @@ export circuit seed(
   signalsOther.increment(disclose(initOther));
 
   totalSignals.increment(disclose(grandTotal));
+
+  // Línea base inventada de lo que se comparte además de los productos.
+  ticketsUnder20.increment(disclose(ticketsUnder20Init));
+  tickets20to50.increment(disclose(tickets20to50Init));
+  tickets50to100.increment(disclose(tickets50to100Init));
+  tickets100to300.increment(disclose(tickets100to300Init));
+  ticketsOver300.increment(disclose(ticketsOver300Init));
+
+  buysSunday.increment(disclose(sundayInit));
+  buysMonday.increment(disclose(mondayInit));
+  buysTuesday.increment(disclose(tuesdayInit));
+  buysWednesday.increment(disclose(wednesdayInit));
+  buysThursday.increment(disclose(thursdayInit));
+  buysFriday.increment(disclose(fridayInit));
+  buysSaturday.increment(disclose(saturdayInit));
+
+  age18to24.increment(disclose(age18to24Init));
+  age25to34.increment(disclose(age25to34Init));
+  age35to44.increment(disclose(age35to44Init));
+  age45to54.increment(disclose(age45to54Init));
+  age55to64.increment(disclose(age55to64Init));
+  age65plus.increment(disclose(age65plusInit));
+
+  avgUnder20.increment(disclose(avgUnder20Init));
+  avg20to50.increment(disclose(avg20to50Init));
+  avg50to100.increment(disclose(avg50to100Init));
+  avg100to300.increment(disclose(avg100to300Init));
+  avgOver300.increment(disclose(avgOver300Init));
 
   isSeeded.increment(1);
 }

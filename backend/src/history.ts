@@ -25,17 +25,17 @@ import { createClient } from 'graphql-ws';
 import WebSocket from 'ws';
 import { ContractState, type ContractAddress } from '@midnight-ntwrk/compact-runtime';
 import { ledger } from '../../contract/managed/aegis/contract/index.js';
-import type { AegisState } from './contract.js';
+import { unitsByDayEntries, type AegisState } from './contract.js';
 import type { NetworkConfig } from './config.js';
 import {
   COUNTER_FIELDS, DAY_MS, HOUR_MS, RANGE_DAYS,
-  buildHistory, compactSnapshots, deltaCounts, fromCounts, parseSnapshots, recentChanges, seededAfter, serializeSnapshots,
-  toCounts,
-  type Change, type Counts, type History, type Snapshot, type TimeRange,
+  buildHistory, compactSnapshots, dayUnitsFrom, deltaCounts, fromCounts, parseSnapshots, purchaseDates, purchaseDayOf,
+  recentChanges, seededAfter, serializeSnapshots, toCounts,
+  type Change, type Counts, type DayUnits, type History, type PurchaseDates, type Snapshot, type TimeRange,
 } from './series.js';
 
 export { COUNTER_FIELDS };
-export type { TimeRange };
+export type { PurchaseDates, TimeRange };
 
 // Al cargar el historial, las transacciones de las dos últimas horas se
 // procesan una a una, como las que llegan en directo: así, nada más arrancar,
@@ -65,6 +65,14 @@ let caughtUp: Promise<void> | null = null;
 // último snapshot es el estado actual del contrato (ver latestCounters).
 let isCaughtUp = false;
 let trackedAddress: string | null = null;
+// Estado (en hex) de la última transacción procesada, para leer de él las
+// unidades por día de compra solo cuando se piden (ver currentDayUnits).
+let lastStateHex: string | null = null;
+// days null: ese estado no se pudo leer. Se recuerda también, para no volver
+// a deshacerlo (ni a avisar en el log) con cada GET /history.
+let dayUnitsCache: { stateHex: string; today: number; days: DayUnits | null } | null = null;
+// La lectura en curso del estado actual al indexer (ver ensureLastState).
+let lastStateFetch: Promise<void> | null = null;
 let disposeClient: (() => void) | null = null;
 
 const SUBSCRIPTION = `
@@ -208,6 +216,48 @@ async function latestActionHeight(indexer: string, contractAddress: string): Pro
   return height;
 }
 
+const LATEST_STATE = `
+  query ($address: HexEncoded!) {
+    contractAction(address: $address) { state }
+  }`;
+
+/** Estado actual del contrato (en hex), preguntado al indexer por HTTP. */
+export async function latestContractState(indexer: string, contractAddress: string): Promise<string> {
+  const res = await fetch(indexer, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query: LATEST_STATE, variables: { address: contractAddress } }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  const body = await res.json() as { data?: { contractAction?: { state: string } | null }; errors?: { message: string }[] };
+  const state = body.data?.contractAction?.state;
+  if (!state) throw new Error(body.errors?.[0]?.message ?? `indexer answered ${res.status}`);
+  return state;
+}
+
+/**
+ * Asegura que hay un estado del que leer las fechas de compra. Lo normal es
+ * que lo deje la suscripción: tras un reinicio vuelve a pedir el último
+ * bloque guardado. Pero si el historial se da por cargado sin recibir
+ * ninguna transacción (el indexer va por detrás del fichero guardado),
+ * lastStateHex sigue en null hasta la próxima transacción, y sin esto
+ * GET /history daría dates: null todo ese rato. Se pide una sola vez; si
+ * falla, se vuelve a intentar en la siguiente petición.
+ */
+async function ensureLastState(indexer: string, contractAddress: string): Promise<void> {
+  if (lastStateHex || trackedAddress !== contractAddress) return;
+  lastStateFetch ??= latestContractState(indexer, contractAddress)
+    .then((state) => {
+      // Una transacción recibida mientras tanto es más reciente: no se pisa.
+      if (trackedAddress === contractAddress) lastStateHex ??= state;
+    })
+    .catch((err) => {
+      console.error('[history] cannot read the current contract state:', err instanceof Error ? err.message : err);
+    })
+    .finally(() => { lastStateFetch = null; });
+  await lastStateFetch;
+}
+
 const TX_BY_IDENTIFIER = `
   query ($identifier: HexEncoded!) {
     transactions(offset: { identifier: $identifier }) { hash }
@@ -261,6 +311,9 @@ export function trackContractHistory(
   saveTimer = null;
   trackedAddress = contractAddress;
   snapshots = loadSnapshots(contractAddress);
+  lastStateHex = null;
+  dayUnitsCache = null;
+  lastStateFetch = null;
   seen = new Set();
   isCaughtUp = false;
 
@@ -281,6 +334,7 @@ export function trackContractHistory(
       if (!pending) return null;
       const { state, transaction: { block } } = pending;
       const counters = readCounters(state);
+      lastStateHex = state;
       const snapshot: Snapshot = {
         height: block.height,
         timestamp: block.timestamp,
@@ -383,6 +437,36 @@ export function latestCounters(contractAddress: string): AegisState | null {
   return snapshots.at(-1)?.state ?? null;
 }
 
+/**
+ * Unidades por día de compra del estado actual (unitsByDay), con los días
+ * que se sirven (ver dayUnitsFrom). No hace falta historial: el mapa ya es
+ * acumulado y va por día de compra, así que basta el último estado. Se lee
+ * solo cuando cambia el estado o el día, no con cada transacción: deshacer
+ * el estado entero para cada una frenaría la carga del historial.
+ */
+function currentDayUnits(now: number): DayUnits | null {
+  if (!lastStateHex) return null;
+  const today = purchaseDayOf(now);
+  if (dayUnitsCache?.stateHex === lastStateHex && (dayUnitsCache.today === today || !dayUnitsCache.days)) return dayUnitsCache.days;
+  const toFree: unknown[] = [];
+  try {
+    const contractState = ContractState.deserialize(new Uint8Array(Buffer.from(lastStateHex, 'hex')));
+    toFree.push(contractState);
+    const data = contractState.data;
+    toFree.push(data);
+    const days = dayUnitsFrom(unitsByDayEntries(data), today);
+    dayUnitsCache = { stateHex: lastStateHex, today, days };
+    return days;
+  } catch (err) {
+    // Un contrato recompilado con otro orden de campos: mejor sin fechas que sin historial.
+    console.error('[history] cannot read unitsByDay:', err instanceof Error ? err.message : err);
+    dayUnitsCache = { stateHex: lastStateHex, today, days: null };
+    return null;
+  } finally {
+    for (const o of toFree) (o as { free?: () => void }).free?.();
+  }
+}
+
 export type PeriodStates = {
   range: TimeRange;
   /** Compras dentro del periodo elegido, las mismas que cuenta el mercado (ver buildHistory). */
@@ -394,6 +478,11 @@ export type PeriodStates = {
    * misma regla que la web, ver periodFigures).
    */
   previous: AegisState | null;
+  /**
+   * Unidades por fecha de compra en el periodo y en el anterior, solo de
+   * quien compartió la fecha; null si no se pudieron leer.
+   */
+  dates: PurchaseDates | null;
 };
 
 /**
@@ -429,16 +518,27 @@ export async function readPeriodStates(
     range,
     current: fromCounts(totals.current),
     previous: totals.previous && demo.current === '0' && demo.previous === '0' ? fromCounts(totals.previous) : null,
+    dates: history.dates,
   };
 }
 
-/** Serie del periodo para las gráficas (ver buildHistory), o null si el historial aún se carga. */
+/** GET /history: la serie del periodo y, aparte, lo comprado por fecha de compra. */
+export type HistoryResponse = History & { dates: PurchaseDates | null };
+
+/**
+ * Serie del periodo para las gráficas (ver buildHistory) y las unidades por
+ * fecha de compra del periodo y del anterior (ver purchaseDates), o null si
+ * el historial aún se carga.
+ */
 export async function readHistory(
   indexer: Pick<NetworkConfig, 'indexer' | 'indexerWS'>,
   contractAddress: ContractAddress,
   range: TimeRange,
   waitMs: number,
-): Promise<History | null> {
+): Promise<HistoryResponse | null> {
   if (!await waitForHistory(indexer, contractAddress, waitMs)) return null;
-  return buildHistory(snapshots, range, Date.now());
+  await ensureLastState(indexer.indexer, contractAddress);
+  const now = Date.now();
+  const days = currentDayUnits(now);
+  return { ...buildHistory(snapshots, range, now), dates: days ? purchaseDates(days, range, now) : null };
 }

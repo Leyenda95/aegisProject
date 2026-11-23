@@ -8,26 +8,26 @@
     "type": "directory",
     "contract-info.json": {
       "type": "file",
-      "size": 63802,
-      "hash": "6f0f8bfc933ba0be43c88c5c555d6086a535bd2089433d90a9f2af933eefd835"
+      "size": 87881,
+      "hash": "f45090b732c018986fbd8bec490c1f15bad4f4eb9b58296f78d9e6edbf22cb74"
     }
   },
   "contract": {
     "type": "directory",
     "index.d.ts": {
       "type": "file",
-      "size": 17610,
-      "hash": "6e145c5e8a03223f3739e9307384d36e926e5adf4f2daf4df886c81d48cf0eca"
+      "size": 22708,
+      "hash": "30851fd767870e7accbfa6bffa76e5f2b800c373f6ccdab35d29ede861aef9f1"
     },
     "index.js": {
       "type": "file",
-      "size": 563332,
-      "hash": "5851efb1ed2670f5ea839e7df791c3357e0db5d9ee38ec719954ded2c5b8e681"
+      "size": 771368,
+      "hash": "0a2bc55dfb019ecb518f35c0d484d1817d6912d6dfae68af54359fcc2d1087d8"
     },
     "index.js.map": {
       "type": "file",
-      "size": 18130,
-      "hash": "10ac697bbf454743415d7eb77d47b5560f4cc98123638c8aa0c5709bdbbea5ad"
+      "size": 25671,
+      "hash": "4e5b669a883afcaf57ae4d93a7ba955cb3a0b933b264d463faf8d24f97167e0f"
     }
   },
   "zkir": {
@@ -35,82 +35,82 @@
     "applyOffer.bzkir": {
       "type": "file",
       "size": 15965,
-      "hash": "0115caf2695fdde0dbee6d3d60ac03f92ca48a16ce49acc6ff34a564ffe71fe7"
+      "hash": "fd9112810d6e78a6343169272ee4cce35e3028aafa04986f0cad238d0a5b0ee2"
     },
     "applyOffer.zkir": {
       "type": "file",
       "size": 53797,
-      "hash": "8ada7736bdc33f02a9a2e3deda5d5e6c2bab698954af14855bc41f0e110cd5f8"
+      "hash": "2b2425740aabcf50d15dc1168aa1f7979a94273d45c7287d61b466b6002bb37b"
     },
     "attestReceipt.bzkir": {
       "type": "file",
-      "size": 5805,
-      "hash": "a3d5fa1ef90869d764940eaf947d46e56da49c861bb089489067d6ea12a2f151"
+      "size": 6158,
+      "hash": "718ed7e2e907d3d579fd5cbffcafd9bea31abdafd315516dfb8fcd51f4d9819b"
     },
     "attestReceipt.zkir": {
       "type": "file",
-      "size": 23907,
-      "hash": "c094877b9dd8e694f831abf44f6c65719488b29e3f3b5ae9cec09189ec776dd5"
+      "size": 25116,
+      "hash": "e7d33494c3243609d2ab0d5896cfcea3540cccb01be6d934670836907ad472dd"
     },
     "createCampaign.bzkir": {
       "type": "file",
       "size": 4058,
-      "hash": "db52f82ba02403d89e6619e829bca7f3cd00a2e75ba3ed15588e49bfc133b9a3"
+      "hash": "89c85b673a64bcace1a0ae02c05e5ac6c826436a9285207a3c19e82a5dd113db"
     },
     "createCampaign.zkir": {
       "type": "file",
       "size": 13178,
-      "hash": "03fe2dd9ee347f1b5cdcc4b0da1fc6e03845fb42803c3fba00197a9efd5ecb2e"
+      "hash": "6c758fe7e7ef54f1d9dab7087f1c6467340f7172b0b06f74c16484efbd8677c0"
     },
     "postReview.bzkir": {
       "type": "file",
       "size": 8991,
-      "hash": "c74c77b6ca38bf8b49d94266cc9b6b31fe38df77f2b7cafb31536328bc8a24bd"
+      "hash": "9a0cc64a5323e3422258717d3f14cb77dd7db144d61ec59b2eea7796b15df665"
     },
     "postReview.zkir": {
       "type": "file",
       "size": 33774,
-      "hash": "32aee15855325fa1428885115059e96127a9e50ac532dfa3fd4016295a722cb1"
+      "hash": "e158c018aa577ddbcd2aec33aa9b5109ed3ee543c047fda15a93e1807a20314a"
     },
     "redeemCoupon.bzkir": {
       "type": "file",
       "size": 1700,
-      "hash": "440aace8c19638e62e35077d17e11dc2e7ca51cfd187d0c68e30d1fc3f9977c3"
+      "hash": "774e22a76447537376896a7ce9e3985441973e418ddba441d0285670bb37a280"
     },
     "redeemCoupon.zkir": {
       "type": "file",
       "size": 6485,
-      "hash": "e3953818d6c1daefd42acfa8e45b70f9b4a807a268fe36352f0b240eeb47a089"
+      "hash": "74ac6d54e65d987313adbdb0a58c4f79cfa7098024b4fe58fac9bd39b0e991d9"
     },
     "registerStore.bzkir": {
       "type": "file",
       "size": 1464,
-      "hash": "050877c06510b98b84512f9963f6342de86ac1aba60d6495b8789b6c157b6b03"
+      "hash": "f6021352af14b334391ad740bb4cb32fd72e92ca3a13da7d8ddbd71c6198709f"
     },
     "registerStore.zkir": {
       "type": "file",
       "size": 4886,
-      "hash": "c2a4f9c3491236c1012a018ab68cdf077b0fd8950dfab276cec93af54e77c5b7"
+      "hash": "8d22aacff8a034f267225422615ec853e891ba278095d66075e2232aae504c25"
     },
     "seed.bzkir": {
       "type": "file",
-      "size": 4523,
-      "hash": "0ffe66999dd13262fc36232d46805da11de28eb4ae1be9866184c1975935d1f9"
+      "size": 7725,
+      "hash": "9b9dae47c5f646e28e6cd3d621cbc647d00b53d01a09fd62bf880b34442345ff"
     },
     "seed.zkir": {
       "type": "file",
-      "size": 13691,
-      "hash": "cc52529e195480db54f230ae564c7cfe231bd9c50427d1b57cfa2c318807bd48"
+      "size": 22712,
+      "hash": "8e98661b835e6c2f09ffa79e2392b69bef21e5f60b58f46de54d924cdbe3114e"
     },
     "submitPurchase.bzkir": {
       "type": "file",
-      "size": 59974,
-      "hash": "01deffb0fbcbbcdef6887eec0ed009cf05420d56ffe1b4ca576b5de846726d15"
+      "size": 76369,
+      "hash": "abf88ccf1bb170fb450ae98a166764d2a220a937ff4e154ee07a684733158541"
     },
     "submitPurchase.zkir": {
       "type": "file",
-      "size": 171851,
-      "hash": "a13c7e81aeb4be2774a984cec9cf1dcd96b97140841689d0cfb285846ddc408e"
+      "size": 219042,
+      "hash": "5115d428cc3ffe96dcbe102572e37cc0e7a8c27d0870a849f520e8c96347e83d"
     }
   },
   "keys": {
@@ -118,82 +118,82 @@
     "applyOffer.prover": {
       "type": "file",
       "size": 45109101,
-      "hash": "4b1293ee5903a5e06e451cfc38635325c3b2e4630380fcfb37a7bfab26a69dd5"
+      "hash": "c4ec7e4777d38f4b95049cc7afc03b5277f2851982827f846476e769b41135a5"
     },
     "applyOffer.verifier": {
       "type": "file",
       "size": 2121,
-      "hash": "03160e83a0fdb1289fae416aa749ece748a7706d504437a00ee1d777f89737dc"
+      "hash": "1d586481a8ccea76f6e299bca8fcb679fa01ea7d1eb0dc90c470253e361da530"
     },
     "attestReceipt.prover": {
       "type": "file",
-      "size": 22554557,
-      "hash": "bc47b7b52cfde8df1db8b844dec24a6390187ec8705376461041b249ca50ec1b"
+      "size": 22554910,
+      "hash": "6864a72ad38d89d822f33e721ea369ea08412af224f50df25b64159e8b061824"
     },
     "attestReceipt.verifier": {
       "type": "file",
       "size": 2121,
-      "hash": "179c0c6e366b57956e008f0e1257d65d3fdd367598d91a9d421f0aa3cf5ab91f"
+      "hash": "05b73616aed4330f6a1ebc0b0385ad8dcc17a344d3da130af8b57a7c7d531934"
     },
     "createCampaign.prover": {
       "type": "file",
       "size": 11280618,
-      "hash": "c0b95323b32e814531c6af29ebfd68399775c027f542b39fa2942fd83253f944"
+      "hash": "5dfb2568b0052d39bd5a2ba320cc48101b5e4106d444e89409040c9c0688248a"
     },
     "createCampaign.verifier": {
       "type": "file",
       "size": 2121,
-      "hash": "96ae71ff9b149b7101512943a9a7e71f09fe9ac6204759c99407fa51d895dd52"
+      "hash": "f06efa37d3543688e4383f40301325de20be0e675f18de7bdf083e37d53e2f9d"
     },
     "postReview.prover": {
       "type": "file",
       "size": 45102127,
-      "hash": "a1e21688cd61733d7c16aee199d75ff4963a3c66cf4efb099d3cd9aa122b4db9"
+      "hash": "05549561c24f8bdc477b476aa3bb7eb25903e81caf272893ac7d598379ad83f0"
     },
     "postReview.verifier": {
       "type": "file",
       "size": 2121,
-      "hash": "7c1a0dcaef114561b207a9556c66d6709db26e78e62376ad0fb0ea7fb9830a28"
+      "hash": "1b0529751da49e682d5255170a3bb9a5cc1534479c2622f73f507d8a3441aff1"
     },
     "redeemCoupon.prover": {
       "type": "file",
       "size": 11278260,
-      "hash": "3f77e1788c0a61d363fbf3adebec5a04c47f46e7c01c711bc6c5f39e98a7f166"
+      "hash": "78a04bdd071643ac6b8c724cc84f622a721dc9f2327c2f601392ae72728a8dff"
     },
     "redeemCoupon.verifier": {
       "type": "file",
       "size": 2121,
-      "hash": "095cd53daa9dd0fb437b53582c2f83365ce3b0cde2314fd087d8045e009a8565"
+      "hash": "2841e9be66d8d255c601dd4994788a256e8143998542b7cbc506d954aafaa73c"
     },
     "registerStore.prover": {
       "type": "file",
       "size": 11278024,
-      "hash": "ddbe97869a8e154a44771ebbe4fbda93056f2084f74353308159ccad4c0041c9"
+      "hash": "67ba5f2fd8dd7bc6ae143c6d2865892500c93324f6d2541d1aaf9eca63bbd09b"
     },
     "registerStore.verifier": {
       "type": "file",
       "size": 2121,
-      "hash": "e4cbe1122f72e0ff138088d3692ac1869519045cadcdd9ae13df213920f2da43"
+      "hash": "5547c9492cb837646f405fb0a438219f5d9dcd8994bdfaf450a7b5b4317ab923"
     },
     "seed.prover": {
       "type": "file",
-      "size": 11281083,
-      "hash": "90180b87c7827989c1a7896280e01ce87a0a0975b7154da79344d95f64287794"
+      "size": 11284285,
+      "hash": "61df7976585e8c5385c67e6ec93557714f45124f5d96f653c1a6bce50bf92d9a"
     },
     "seed.verifier": {
       "type": "file",
       "size": 2121,
-      "hash": "fe9d782d38995644f8111204a260ab3778259f7bd38a8b270272a5f63dbc9b55"
+      "hash": "b89fddec05998b2802798a800bf575a5761db55cb024513dd542ee29fc6d9d77"
     },
     "submitPurchase.prover": {
       "type": "file",
-      "size": 45153112,
-      "hash": "511dd1f1f9596daa481f52ecc58aee98ad3f8a69c72e3a1c41ff2bff62f8ca96"
+      "size": 45169507,
+      "hash": "50f78b5bb05b0c7d0e2d5cf3054abf023bf1321d46c4d48f708636932d69a3dd"
     },
     "submitPurchase.verifier": {
       "type": "file",
       "size": 2121,
-      "hash": "ba82b6ae7098aac4f930b414b2f24e38f4cb4251ca2a744f46dd1b3b1238fafa"
+      "hash": "3c3c52758aee399842c947e051d209a714ad65297b171b26c3cd442befbe5af0"
     }
   }
 }

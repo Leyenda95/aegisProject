@@ -43,13 +43,17 @@ describe('checkSetupToken', () => {
   });
 });
 
-/** Seed válido: 1 en cada subcategoría. */
+/** Seed válido: 1 en cada subcategoría y en cada contador de lo compartido. */
 const SEED = Object.fromEntries([
   'mobile', 'tablet', 'computer', 'camera', 'audio', 'gaming',
   'shoes', 'tops', 'bottoms', 'accessories', 'outerwear',
   'groceries', 'restaurant', 'cafes', 'fastfood', 'localshops',
   'equipment', 'clothing', 'footwear', 'supplements',
   'furniture', 'appliances', 'decor', 'tools', 'other',
+  'ticketsUnder20', 'tickets20to50', 'tickets50to100', 'tickets100to300', 'ticketsOver300',
+  'buysSunday', 'buysMonday', 'buysTuesday', 'buysWednesday', 'buysThursday', 'buysFriday', 'buysSaturday',
+  'age18to24', 'age25to34', 'age35to44', 'age45to54', 'age55to64', 'age65plus',
+  'avgUnder20', 'avg20to50', 'avg50to100', 'avg100to300', 'avgOver300',
 ].map((k) => [k, 1]));
 
 describe('rutas de /setup', () => {

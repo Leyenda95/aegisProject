@@ -23,6 +23,7 @@ import { sampleCoinPublicKey, sampleEncryptionPublicKey } from '@midnightntwrk/l
 // eslint-disable-next-line -- artefacto generado por `compact compile`, no hay tipos de paquete propios.
 import { Contract } from '../../contract/managed/aegis/contract/index.js';
 import { fromHex, receiptFromJSON, toHex, type ReceiptJSON } from '../../contract/receipt.ts';
+import { submitPurchaseArgs, type SignalArgs } from '../../contract/signal.ts';
 import { buyerState, holderState, witnesses, type AegisPrivateState } from '../../contract/witnesses.ts';
 import { API_BASE } from './api.ts';
 import { NETWORK_ID } from './chainConfig.ts';
@@ -86,11 +87,15 @@ async function proveLocally(
 }
 
 /**
- * La señal de una compra. El secreto del cliente no entra en la prueba: de
- * él solo salen su clave pública y la aleatoriedad del crédito.
+ * La señal de una compra, con lo que el cliente eligió compartir (`share`).
+ * El secreto del cliente no entra en la prueba: de él solo salen su clave
+ * pública y la aleatoriedad del crédito.
  */
-export function proveSignalLocally(receipt: ReceiptJSON, customerSecret: string, contractAddress: string): Promise<string> {
-  return proveLocally('submitPurchase', [], buyerState(receiptFromJSON(receipt), fromHex(customerSecret)), contractAddress);
+export function proveSignalLocally(
+  receipt: ReceiptJSON, customerSecret: string, contractAddress: string, share: SignalArgs,
+): Promise<string> {
+  const state = buyerState(receiptFromJSON(receipt), fromHex(customerSecret));
+  return proveLocally('submitPurchase', submitPurchaseArgs(share), state, contractAddress);
 }
 
 /** Aplicar a una oferta con una compra propia. */

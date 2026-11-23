@@ -7,10 +7,14 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Color, pureCircuits, SizeScale, Subcategory } from '../../contract/managed/aegis/contract/index.js';
 import { buildCondition, buildReward } from '../../contract/offer.js';
 import { toHex } from '../../contract/receipt.js';
+import { ageBand, dayKey, purchaseDay } from '../../contract/signal.js';
 import { AegisSimulator } from '../../contract/simulator.js';
 import {
-  campaignsOf, couponStatusOf, getAdminKey, getStoreKey, getStorePublicKey, newReceipt, STORE_IDS, storesOf, type StoreId,
+  campaignsOf, couponStatusOf, getAdminKey, getStoreKey, getStorePublicKey, newReceipt, receiptStatusOf, STORE_IDS, storesOf,
+  unitsByDayEntries,
+  type StoreId,
 } from './contract.js';
+import { COUNTER_FIELDS, SUBCATEGORY_FIELDS } from './series.js';
 
 const ANA = new Uint8Array(32).fill(10);
 
@@ -84,7 +88,7 @@ describe('newReceipt', () => {
     expect(receipt.store).toEqual(getStorePublicKey('b'));
     await expect(sim.asStore(getStoreKey('a'), receipt).attestReceipt()).rejects.toThrow('Receipt names another store');
     await sim.asStore(getStoreKey('b'), receipt).attestReceipt();
-    expect(sim.ledger.sealedReceipts.member(pureCircuits.receiptCommitment(receipt))).toBe(true);
+    expect(sim.ledger.sealedReceipts.findPathForLeaf(pureCircuits.receiptCommitment(receipt))).toBeDefined();
   });
 
   it('dos recibos iguales no dan el mismo compromiso', () => {
@@ -126,5 +130,76 @@ describe('campañas y cupones', () => {
     expect(couponStatusOf(sim.ledger, id, key)).toEqual({ issued: true, redeemed: true });
     // La misma llave en otra campaña no es ningún cupón.
     expect(couponStatusOf(sim.ledger, id + 1n, key)).toEqual({ issued: false, redeemed: false });
+  });
+});
+
+describe('estado de un recibo', () => {
+  it('por el sello dice si está sellado, y por el anulador si su señal está publicada', async () => {
+    const sim = await withStores();
+    const receipt = newReceipt('a', [SHOES]);
+    const commitment = pureCircuits.receiptCommitment(receipt);
+    const nullifier = pureCircuits.receiptNullifier(receipt);
+
+    expect(receiptStatusOf(sim.ledger, { commitment })).toEqual({ sealed: false });
+    expect(receiptStatusOf(sim.ledger, { nullifier })).toEqual({ used: false });
+    await sim.asStore(getStoreKey('a'), receipt).attestReceipt();
+    expect(receiptStatusOf(sim.ledger, { commitment })).toEqual({ sealed: true });
+    expect(receiptStatusOf(sim.ledger, { nullifier })).toEqual({ used: false });
+    await sim.asBuyer(receipt, ANA).submitPurchase();
+    expect(receiptStatusOf(sim.ledger, { nullifier })).toEqual({ used: true });
+    // La señal no publica el sello: por el sello no se ve que esté usado.
+    expect(sim.ledger.usedReceipts.member(commitment)).toBe(false);
+  });
+});
+
+describe('contadores', () => {
+  it('todos los que sirve la API existen en el contrato', async () => {
+    const sim = await withStores();
+    for (const field of COUNTER_FIELDS) expect(typeof sim.ledger[field], field).toBe('bigint');
+  });
+
+  it('una señal que lo comparte todo sube un contador de cada familia', async () => {
+    const sim = await withStores();
+    const receipt = newReceipt('a', [SHOES]);
+    await sim.asStore(getStoreKey('a'), receipt).attestReceipt();
+    await sim.asBuyer(receipt, ANA).submitPurchase({ shareAmount: true, shareDate: true, ageBand: ageBand(40), avgBand: 2n });
+    const l = sim.ledger;
+    const sum = (...fields: (typeof COUNTER_FIELDS)[number][]) => fields.reduce((s, f) => s + l[f], 0n);
+    expect(l.tickets50to100).toBe(1n);
+    expect(sum('buysSunday', 'buysMonday', 'buysTuesday', 'buysWednesday', 'buysThursday', 'buysFriday', 'buysSaturday')).toBe(1n);
+    expect(l.age35to44).toBe(1n);
+    expect(l.avg20to50).toBe(1n);
+  });
+});
+
+describe('unidades por día de compra', () => {
+  it('SUBCATEGORY_FIELDS sigue el orden del enum Subcategory', () => {
+    const names = Object.keys(Subcategory).filter((k) => Number.isNaN(Number(k)));
+    expect(SUBCATEGORY_FIELDS).toEqual(names.map((n) => `signals${n[0]!.toUpperCase()}${n.slice(1)}`));
+    for (const f of SUBCATEGORY_FIELDS) expect(COUNTER_FIELDS).toContain(f);
+  });
+
+  it('unitsByDayEntries lee el mapa entero del estado, igual que el accesor', async () => {
+    const sim = await withStores();
+    const state = () => (sim as unknown as { state: Parameters<typeof unitsByDayEntries>[0] }).state;
+    // Sin ninguna fecha compartida, el mapa está vacío.
+    expect(unitsByDayEntries(state())).toEqual([]);
+
+    const CAFE = { subcategory: Subcategory.cafes, qty: 2n, amount: 650n, color: Color.none, sizeScale: SizeScale.none, size: 0n };
+    const receipt = newReceipt('a', [SHOES, CAFE, { ...SHOES, qty: 3n }]);
+    await sim.asStore(getStoreKey('a'), receipt).attestReceipt();
+    await sim.asBuyer(receipt, ANA).submitPurchase({ shareAmount: false, shareDate: true, ageBand: 0n, avgBand: 0n });
+    // Una sin compartir la fecha no suma nada.
+    const other = newReceipt('b', [CAFE]);
+    await sim.asStore(getStoreKey('b'), other).attestReceipt();
+    await sim.asBuyer(other, ANA).submitPurchase();
+
+    const day = purchaseDay(receipt.timestamp);
+    const entries = new Map(unitsByDayEntries(state()));
+    expect(entries).toEqual(new Map([
+      [dayKey(day, Subcategory.footwear), 4n],
+      [dayKey(day, Subcategory.cafes), 2n],
+    ]));
+    for (const [key, units] of entries) expect(sim.ledger.unitsByDay.lookup(key).read()).toBe(units);
   });
 });

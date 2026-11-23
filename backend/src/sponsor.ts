@@ -97,3 +97,24 @@ export async function sponsorTx(txHex: string): Promise<string> {
   if (!res.ok || !data.txId) throw new Error(`Sponsor failed: ${data.error ?? res.statusText}`);
   return data.txId;
 }
+
+/**
+ * ¿Ha rechazado la red la transacción patrocinada al enviarla? Pasa cuando
+ * otra transacción cambió antes el estado que esta leyó al probarse: p. ej.
+ * dos señales que comparten la fecha y estrenan a la vez la misma clave de
+ * unitsByDay (día y subcategoría); la segunda se probó viendo la clave sin
+ * crear y el nodo la rechaza (Custom error 104, transcript rechazado, o 100,
+ * efectos distintos). El bot solo devuelve el mensaje de fuera ("Transaction
+ * submission error"), sin el código, así que cuenta cualquier rechazo del
+ * envío; uno que no sea de estado volverá a fallar igual al reintentar. No
+ * cuenta que el bot no responda o no esté listo.
+ */
+export function isSubmissionRejected(err: unknown): boolean {
+  let current: unknown = err;
+  for (let depth = 0; depth < 5 && current; depth++) {
+    const message = (current as { message?: unknown }).message;
+    if (typeof message === 'string' && /Custom error:\s*10[04]\b|Transaction submission (error|failed)/.test(message)) return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}

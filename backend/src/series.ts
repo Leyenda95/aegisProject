@@ -30,9 +30,19 @@ export const COUNTER_FIELDS = [
   'signalsEquipment', 'signalsClothing', 'signalsFootwear', 'signalsSupplements',
   'signalsFurniture', 'signalsAppliances', 'signalsDecor', 'signalsTools',
   'totalSignals', 'campaignCount', 'isSeeded',
+  // Lo que el cliente elige compartir además de los productos (ver SharedCounters).
+  'ticketsUnder20', 'tickets20to50', 'tickets50to100', 'tickets100to300', 'ticketsOver300',
+  'buysSunday', 'buysMonday', 'buysTuesday', 'buysWednesday', 'buysThursday', 'buysFriday', 'buysSaturday',
+  'age18to24', 'age25to34', 'age35to44', 'age45to54', 'age55to64', 'age65plus',
+  'avgUnder20', 'avg20to50', 'avg50to100', 'avg100to300', 'avgOver300',
 ] as const satisfies readonly (keyof AegisState)[];
 
 type CounterField = typeof COUNTER_FIELDS[number];
+
+// Que no falte ningún contador de AegisState: uno nuevo sin añadir aquí no
+// llegaría a /state, /history ni /events (error de compilación).
+const allCounters: [Exclude<keyof AegisState, CounterField>] extends [never] ? true : never = true;
+void allCounters;
 
 // Contadores que no son compras: se toman del estado actual, restarlos no
 // tiene sentido.
@@ -284,4 +294,131 @@ export function recentChanges(snapshots: readonly Snapshot[], limit: number): Ch
     recent.push({ height: s.height, timestamp: s.timestamp, delta });
   }
   return recent;
+}
+
+// --- Unidades por día de compra (unitsByDay) ---
+//
+// Quien comparte la fecha suma sus unidades en el día de la compra (el del
+// recibo sellado, en hora fija UTC+1), no en el de la señal. El mapa del
+// contrato ya es acumulado y va por día de compra, así que el estado actual
+// basta para cualquier periodo: no hace falta historial ni guardar nada.
+// Los días recientes aún pueden crecer, porque una compra se puede publicar
+// más tarde.
+
+/** Desfase del día de compra respecto a UTC, el mismo que el contrato (UTC+1). */
+export const PURCHASE_DAY_OFFSET_MS = HOUR_MS;
+
+/** Paso entre días en las claves de unitsByDay (clave = día * 32 + subcategoría, ver contract/signal.ts). */
+const DAY_KEY_STRIDE = 32n;
+
+/**
+ * Contador de productos de cada subcategoría, en el orden del enum
+ * Subcategory del contrato (su índice es la subcategoría de la clave).
+ * contract.test.ts comprueba que el orden coincide.
+ */
+export const SUBCATEGORY_FIELDS = [
+  'signalsMobile', 'signalsTablet', 'signalsComputer', 'signalsCamera', 'signalsAudio', 'signalsGaming',
+  'signalsShoes', 'signalsTops', 'signalsBottoms', 'signalsAccessories', 'signalsOuterwear',
+  'signalsGroceries', 'signalsRestaurant', 'signalsCafes', 'signalsFastfood', 'signalsLocalshops',
+  'signalsEquipment', 'signalsClothing', 'signalsFootwear', 'signalsSupplements',
+  'signalsFurniture', 'signalsAppliances', 'signalsDecor', 'signalsTools',
+  'signalsOther',
+] as const satisfies readonly CounterField[];
+
+export type SubcategoryField = typeof SUBCATEGORY_FIELDS[number];
+
+/**
+ * Días que se sirven, contados hacia atrás desde hoy: dos periodos del más
+ * largo (el actual y el anterior). La tienda pone la fecha del recibo que
+ * quiera (el contrato aún no la ata a la hora del sellado), así que el mapa
+ * puede tener días de cualquier año: lo que caiga fuera de esta ventana, o
+ * más allá de mañana, no se guarda ni se sirve.
+ */
+export const DATE_WINDOW_DAYS = 2 * Math.max(...Object.values(RANGE_DAYS));
+
+/** Día de compra (días desde el 1-1-1970 en UTC+1) de un instante en ms. */
+export function purchaseDayOf(ms: number): number {
+  return Math.floor((ms + PURCHASE_DAY_OFFSET_MS) / DAY_MS);
+}
+
+/** Primer instante (ms, UTC) de un día de compra. */
+export function purchaseDayStart(day: number): number {
+  return day * DAY_MS - PURCHASE_DAY_OFFSET_MS;
+}
+
+/** Unidades de unitsByDay ya filtradas: por día de compra, las de cada subcategoría (índice del enum). */
+export type DayUnits = ReadonlyMap<number, readonly bigint[]>;
+
+/**
+ * Lo que se queda de las entradas de unitsByDay (clave y unidades): solo los
+ * días entre `today - DATE_WINDOW_DAYS + 1` y `today + 1` (mañana, por si el
+ * reloj de la tienda va algo adelantado) y subcategorías que existen.
+ */
+export function dayUnitsFrom(entries: Iterable<readonly [bigint, bigint]>, today: number): DayUnits {
+  const first = BigInt(today - DATE_WINDOW_DAYS + 1);
+  const last = BigInt(today + 1);
+  const days = new Map<number, bigint[]>();
+  for (const [key, units] of entries) {
+    const day = key / DAY_KEY_STRIDE;
+    const sub = Number(key % DAY_KEY_STRIDE);
+    if (day < first || day > last || sub >= SUBCATEGORY_FIELDS.length) continue;
+    let row = days.get(Number(day));
+    if (!row) days.set(Number(day), row = SUBCATEGORY_FIELDS.map(() => 0n));
+    row[sub] += units;
+  }
+  return days;
+}
+
+/** Unidades de un tramo de días de compra. */
+export type DatePeriod = {
+  /** Primer y último día que entran (días desde el 1-1-1970 en UTC+1, ver purchaseDayStart). */
+  firstDay: number;
+  lastDay: number;
+  /** Unidades por subcategoría, con el nombre de su contador; las que no son cero. */
+  units: Partial<Record<SubcategoryField, string>>;
+  total: string;
+  /** Unidades de cada día, de firstDay a lastDay, todas las subcategorías juntas. */
+  daily: number[];
+};
+
+export type PurchaseDates = {
+  /** Hoy, como día de compra. El último día del periodo actual. */
+  today: number;
+  current: DatePeriod;
+  /** Los mismos días justo antes. */
+  previous: DatePeriod;
+};
+
+/** Suma las unidades de los días de compra de `firstDay` a `lastDay`, ambos incluidos. */
+export function sumDays(days: DayUnits, firstDay: number, lastDay: number): DatePeriod {
+  const bySub = SUBCATEGORY_FIELDS.map(() => 0n);
+  const daily: number[] = [];
+  for (let d = firstDay; d <= lastDay; d++) {
+    const row = days.get(d);
+    let dayTotal = 0n;
+    row?.forEach((u, i) => { bySub[i]! += u; dayTotal += u; });
+    daily.push(Number(dayTotal));
+  }
+  const units: Partial<Record<SubcategoryField, string>> = {};
+  let total = 0n;
+  bySub.forEach((u, i) => {
+    if (u !== 0n) units[SUBCATEGORY_FIELDS[i]!] = u.toString();
+    total += u;
+  });
+  return { firstDay, lastDay, units, total: total.toString(), daily };
+}
+
+/**
+ * Lo comprado por fecha de compra en el periodo elegido y en el anterior:
+ * días enteros, los últimos RANGE_DAYS[range] hasta hoy incluido. Mañana
+ * (ver dayUnitsFrom) no entra en ningún periodo.
+ */
+export function purchaseDates(days: DayUnits, range: TimeRange, now: number): PurchaseDates {
+  const n = RANGE_DAYS[range];
+  const today = purchaseDayOf(now);
+  return {
+    today,
+    current: sumDays(days, today - n + 1, today),
+    previous: sumDays(days, today - 2 * n + 1, today - n),
+  };
 }

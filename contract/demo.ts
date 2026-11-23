@@ -8,6 +8,7 @@
  */
 import { Color, pureCircuits, SizeScale, StoreRule, Subcategory } from './managed/aegis/contract/index.js';
 import { buildCondition } from './offer.js';
+import { ageBand, dayKey, purchaseDay } from './signal.js';
 import { AegisSimulator, makeReceipt } from './simulator.js';
 
 const line = (s = '') => console.log(s);
@@ -41,20 +42,28 @@ await sim.registerStore(STORE_B);
 line('2) registerStore: el admin da de alta las tiendas A y B');
 line();
 
+// Lunes 23-11-2026 a las 21:30 en hora de España (UTC+1).
+const MONDAY_EVENING = BigInt(Date.UTC(2026, 10, 23, 20, 30));
 const receipt = makeReceipt(STORE_A, [{
   subcategory: Subcategory.footwear, qty: 1n, amount: 8999n,
   color: Color.blue, sizeScale: SizeScale.shoe, size: 42n,
-}]);
+}], MONDAY_EVENING);
 await sim.asStore(STORE_A_KEY, receipt).attestReceipt();
 line('3) attestReceipt: la tienda A sella el recibo de Ana (zapatillas de running, talla 42)');
-line('   demuestra que es una tienda registrada sin decir cuál, y solo publica el sello');
+line('   demuestra que es una tienda registrada sin decir cuál; el sello entra oculto en un árbol');
 line();
 
-await sim.asBuyer(receipt, ANA).submitPurchase();
-line('4) submitPurchase: Ana publica la señal de su compra');
+await sim.asBuyer(receipt, ANA).submitPurchase({ shareAmount: true, shareDate: true, ageBand: ageBand(31), avgBand: 0n });
+const footwearThatDay = dayKey(purchaseDay(MONDAY_EVENING), Subcategory.footwear);
+line('4) submitPurchase: Ana publica la señal de su compra, con el tramo del importe,');
+line('   la fecha de la compra y su tramo de edad (declarado); el ticket medio no lo comparte');
 line(`   totalSignals    = ${sim.ledger.totalSignals}`);
 line(`   signalsSports   = ${sim.ledger.signalsSports}`);
 line(`   signalsFootwear = ${sim.ledger.signalsFootwear}`);
+line(`   tickets50to100  = ${sim.ledger.tickets50to100}, buysMonday = ${sim.ledger.buysMonday}`);
+line(`   unitsByDay[día ${purchaseDay(MONDAY_EVENING)}, calzado deportivo] = ${sim.ledger.unitsByDay.lookup(footwearThatDay).read()}`);
+line(`   age25to34       = ${sim.ledger.age25to34}`);
+line('   ni el sello ni el recibo aparecen: usedReceipts guarda un anulador sacado del sello y el nonce');
 line(`   créditos en el árbol = ${sim.ledger.credits.firstFree()} (oculto, ligado al secreto de Ana)`);
 line();
 
@@ -97,7 +106,7 @@ line(`   reseñas de A = ${sim.ledger.storeReviews.lookup(STORE_A).read()}, estr
 line(`   reseñar a B, donde no compró -> ${await failure(() => sim.asHolder(receipt, ANA).postReview(STORE_B, 1n))}`);
 line();
 
-await sim.asAdmin(ADMIN_KEY).seed({ initMobile: 10n, totalElectronics: 10n, grandTotal: 10n });
+await sim.asAdmin(ADMIN_KEY).seed({ initMobile: 10n, totalElectronics: 10n, grandTotal: 10n, tickets20to50: 6n, saturday: 4n });
 line('11) seed(...): el admin carga datos de base para la demo, re-ejecutable');
 line(`   una tienda lo intenta -> ${await failure(() => sim.asStore(STORE_B_KEY).seed({ grandTotal: 1n }))}`);
 line(`   isSeeded = ${sim.ledger.isSeeded}, totalSignals = ${sim.ledger.totalSignals}`);

@@ -6,7 +6,8 @@ import { useChain } from '../app/ChainProvider.tsx';
 // volver a la página, o mientras el backend recién arrancado vuelve a leer
 // el historial del contrato (tarda minutos), se enseña al momento en vez de
 // una gráfica vacía, y se sustituye en cuanto llega la nueva.
-const CACHE_KEY = 'aegis-history-v2';
+// v3: con los contadores de lo compartido y las fechas de compra (dates).
+const CACHE_KEY = 'aegis-history-v3';
 
 type Cache = { contractAddress: string; series: Partial<Record<TimeRange, History>> };
 

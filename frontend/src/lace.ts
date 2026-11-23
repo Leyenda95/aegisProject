@@ -1,7 +1,8 @@
 import type { ReceiptJSON as SealedReceipt, ReceiptLineJSON } from '../../contract/receipt.ts';
+import { signalArgsToJSON, type SignalArgs } from '../../contract/signal.ts';
 import { API_BASE, type ColorName, type Lang, type SizeKind } from './api.ts';
 import { customerSecret } from './customer.ts';
-import { backendErrorText, requestError } from './backendError.ts';
+import { backendErrorText, requestError, retryIfOvertaken } from './backendError.ts';
 import { T } from './i18n.ts';
 import { setupAuthHeader } from './setupToken.ts';
 
@@ -178,6 +179,13 @@ const DEFAULT_SEED = {
   equipment: 134, clothing: 276, footwear: 355, supplements: 193,
   furniture: 88, appliances: 121, decor: 167, tools: 74,
   other: 63,
+  // Lo que se comparte además de los productos (línea base inventada, ver
+  // SEED_SHARED en backend/src/requests.ts): tramo del importe, día de la
+  // semana de la compra, tramo de edad y tramo de ticket medio.
+  ticketsUnder20: 610, tickets20to50: 720, tickets50to100: 450, tickets100to300: 260, ticketsOver300: 60,
+  buysSunday: 190, buysMonday: 210, buysTuesday: 220, buysWednesday: 235, buysThursday: 260, buysFriday: 330, buysSaturday: 355,
+  age18to24: 210, age25to34: 340, age35to44: 320, age45to54: 240, age55to64: 150, age65plus: 90,
+  avgUnder20: 230, avg20to50: 390, avg50to100: 260, avg100to300: 140, avgOver300: 30,
 };
 
 /** `setupToken`: el token de configuración del backend (ver setupToken.ts). */
@@ -236,14 +244,25 @@ export async function checkStoreRegistered({ fresh = false } = {}): Promise<bool
 }
 
 /**
- * Consulta barata de si un commitment ya está sellado (attestReceipt
- * confirmado) y/o usado (submitPurchase confirmado), según lo que ve el
- * backend por el indexer.
+ * Consultas baratas del estado de un recibo, según lo que ve el backend por
+ * el indexer, con un solo identificador cada una. Por el sello (compromiso)
+ * pregunta solo la caja, que ya conoce el recibo: ¿está sellado
+ * (attestReceipt confirmado)? Por el anulador pregunta el móvil, y solo
+ * después de enviar la señal: ¿está publicada (submitPurchase confirmado)?
+ * El móvil nunca manda el sello, que uniría el sellado con la señal.
  */
-export async function getReceiptStatus(commitmentHex: string): Promise<{ sealed: boolean; used: boolean }> {
+export async function isReceiptSealed(commitmentHex: string): Promise<boolean> {
   const r = await fetch(`${API_BASE}/receipt-status?commitment=${commitmentHex}`);
-  if (!r.ok) return { sealed: false, used: false };
-  return r.json();
+  if (!r.ok) return false;
+  const { sealed } = await r.json() as { sealed?: unknown };
+  return sealed === true;
+}
+
+export async function isReceiptUsed(nullifierHex: string): Promise<boolean> {
+  const r = await fetch(`${API_BASE}/receipt-status?nullifier=${nullifierHex}`);
+  if (!r.ok) return false;
+  const { used } = await r.json() as { used?: unknown };
+  return used === true;
 }
 
 /**
@@ -390,7 +409,7 @@ export async function attestReceipt(
   let submittedHex: string | null = null;
   const sponsored = await payIfNotSponsored(lace, built, lang, undefined, (hex) => { submittedHex = hex; });
   onWaiting?.();
-  await pollUntil(async () => (await getReceiptStatus(built.commitmentHex)).sealed, lang);
+  await pollUntil(() => isReceiptSealed(built.commitmentHex), lang);
   const txHash = sponsored
     ? (typeof built.txHash === 'string' ? built.txHash : null)
     : await hashOfSubmitted(submittedHex);
@@ -435,9 +454,14 @@ export async function payLocallyProven(
   return payIfNotSponsored(lace, { tx }, lang, onSigning);
 }
 
+/**
+ * `share`: lo que el cliente eligió compartir al pulsar Publicar (ver
+ * signalShare.ts), los argumentos de submitPurchase.
+ */
 export async function submitSignal(
   lace: ConnectedAPI | null,
   receipt: ReceiptJSON,
+  share: SignalArgs,
   lang: Lang,
   {
     localProof = false, sponsored = false, contractAddress = null as string | null,
@@ -446,19 +470,25 @@ export async function submitSignal(
 ): Promise<boolean> {
   if (localProof) {
     if (!contractAddress) throw new Error('Contract not deployed yet');
+    const address = contractAddress;
     const { proveSignalLocally } = await import('./localProver.ts');
-    const tx = await proveSignalLocally(sealedPart(receipt), customerSecret(), contractAddress);
-    return payLocallyProven(lace, tx, sponsored, lang, onSigning);
+    // Cada prueba pide antes el estado del contrato (ver proveLocally).
+    // Si otra señal se adelantó (p. ej. estrenó el mismo día y
+    // subcategoría), se vuelve a probar una vez sin avisar.
+    return retryIfOvertaken(async () => payLocallyProven(
+      lace, await proveSignalLocally(sealedPart(receipt), customerSecret(), address, share), sponsored, lang, onSigning,
+    ), T[lang].sendSignalError);
   }
 
-  // Al backend va el recibo sellado y lo justo para dejar el crédito de la
-  // compra: la clave PÚBLICA del cliente y la aleatoriedad. El secreto no sale.
+  // Al backend va el recibo sellado, lo que el cliente comparte y lo justo
+  // para dejar el crédito de la compra: la clave PÚBLICA del cliente y la
+  // aleatoriedad. El secreto no sale.
   const { buyerKeys } = await import('./proofs.ts');
   const keys = await buyerKeys(sealedPart(receipt), customerSecret());
   const r = await fetch(`${API_BASE}/build-tx/signal`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ receipt: sealedPart(receipt), ...keys, sponsor: lace === null }),
+    body: JSON.stringify({ receipt: sealedPart(receipt), share: signalArgsToJSON(share), ...keys, sponsor: lace === null }),
   });
   if (!r.ok) throw await requestError(r, `Backend error ${r.status}`);
   return payIfNotSponsored(lace, await r.json(), lang, onSigning);

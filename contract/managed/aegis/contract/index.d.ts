@@ -84,6 +84,14 @@ export type Campaign = { store: Uint8Array;
                        };
 
 export type Witnesses<PS> = {
+  getPurchaseDay(context: __compactRuntime.WitnessContext<Ledger, PS>): [PS, bigint];
+  getPurchaseWeek(context: __compactRuntime.WitnessContext<Ledger, PS>): [PS, bigint];
+  getSealPath(context: __compactRuntime.WitnessContext<Ledger, PS>,
+              leaf_0: Uint8Array): [PS, { leaf: Uint8Array,
+                                          path: { sibling: { field: bigint },
+                                                  goes_left: boolean
+                                                }[]
+                                        }];
   local_secret_key(context: __compactRuntime.WitnessContext<Ledger, PS>): [PS, Uint8Array];
   getStorePath(context: __compactRuntime.WitnessContext<Ledger, PS>,
                pk_0: Uint8Array): [PS, { leaf: Uint8Array,
@@ -107,7 +115,11 @@ export type ImpureCircuits<PS> = {
   registerStore(context: __compactRuntime.CircuitContext<PS>,
                 storePk_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestReceipt(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
-  submitPurchase(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  submitPurchase(context: __compactRuntime.CircuitContext<PS>,
+                 shareAmount_0: boolean,
+                 shareDate_0: boolean,
+                 ageBand_0: bigint,
+                 avgBand_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
   seed(context: __compactRuntime.CircuitContext<PS>,
        initMobile_0: bigint,
        initTablet_0: bigint,
@@ -139,7 +151,30 @@ export type ImpureCircuits<PS> = {
        totalFood_0: bigint,
        totalSports_0: bigint,
        totalHome_0: bigint,
-       grandTotal_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
+       grandTotal_0: bigint,
+       ticketsUnder20Init_0: bigint,
+       tickets20to50Init_0: bigint,
+       tickets50to100Init_0: bigint,
+       tickets100to300Init_0: bigint,
+       ticketsOver300Init_0: bigint,
+       sundayInit_0: bigint,
+       mondayInit_0: bigint,
+       tuesdayInit_0: bigint,
+       wednesdayInit_0: bigint,
+       thursdayInit_0: bigint,
+       fridayInit_0: bigint,
+       saturdayInit_0: bigint,
+       age18to24Init_0: bigint,
+       age25to34Init_0: bigint,
+       age35to44Init_0: bigint,
+       age45to54Init_0: bigint,
+       age55to64Init_0: bigint,
+       age65plusInit_0: bigint,
+       avgUnder20Init_0: bigint,
+       avg20to50Init_0: bigint,
+       avg50to100Init_0: bigint,
+       avg100to300Init_0: bigint,
+       avgOver300Init_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
   createCampaign(context: __compactRuntime.CircuitContext<PS>,
                  condition_0: Condition,
                  reward_0: Reward,
@@ -158,7 +193,11 @@ export type ProvableCircuits<PS> = {
   registerStore(context: __compactRuntime.CircuitContext<PS>,
                 storePk_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestReceipt(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
-  submitPurchase(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  submitPurchase(context: __compactRuntime.CircuitContext<PS>,
+                 shareAmount_0: boolean,
+                 shareDate_0: boolean,
+                 ageBand_0: bigint,
+                 avgBand_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
   seed(context: __compactRuntime.CircuitContext<PS>,
        initMobile_0: bigint,
        initTablet_0: bigint,
@@ -190,7 +229,30 @@ export type ProvableCircuits<PS> = {
        totalFood_0: bigint,
        totalSports_0: bigint,
        totalHome_0: bigint,
-       grandTotal_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
+       grandTotal_0: bigint,
+       ticketsUnder20Init_0: bigint,
+       tickets20to50Init_0: bigint,
+       tickets50to100Init_0: bigint,
+       tickets100to300Init_0: bigint,
+       ticketsOver300Init_0: bigint,
+       sundayInit_0: bigint,
+       mondayInit_0: bigint,
+       tuesdayInit_0: bigint,
+       wednesdayInit_0: bigint,
+       thursdayInit_0: bigint,
+       fridayInit_0: bigint,
+       saturdayInit_0: bigint,
+       age18to24Init_0: bigint,
+       age25to34Init_0: bigint,
+       age35to44Init_0: bigint,
+       age45to54Init_0: bigint,
+       age55to64Init_0: bigint,
+       age65plusInit_0: bigint,
+       avgUnder20Init_0: bigint,
+       avg20to50Init_0: bigint,
+       avg50to100Init_0: bigint,
+       avg100to300Init_0: bigint,
+       avgOver300Init_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
   createCampaign(context: __compactRuntime.CircuitContext<PS>,
                  condition_0: Condition,
                  reward_0: Reward,
@@ -221,6 +283,10 @@ export type PureCircuits = {
         campaignStore_0: Uint8Array,
         c_0: Condition): boolean;
   receiptMeets(r_0: Receipt, campaignStore_0: Uint8Array, c_0: Condition): boolean;
+  receiptNullifier(r_0: Receipt): Uint8Array;
+  ticketTotal(r_0: Receipt): bigint;
+  amountBand(total_0: bigint): bigint;
+  ticketBucket(r_0: Receipt): bigint;
 }
 
 export type Circuits<PS> = {
@@ -254,7 +320,15 @@ export type Circuits<PS> = {
   registerStore(context: __compactRuntime.CircuitContext<PS>,
                 storePk_0: Uint8Array): Promise<__compactRuntime.CircuitResults<PS, []>>;
   attestReceipt(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
-  submitPurchase(context: __compactRuntime.CircuitContext<PS>): Promise<__compactRuntime.CircuitResults<PS, []>>;
+  receiptNullifier(context: __compactRuntime.CircuitContext<PS>, r_0: Receipt): Promise<__compactRuntime.CircuitResults<PS, Uint8Array>>;
+  ticketTotal(context: __compactRuntime.CircuitContext<PS>, r_0: Receipt): Promise<__compactRuntime.CircuitResults<PS, bigint>>;
+  amountBand(context: __compactRuntime.CircuitContext<PS>, total_0: bigint): Promise<__compactRuntime.CircuitResults<PS, bigint>>;
+  ticketBucket(context: __compactRuntime.CircuitContext<PS>, r_0: Receipt): Promise<__compactRuntime.CircuitResults<PS, bigint>>;
+  submitPurchase(context: __compactRuntime.CircuitContext<PS>,
+                 shareAmount_0: boolean,
+                 shareDate_0: boolean,
+                 ageBand_0: bigint,
+                 avgBand_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
   seed(context: __compactRuntime.CircuitContext<PS>,
        initMobile_0: bigint,
        initTablet_0: bigint,
@@ -286,7 +360,30 @@ export type Circuits<PS> = {
        totalFood_0: bigint,
        totalSports_0: bigint,
        totalHome_0: bigint,
-       grandTotal_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
+       grandTotal_0: bigint,
+       ticketsUnder20Init_0: bigint,
+       tickets20to50Init_0: bigint,
+       tickets50to100Init_0: bigint,
+       tickets100to300Init_0: bigint,
+       ticketsOver300Init_0: bigint,
+       sundayInit_0: bigint,
+       mondayInit_0: bigint,
+       tuesdayInit_0: bigint,
+       wednesdayInit_0: bigint,
+       thursdayInit_0: bigint,
+       fridayInit_0: bigint,
+       saturdayInit_0: bigint,
+       age18to24Init_0: bigint,
+       age25to34Init_0: bigint,
+       age35to44Init_0: bigint,
+       age45to54Init_0: bigint,
+       age55to64Init_0: bigint,
+       age65plusInit_0: bigint,
+       avgUnder20Init_0: bigint,
+       avg20to50Init_0: bigint,
+       avg50to100Init_0: bigint,
+       avg100to300Init_0: bigint,
+       avgOver300Init_0: bigint): Promise<__compactRuntime.CircuitResults<PS, []>>;
   createCampaign(context: __compactRuntime.CircuitContext<PS>,
                  condition_0: Condition,
                  reward_0: Reward,
@@ -346,10 +443,13 @@ export type Ledger = {
     history(): Iterator<__compactRuntime.MerkleTreeDigest>
   };
   sealedReceipts: {
-    isEmpty(): boolean;
-    size(): bigint;
-    member(elem_0: Uint8Array): boolean;
-    [Symbol.iterator](): Iterator<Uint8Array>
+    isFull(): boolean;
+    checkRoot(rt_0: { field: bigint }): boolean;
+    root(): __compactRuntime.MerkleTreeDigest;
+    firstFree(): bigint;
+    pathForLeaf(index_0: bigint, leaf_0: Uint8Array): __compactRuntime.MerkleTreePath<Uint8Array>;
+    findPathForLeaf(leaf_0: Uint8Array): __compactRuntime.MerkleTreePath<Uint8Array> | undefined;
+    history(): Iterator<__compactRuntime.MerkleTreeDigest>
   };
   usedReceipts: {
     isEmpty(): boolean;
@@ -408,6 +508,35 @@ export type Ledger = {
     size(): bigint;
     member(key_0: Uint8Array): boolean;
     lookup(key_0: Uint8Array): { read(): bigint }
+  };
+  readonly ticketsUnder20: bigint;
+  readonly tickets20to50: bigint;
+  readonly tickets50to100: bigint;
+  readonly tickets100to300: bigint;
+  readonly ticketsOver300: bigint;
+  readonly buysSunday: bigint;
+  readonly buysMonday: bigint;
+  readonly buysTuesday: bigint;
+  readonly buysWednesday: bigint;
+  readonly buysThursday: bigint;
+  readonly buysFriday: bigint;
+  readonly buysSaturday: bigint;
+  readonly age18to24: bigint;
+  readonly age25to34: bigint;
+  readonly age35to44: bigint;
+  readonly age45to54: bigint;
+  readonly age55to64: bigint;
+  readonly age65plus: bigint;
+  readonly avgUnder20: bigint;
+  readonly avg20to50: bigint;
+  readonly avg50to100: bigint;
+  readonly avg100to300: bigint;
+  readonly avgOver300: bigint;
+  unitsByDay: {
+    isEmpty(): boolean;
+    size(): bigint;
+    member(key_0: bigint): boolean;
+    lookup(key_0: bigint): { read(): bigint }
   };
 }
 

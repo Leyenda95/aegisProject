@@ -5,7 +5,9 @@ import { SUBCATEGORY_INDEX, SUBCATEGORY_LABELS, CATEGORY_LABELS, type Lang } fro
 import { SUBCAT_TO_CATEGORY, formatEUR } from '../catalog.ts';
 import type { ReceiptJSON } from '../lace.ts';
 import { encodeReceiptForQr, receiptLink } from '../receiptCodec.ts';
-import type { ShareField } from '../sharePrefs.ts';
+import { PROVEN_FIELDS, type ShareField } from '../sharePrefs.ts';
+import { onChainPreview, purchaseDateText, shareArgs, ticketDateText } from '../signalShare.ts';
+import type { SignalArgs } from '../../../contract/signal.ts';
 import type { PublishStep } from '../routes/demoFlow.ts';
 import { T } from '../i18n.ts';
 import { cx } from '../cx.ts';
@@ -14,15 +16,12 @@ import PublishProgress from './PublishProgress.tsx';
 import { useTourFocus } from '../story/tourFocus.ts';
 import styles from './ReceiptTicket.module.css';
 
-// Campos ya presentes en el ticket: al marcarlos, se resalta la fila que ya
-// existe (no se duplica en el bloque "va on-chain"). Campos nuevos (edad,
-// ticket medio) no tienen fila propia, así que se añaden como línea nueva
-// dentro del sello. Ninguno de los dos casos toca el contrato todavía: es
-// una vista previa del diseño de revelación selectiva. Edad y ticket medio
-// van con un valor de ejemplo fijo (no hay perfil de usuario real todavía).
+// Lo que el cliente puede compartir además de la categoría y la subcategoría.
+// Al marcar el importe o el día se resalta su fila del ticket; y todo lo
+// marcado sale en el bloque "va on-chain" tal y como lo prueba la señal:
+// tramo del importe, día de la compra, tramo de edad y tramo del ticket
+// medio (ver onChainPreview), nunca el valor exacto.
 type OptionalField = ShareField;
-const DEMO_AGE = 25;
-const DEMO_AVG_TICKET_CENTS = 7990;
 
 // ===== VELOCIDAD DE LA CENSURA (ver también --censor-dur en ReceiptTicket.module.css) =====
 const READ_MS = 1000;    // pausa con el ticket legible antes de empezar a censurar
@@ -46,7 +45,12 @@ export type PublishProgressState = {
 type Props = {
   lang: Lang;
   receipt: ReceiptJSON;
-  onConfirm: () => void;
+  /** Publicar, con lo que está marcado en ese momento. */
+  onConfirm: (share: SignalArgs) => void;
+  /** La edad de la cuenta (pestaña Privacidad), o null si no la ha escrito. */
+  age: number | null;
+  /** Tramo del ticket medio del dispositivo, incluido este ticket (ver averageTicketBand). */
+  avgBand: bigint;
   onCancel: () => void;
   /** Deshabilita los botones, p. ej. mientras otra transacción espera confirmación. */
   confirmDisabled?: boolean;
@@ -70,7 +74,7 @@ type Props = {
  * censura" y repiten la animación. Al publicar, enseña los pasos de verdad.
  */
 export default function RedactedTicket({
-  lang, receipt, onConfirm, onCancel, confirmDisabled, initialShare = [], sideMenuExtra,
+  lang, receipt, onConfirm, age, avgBand, onCancel, confirmDisabled, initialShare = [], sideMenuExtra,
   progress = null, localProof = false, explain = false, onViewMarket = () => {},
 }: Props) {
   const t = T[lang];
@@ -91,8 +95,8 @@ export default function RedactedTicket({
   const [playKey, setPlayKey] = useState(0);
 
   // Qué campos opcionales ha marcado el usuario en el menú lateral (de
-  // partida, los de la pestaña Privacidad). Es solo vista previa: no cambia
-  // lo que de verdad se publica (ver comentario del tipo OptionalField).
+  // partida, los de la pestaña Privacidad). Es lo que se publica al pulsar
+  // el botón (ver share más abajo).
   const [revealed, setRevealed] = useState<Set<OptionalField>>(() => new Set(initialShare));
   // Campos que el usuario ya ha tocado al menos una vez: a partir de ahí
   // dejan de depender de la animación automática por keyframes (pensada
@@ -122,8 +126,37 @@ export default function RedactedTicket({
   /** Fila de un campo opcional: realzada mientras está marcado. */
   const optionalRow = (field: OptionalField, extra?: string) => cx(styles.row, extra, isOn(field) && styles.rowOn);
 
+  // Los argumentos de la señal con lo marcado ahora mismo, y lo que dejan ver
+  // on-chain: lo mismo se pinta en el sello y se manda al pulsar Publicar.
+  const share = shareArgs(revealed, { age, avgBand });
+  const onChain = onChainPreview(receipt, share);
+  const dayLabel = onChain.day && `${t.weekdays[onChain.day.weekday]} ${purchaseDateText(onChain.day, t.locale)}`;
+  const amountLabel = (band: number) => t.amountBands[band - 1];
+  const sharedLines: [string, string][] = [];
+  if (onChain.amountBand !== null) sharedLines.push([t.shareAmount, amountLabel(onChain.amountBand)]);
+  if (dayLabel) sharedLines.push([t.shareDate, dayLabel]);
+  if (onChain.ageBand !== null) sharedLines.push([t.shareAge, t.ageBands[onChain.ageBand - 1]]);
+  if (onChain.avgBand !== null) sharedLines.push([t.shareAvgTicket, amountLabel(onChain.avgBand)]);
+
+  /** Interruptor del menú lateral, con su marca (demostrado o declarado) y, marcado, lo que se comparte. */
+  function toggleRow(field: OptionalField, label: string, hint: string, value: ReactNode) {
+    const id = `opt-${field}`;
+    return (
+      <div className={styles.toggleRow}>
+        <input type="checkbox" id={id} checked={isOn(field)} onChange={() => toggle(field)} />
+        <div className={styles.toggleBody}>
+          <label className={styles.toggleLabel} htmlFor={id}>{label}</label>
+          <div className={styles.toggleHint}>{hint}</div>
+          <div className={styles.shareMark}>{PROVEN_FIELDS.has(field) ? t.shareProven : t.shareDeclared}</div>
+          {isOn(field) && value}
+        </div>
+      </div>
+    );
+  }
+
   const when = new Date(Number(receipt.timestamp));
-  const dateStr = when.toLocaleDateString(t.locale);
+  // Con el día compartido, el mismo que el bloque "va on-chain" (ver ticketDateText).
+  const dateStr = ticketDateText(receipt, onChain.day, t.locale);
   const timeStr = when.toLocaleTimeString(t.locale, { hour: '2-digit', minute: '2-digit' });
   const ticketNo = receipt.nonce.slice(0, 8).toUpperCase();
   // El mismo QR que dio la caja, en pequeño: el ticket lo lleva como uno de papel.
@@ -201,9 +234,9 @@ export default function RedactedTicket({
             <div className={`${styles.sub} ${styles.censor} ${styles.censorBlock}`} style={veil()}>{t.receiptAddr}</div>
 
             <hr className={styles.rule} />
-            <div className={optionalRow('datetime')}>
-              <span {...optional('datetime')}>{dateStr}</span>
-              <span {...optional('datetime')}>{timeStr}</span>
+            <div className={optionalRow('date')}>
+              <span {...optional('date')}>{dateStr}</span>
+              <span className={styles.censor} style={veil()}>{timeStr}</span>
             </div>
             <div className={styles.row}>
               <span className={`${styles.censor} ${styles.dim}`} style={veil()}>{t.receiptNumber} #{ticketNo}</span>
@@ -212,9 +245,9 @@ export default function RedactedTicket({
             <hr className={styles.rule} />
             <div className={styles.items}>
               {items.map((it, i) => (
-                <div className={optionalRow('products')} key={i}>
-                  <span {...optional('products', styles.item)}>{it.qty}× {it.name}</span>
-                  <span {...optional('products')}>{formatEUR(it.unitCents * it.qty, lang)}</span>
+                <div className={styles.row} key={i}>
+                  <span className={cx(styles.censor, styles.item)} style={veil()}>{it.qty}× {it.name}</span>
+                  <span className={styles.censor} style={veil()}>{formatEUR(it.unitCents * it.qty, lang)}</span>
                 </div>
               ))}
             </div>
@@ -242,18 +275,12 @@ export default function RedactedTicket({
                     <span>×{l.qty}</span>
                   </div>
                 ))}
-                {isOn('age') && (
-                  <div className={styles.row}>
-                    <span className={styles.item}>{t.shareAge}</span>
-                    <span>{DEMO_AGE}</span>
+                {sharedLines.map(([label, value]) => (
+                  <div className={styles.row} key={label}>
+                    <span className={styles.item}>{label}</span>
+                    <span>{value}</span>
                   </div>
-                )}
-                {isOn('avgTicket') && (
-                  <div className={styles.row}>
-                    <span className={styles.item}>{t.shareAvgTicket}</span>
-                    <span>{formatEUR(DEMO_AVG_TICKET_CENTS, lang)}</span>
-                  </div>
-                )}
+                ))}
               </div>
               <div className={styles.midTag} style={{ animationDelay: `${midTagDelayMs}ms` }}>{t.redactMidtag}</div>
             </div>
@@ -288,7 +315,7 @@ export default function RedactedTicket({
         </div>
 
         <div className={styles.actions}>
-          <button className={styles.confirmBtn} onClick={onConfirm} disabled={confirmDisabled}>{t.publishSignal}</button>
+          <button className={styles.confirmBtn} onClick={() => onConfirm(share)} disabled={confirmDisabled}>{t.publishSignal}</button>
           <button className={styles.discardBtn} onClick={onCancel} disabled={confirmDisabled}>{t.redactDiscard}</button>
         </div>
         </>}
@@ -314,47 +341,14 @@ export default function RedactedTicket({
           </div>
         </div>
 
-        <div className={styles.toggleRow}>
-          <input type="checkbox" id="opt-amount" checked={isOn('amount')} onChange={() => toggle('amount')} />
-          <div className={styles.toggleBody}>
-            <label className={styles.toggleLabel} htmlFor="opt-amount">{t.shareAmount}</label>
-            <div className={styles.toggleHint}>{t.shareAmountHint}</div>
-          </div>
-        </div>
-
-        <div className={styles.toggleRow}>
-          <input type="checkbox" id="opt-datetime" checked={isOn('datetime')} onChange={() => toggle('datetime')} />
-          <div className={styles.toggleBody}>
-            <label className={styles.toggleLabel} htmlFor="opt-datetime">{t.shareDatetime}</label>
-            <div className={styles.toggleHint}>{t.shareDatetimeHint}</div>
-          </div>
-        </div>
-
-        <div className={styles.toggleRow}>
-          <input type="checkbox" id="opt-products" checked={isOn('products')} onChange={() => toggle('products')} />
-          <div className={styles.toggleBody}>
-            <label className={styles.toggleLabel} htmlFor="opt-products">{t.shareProducts}</label>
-            <div className={styles.toggleHint}>{t.shareProductsHint}</div>
-          </div>
-        </div>
-
-        <div className={styles.toggleRow}>
-          <input type="checkbox" id="opt-age" checked={isOn('age')} onChange={() => toggle('age')} />
-          <div className={styles.toggleBody}>
-            <label className={styles.toggleLabel} htmlFor="opt-age">{t.shareAge}</label>
-            <div className={styles.toggleHint}>{t.shareAgeHint}</div>
-            {isOn('age') && <div className={styles.avgValue}>{DEMO_AGE}</div>}
-          </div>
-        </div>
-
-        <div className={styles.toggleRow}>
-          <input type="checkbox" id="opt-avg" checked={isOn('avgTicket')} onChange={() => toggle('avgTicket')} />
-          <div className={styles.toggleBody}>
-            <label className={styles.toggleLabel} htmlFor="opt-avg">{t.shareAvgTicket}</label>
-            <div className={styles.toggleHint}>{t.shareAvgTicketHint}</div>
-            {isOn('avgTicket') && <div className={styles.avgValue}>{formatEUR(DEMO_AVG_TICKET_CENTS, lang)}</div>}
-          </div>
-        </div>
+        {toggleRow('amount', t.shareAmount, t.shareAmountHint,
+          onChain.amountBand !== null && <div className={styles.avgValue}>{amountLabel(onChain.amountBand)}</div>)}
+        {toggleRow('date', t.shareDate, t.shareDateHint, dayLabel && <div className={styles.avgValue}>{dayLabel}</div>)}
+        {toggleRow('age', t.shareAge, t.shareAgeHint, onChain.ageBand !== null
+          ? <div className={styles.avgValue}>{t.ageBands[onChain.ageBand - 1]}</div>
+          : <div className={styles.toggleHint}>{t.ageMissing}</div>)}
+        {toggleRow('avgTicket', t.shareAvgTicket, t.shareAvgTicketHint,
+          onChain.avgBand !== null && <div className={styles.avgValue}>{amountLabel(onChain.avgBand)}</div>)}
 
         {sideMenuExtra}
       </div>}
