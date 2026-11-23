@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import QRCode from 'qrcode';
 import type { Lang } from '../api.ts';
-import { addCoupon, markRedeemed, useCoupons, type Coupon } from '../coupons.ts';
+import { addCoupon, useSyncedCoupons, type Coupon } from '../coupons.ts';
 import { cx } from '../cx.ts';
 import { T } from '../i18n.ts';
 import { explainTxError, type ReceiptJSON } from '../lace.ts';
-import { averageStars, describeCondition, describeReward, offerStatus, sortOffers, storeName, type OfferStatus } from '../offers.ts';
+import { offersWithStatus, useOfferMatches } from '../offerMatches.ts';
+import { averageStars, describeCondition, describeReward, storeName, type OfferStatus } from '../offers.ts';
 import {
-  applyToOffer, couponCode, getCampaigns, getCouponStatus, getStores, type CampaignJSON, type DemoStore,
+  applyToOffer, couponCode, getCampaigns, getStores, type CampaignJSON, type DemoStore,
 } from '../rewards.ts';
 import type { VaultEntry } from '../vault.ts';
 import { useWallet } from '../app/WalletProvider.tsx';
@@ -20,25 +21,6 @@ import styles from './OffersPanel.module.css';
 import VerifiedMark from './VerifiedMark.tsx';
 
 const REFRESH_MS = 15_000;
-
-/** La compra del cliente que cumple cada oferta: con la señal ya publicada (sirve para aplicar) o aún pendiente. */
-type Matches = Record<string, { published: ReceiptJSON | null; pending: ReceiptJSON | null }>;
-
-/**
- * Qué ofertas cumple el cliente. Lo calcula el propio dispositivo con la
- * misma función que comprueba la prueba (ver proofs.ts): los recibos no
- * salen de aquí.
- */
-async function matchOffers(campaigns: CampaignJSON[], entries: VaultEntry[]): Promise<Matches> {
-  if (campaigns.length === 0 || entries.length === 0) return {};
-  const { firstMeeting } = await import('../proofs.ts');
-  const published = entries.filter(e => e.publishedAt).map(e => e.receipt);
-  const pending = entries.filter(e => !e.publishedAt).map(e => e.receipt);
-  return Object.fromEntries(campaigns.map(c => [c.id, {
-    published: firstMeeting(published, c),
-    pending: firstMeeting(pending, c),
-  }]));
-}
 
 type Applying = { campaignId: string; step: 'proving' | 'confirming' };
 
@@ -62,7 +44,7 @@ export default function OffersPanel({ lang, entries, localProof, localProofBlock
   const { sponsored, contractAddress } = useChain();
   const { confirming: confirmingMsg } = useTx();
   const queryClient = useQueryClient();
-  const coupons = useCoupons();
+  const coupons = useSyncedCoupons();
   const tourFocus = useTourFocus('offers');
   const reportFlow = useReportFlow();
 
@@ -70,27 +52,7 @@ export default function OffersPanel({ lang, entries, localProof, localProofBlock
   const stores = useQuery({ queryKey: ['stores'], queryFn: getStores, refetchInterval: REFRESH_MS, enabled: !!contractAddress });
   const list = campaigns.data ?? [];
 
-  // Se recalcula cuando cambian las ofertas o los tickets (o se publica una señal).
-  const vaultKey = entries.map(e => `${e.receipt.nonce}:${e.publishedAt ? 1 : 0}`).join(',');
-  const matches = useQuery({
-    queryKey: ['offer-matches', list.map(c => c.id).join(','), vaultKey],
-    queryFn: () => matchOffers(list, entries),
-  });
-
-  // Un cupón enseñado en otra caja se canjea sin que este móvil se entere: se pregunta.
-  const open = coupons.filter(c => !c.redeemedAt);
-  const redeemed = useQuery({
-    queryKey: ['coupons-redeemed', open.map(c => c.campaignId).join(',')],
-    queryFn: async () => {
-      const states = await Promise.all(open.map(async c => [c.campaignId, (await getCouponStatus(c.campaignId, c.key)).redeemed] as const));
-      return states.filter(([, done]) => done).map(([id]) => id);
-    },
-    refetchInterval: REFRESH_MS,
-    enabled: open.length > 0,
-  });
-  useEffect(() => {
-    redeemed.data?.forEach(markRedeemed);
-  }, [redeemed.data]);
+  const matches = useOfferMatches(list, entries);
 
   const [applying, setApplying] = useState<Applying | null>(null);
   const [failed, setFailed] = useState<{ campaignId: string; message: string } | null>(null);
@@ -119,13 +81,7 @@ export default function OffersPanel({ lang, entries, localProof, localProofBlock
     }
   }
 
-  const now = Date.now();
-  const offers = sortOffers(list.map(campaign => {
-    const coupon = coupons.find(c => c.campaignId === campaign.id);
-    const match = matches.data?.[campaign.id];
-    const status = offerStatus(campaign, { coupon, meetsPublished: !!match?.published, meetsPending: !!match?.pending, now });
-    return { campaign, status, coupon, receipt: match?.published ?? null };
-  }));
+  const offers = offersWithStatus(list, matches.data, coupons, Date.now());
 
   return (
     <div className={styles.panel} data-tour={tourFocus}>

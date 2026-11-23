@@ -9,7 +9,7 @@ import { buildCondition, buildReward } from '../../contract/offer.js';
 import { toHex } from '../../contract/receipt.js';
 import { AegisSimulator } from '../../contract/simulator.js';
 import {
-  campaignsOf, couponStatusOf, getAdminKey, getStoreKey, getStorePublicKey, newReceipt, storesOf, type StoreId,
+  campaignsOf, couponStatusOf, getAdminKey, getStoreKey, getStorePublicKey, newReceipt, STORE_IDS, storesOf, type StoreId,
 } from './contract.js';
 
 const ANA = new Uint8Array(32).fill(10);
@@ -22,7 +22,7 @@ beforeAll(() => {
   process.chdir(mkdtempSync(path.join(tmpdir(), 'aegis-backend-test-')));
 });
 
-/** Contrato desplegado por el admin del backend, con sus dos tiendas dadas de alta. */
+/** Contrato desplegado por el admin del backend, con las tiendas a y b dadas de alta. */
 async function withStores(): Promise<AegisSimulator> {
   const sim = await AegisSimulator.deploy(getAdminKey());
   await sim.asAdmin(getAdminKey()).registerStore(getStorePublicKey('a'));
@@ -46,16 +46,19 @@ describe('tiendas de demo', () => {
   });
 
   it('sin contrato, ninguna está dada de alta', () => {
-    expect(storesOf(null)).toEqual([
-      { id: 'a', publicKey: toHex(getStorePublicKey('a')), registered: false, reviews: 0, stars: 0 },
-      { id: 'b', publicKey: toHex(getStorePublicKey('b')), registered: false, reviews: 0, stars: 0 },
-    ]);
+    expect(storesOf(null)).toEqual(STORE_IDS.map((id) => (
+      { id, publicKey: toHex(getStorePublicKey(id)), registered: false, reviews: 0, stars: 0 }
+    )));
+  });
+
+  it('cada tienda de demo tiene su propia clave', () => {
+    expect(new Set(STORE_IDS.map((id) => toHex(getStorePublicKey(id)))).size).toBe(STORE_IDS.length);
   });
 
   it('cada una figura como dada de alta cuando lo está', async () => {
     const sim = await AegisSimulator.deploy(getAdminKey());
     await sim.asAdmin(getAdminKey()).registerStore(getStorePublicKey('b'));
-    expect(storesOf(sim.ledger).map((s) => s.registered)).toEqual([false, true]);
+    expect(storesOf(sim.ledger).map((s) => s.registered)).toEqual([false, true, false, false, false]);
   });
 
   it('cuenta las reseñas y suma las estrellas de cada tienda', async () => {
@@ -67,6 +70,9 @@ describe('tiendas de demo', () => {
     expect(storesOf(sim.ledger)).toMatchObject([
       { id: 'a', registered: true, reviews: 2, stars: 8 },
       { id: 'b', registered: true, reviews: 0, stars: 0 },
+      { id: 'c', registered: false },
+      { id: 'd', registered: false },
+      { id: 'e', registered: false },
     ]);
   });
 });

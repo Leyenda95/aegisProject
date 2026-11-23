@@ -76,14 +76,25 @@ export function getAdminKey(): Uint8Array {
   return loadOrCreateKey(`.admin-key-${NETWORK}`);
 }
 
-/** Las tiendas de demo que gestiona el backend. */
-export const STORE_IDS = ['a', 'b'] as const;
+/**
+ * Las tiendas de demo que gestiona el backend, cinco comercios de barrio:
+ * `a` es la de la caja (Galerías Robles) y las demás publican ofertas para
+ * llegar a clientes nuevos (los nombres los pone la web).
+ */
+export const STORE_IDS = ['a', 'b', 'c', 'd', 'e'] as const;
 export type StoreId = (typeof STORE_IDS)[number];
+
+export function isStoreId(value: unknown): value is StoreId {
+  return (STORE_IDS as readonly unknown[]).includes(value);
+}
 
 // La tienda `a` conserva el fichero de cuando solo había una.
 const STORE_KEY_FILES: Record<StoreId, string> = {
   a: `.store-key-${NETWORK}`,
   b: `.store-key-b-${NETWORK}`,
+  c: `.store-key-c-${NETWORK}`,
+  d: `.store-key-d-${NETWORK}`,
+  e: `.store-key-e-${NETWORK}`,
 };
 
 export function getStoreKey(id: StoreId): Uint8Array {
@@ -278,11 +289,11 @@ export async function readStores(
   return storesOf(contractAddress && !MOCK_CHAIN ? await readLedger(providers, contractAddress) : null);
 }
 
-// El contrato en el que ya se han visto registradas las dos tiendas de demo.
+// El contrato en el que ya se han visto registradas todas las tiendas de demo.
 let contractWithStores: ContractAddress | null = null;
 
 /**
- * ¿Están ya las dos tiendas de demo en el árbol de tiendas registradas? El
+ * ¿Están ya todas las tiendas de demo en el árbol de tiendas registradas? El
  * admin y las tiendas son claves que el propio backend gestiona
  * (getAdminKey/getStoreKey), así que puede comprobarlo contra el ledger
  * público sin necesitar ninguna wallet, es la misma comprobación de

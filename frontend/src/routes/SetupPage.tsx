@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { deployViaLace, registerStoreViaLace, seedViaLace } from '../lace.ts';
-import { sampleOffers } from '../offers.ts';
+import { sampleOffers } from '../sampleOffers.ts';
 import { createCampaign, getCampaigns } from '../rewards.ts';
 import { cx } from '../cx.ts';
 import { usePreferences } from '../app/PreferencesProvider.tsx';
@@ -39,12 +40,17 @@ export default function SetupPage() {
   const [errors, setErrors] = useState<Partial<Record<Step, string>>>({});
   // Se marca al terminar de cargar los datos, sin esperar al siguiente refresco de los contadores.
   const [seeded, setSeeded] = useState(false);
+  // Los datos de partida son los contadores y las ofertas de muestra: si una
+  // carga anterior se cortó tras los contadores, el paso sigue sin hacer.
+  const campaigns = useQuery({ queryKey: ['campaigns'], queryFn: getCampaigns, enabled: !!contractAddress && storeRegistered });
+  const countersSeeded = Number(state?.isSeeded ?? 0) > 0;
+  const offersPublished = (campaigns.data?.length ?? 0) >= sampleOffers(0).length;
 
   const done: Record<Step, boolean> = {
     wallet: !!wallet,
     contract: !!contractAddress,
     store: storeRegistered,
-    data: seeded || Number(state?.isSeeded ?? 0) > 0,
+    data: seeded || (countersSeeded && offersPublished),
   };
   const busy = running !== null || !!confirming;
 
@@ -83,13 +89,16 @@ export default function SetupPage() {
       }),
     },
     {
-      // Las ofertas de muestra son de la tienda b: hace falta que ya esté registrada.
+      // Las ofertas de muestra son de las cinco tiendas: hace falta que ya estén registradas.
       key: 'data', title: t.setupData, hint: t.setupDataHint, ready: done.wallet && done.contract && done.store,
       label: running === 'data' ? t.seeding : t.seedData,
       onClick: () => void run('data', async () => {
-        await seedViaLace(wallet!, contractAddress!, lang, () => setConfirming(t.confirmSeeding));
-        if ((await getCampaigns()).length === 0) {
-          for (const offer of sampleOffers(Date.now())) await createCampaign(wallet!, offer, lang, () => setConfirming(t.confirmSeeding));
+        // seed suma a los contadores: al retomar una carga a medias no se repite.
+        if (!countersSeeded) await seedViaLace(wallet!, contractAddress!, lang, () => setConfirming(t.confirmSeeding));
+        // Si una carga anterior se quedó a medias, sigue por la primera oferta que falta.
+        const published = (await getCampaigns()).length;
+        for (const offer of sampleOffers(Date.now()).slice(published)) {
+          await createCampaign(wallet!, offer, lang, () => setConfirming(t.confirmSeeding));
         }
         setSeeded(true);
       }),

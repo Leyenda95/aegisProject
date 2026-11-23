@@ -267,16 +267,18 @@ export async function pollUntil(check: () => Promise<boolean>, lang: Lang, { int
  * envió y solo falta la confirmación.
  */
 export async function registerStoreViaLace(lace: ConnectedAPI, lang: Lang, onWaiting?: () => void): Promise<void> {
-  // La demo tiene dos tiendas: la de la caja y otra que publica ofertas. Se
-  // dan de alta una detrás de otra, saltando la que ya esté en el árbol.
-  for (const store of ['a', 'b'] as const) {
-    const registered = async () => {
-      const r = await fetch(`${API_BASE}/stores`);
-      if (!r.ok) return false;
-      const { stores } = await r.json() as { stores: { id: string; registered: boolean }[] };
-      return stores.some(s => s.id === store && s.registered);
-    };
-    if (await registered()) continue;
+  // La demo tiene cinco tiendas: la de la caja y cuatro que publican ofertas.
+  // La lista la da el backend, que es quien guarda sus claves. Se dan de alta
+  // una detrás de otra, saltando la que ya esté en el árbol.
+  const readStores = async () => {
+    const r = await fetch(`${API_BASE}/stores`);
+    if (!r.ok) throw new Error(`Request failed (${r.status})`);
+    const { stores } = await r.json() as { stores: { id: string; registered: boolean }[] };
+    return stores;
+  };
+  for (const { id: store, registered: already } of await readStores()) {
+    if (already) continue;
+    const registered = async () => (await readStores().catch(() => [])).some(s => s.id === store && s.registered);
     const r = await fetch(`${API_BASE}/register-store`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

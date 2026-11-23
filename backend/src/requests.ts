@@ -13,7 +13,7 @@ import {
 } from '../../contract/managed/aegis/contract/index.js';
 import { conditionFromJSON, rewardFromJSON, type ConditionJSON, type RewardJSON } from '../../contract/offer.js';
 import { MAX_RECEIPT_LINES, receiptFromJSON, type ReceiptLineInput } from '../../contract/receipt.js';
-import type { StoreId } from './contract.js';
+import { isStoreId, type StoreId } from './contract.js';
 
 /** Petición mal formada: la API responde 400 con este mensaje. */
 export class RequestError extends Error {}
@@ -67,7 +67,7 @@ function bytes32(value: unknown, field: string): Uint8Array {
 
 function storeId(value: unknown): StoreId {
   if (value === undefined) return 'a';
-  return value === 'a' || value === 'b' ? value : fail('Invalid store');
+  return isStoreId(value) ? value : fail('Invalid store');
 }
 
 const sponsored = (body: Fields): boolean => body['sponsor'] === true;

@@ -1,4 +1,7 @@
+import { useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { deviceList } from './deviceList.ts';
+import { getCouponStatus } from './rewards.ts';
 
 // Los cupones del cliente, guardados solo en este dispositivo, igual que sus
 // tickets (ver vault.ts). La llave de un cupón se puede volver a calcular con
@@ -25,9 +28,11 @@ export function addCoupon(coupon: Coupon): void {
   coupons.write([coupon, ...stored]);
 }
 
-/** La tienda ha canjeado el cupón de esa campaña. */
+/** La tienda ha canjeado el cupón de esa campaña; si ya constaba, conserva su fecha. */
 export function markRedeemed(campaignId: string): void {
-  coupons.write(coupons.read().map(c => (c.campaignId === campaignId ? { ...c, redeemedAt: Date.now() } : c)));
+  const stored = coupons.read();
+  if (!stored.some(c => c.campaignId === campaignId && !c.redeemedAt)) return;
+  coupons.write(stored.map(c => (c.campaignId === campaignId && !c.redeemedAt ? { ...c, redeemedAt: Date.now() } : c)));
 }
 
 /** "Borrar mis datos": todos los cupones de este dispositivo. */
@@ -37,3 +42,30 @@ export function clearCoupons(): void {
 
 /** Los cupones del dispositivo, el más nuevo primero; se actualiza solo. */
 export const useCoupons = coupons.use;
+
+const REFRESH_MS = 15_000;
+
+/**
+ * useCoupons, y además pregunta por los que siguen sin canjear: un cupón
+ * enseñado en otra caja se canjea sin que este móvil se entere. Solo envía
+ * la campaña y la llave de cada cupón abierto a GET /coupon-status. La
+ * pestaña Ofertas y el catálogo del Mercado comparten la clave de la
+ * consulta, así que se pregunta una vez aunque estén los dos a la vista.
+ */
+export function useSyncedCoupons(): Coupon[] {
+  const list = coupons.use();
+  const open = list.filter(c => !c.redeemedAt);
+  const redeemed = useQuery({
+    queryKey: ['coupons-redeemed', open.map(c => c.campaignId).join(',')],
+    queryFn: async () => {
+      const states = await Promise.all(open.map(async c => [c.campaignId, (await getCouponStatus(c.campaignId, c.key)).redeemed] as const));
+      return states.filter(([, done]) => done).map(([id]) => id);
+    },
+    refetchInterval: REFRESH_MS,
+    enabled: open.length > 0,
+  });
+  useEffect(() => {
+    redeemed.data?.forEach(markRedeemed);
+  }, [redeemed.data]);
+  return list;
+}

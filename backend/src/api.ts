@@ -225,7 +225,7 @@ async function handleRequest(
       return json(res, 200, { stores: await readStores(ctx.providers, ctx.contractAddress) });
     }
 
-    // ¿Están ya las dos tiendas de demo registradas on-chain? Lo comprueba
+    // ¿Están ya las tiendas de demo registradas on-chain? Lo comprueba
     // contra el ledger, sin necesitar wallet, así el frontend no repite el
     // alta en cada recarga (ver diseño de privacidad/backend en la memoria).
     if (method === 'GET' && url?.startsWith('/store-registered')) {

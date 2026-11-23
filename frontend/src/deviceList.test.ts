@@ -99,6 +99,12 @@ describe('los cupones del cliente', () => {
     expect(zero.key).toBe('k');
     expect(one.redeemedAt).toBeTypeOf('number');
     expect(zero.redeemedAt).toBeUndefined();
+    // Si el catálogo y la pestaña Ofertas lo marcan los dos, se queda la primera fecha.
+    const first = one.redeemedAt;
+    vi.spyOn(Date, 'now').mockReturnValue(first! + 1000);
+    markRedeemed('1');
+    vi.restoreAllMocks();
+    expect(readCoupons()[0].redeemedAt).toBe(first);
   });
 
   it('"Borrar mis datos" no deja ninguno', () => {

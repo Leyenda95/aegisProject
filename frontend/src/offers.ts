@@ -5,7 +5,7 @@
 import type { CampaignJSON, ConditionJSON, RewardJSON } from '../../contract/offer.ts';
 import {
   CATEGORY_LABELS, COLORS, COLOR_LABELS, SIZE_SCALES, STORE_RULES, SUBCATEGORY_INDEX, SUBCATEGORY_LABELS,
-  type ColorName, type Lang, type StoreRuleName,
+  type AegisState, type ColorName, type Counts, type History, type Lang, type StoreRuleName,
 } from './api.ts';
 import { SIZE_OPTIONS, SUBCAT_TO_CATEGORY, formatEUR, sizeKindOf, sizeLabel } from './catalog.ts';
 import type { Coupon } from './coupons.ts';
@@ -94,13 +94,14 @@ export function purchasedAfterFor(days: number, now: number): string {
 /** Nombre de una tienda a partir de su clave pública: las de la demo tienen nombre; las demás, un código. */
 export function storeName(
   publicKey: string,
-  stores: readonly { id: 'a' | 'b'; publicKey: string }[],
+  stores: readonly { id: import('./rewards.ts').StoreId; publicKey: string }[],
   lang: Lang,
 ): string {
   const t = T[lang];
   const known = stores.find(s => s.publicKey === publicKey);
   if (!known) return t.storeNameOther(publicKey.slice(0, 6).toUpperCase());
-  return known.id === 'a' ? t.storeNameA : t.storeNameB;
+  const names = { a: t.storeNameA, b: t.storeNameB, c: t.storeNameC, d: t.storeNameD, e: t.storeNameE };
+  return names[known.id];
 }
 
 /** Lo que la tienda rellena al crear una oferta. Vacío o 0 significa "sin ese requisito". */
@@ -169,32 +170,63 @@ function sizeRange(form: OfferForm): ConditionJSON['size'] {
   return { scale: SIZE_SCALES.indexOf(kind), min: Math.min(...bounds), max: Math.max(...bounds) };
 }
 
-/**
- * El formulario que propone la demo a la tienda que quiere clientes nuevos:
- * quien compró lo mismo que lleva ese recibo (su línea de más importe), en
- * otra tienda. Sin recibo, el formulario vacío.
- */
-export function offerFormFor(receipt: { lines: readonly { subcategory: number }[] } | undefined): OfferForm {
-  const subcategory = receipt ? SUBCATEGORY_INDEX[receipt.lines[0]?.subcategory ?? -1] : undefined;
-  return subcategory && subcategory !== 'other' ? { ...EMPTY_OFFER_FORM, subcategory, where: 'other' } : EMPTY_OFFER_FORM;
+// Subcategorías por las que una oferta puede preguntar: "otros" no dice nada de nadie.
+const OFFER_SUBCATEGORIES = SUBCATEGORY_INDEX.filter(sub => sub !== 'other');
+
+/** Contador público de una subcategoría ('footwear' -> 'signalsFootwear'). */
+function subcategoryCounter(sub: string): keyof AegisState {
+  return ('signals' + sub[0].toUpperCase() + sub.slice(1)) as keyof AegisState;
 }
 
+/**
+ * La subcategoría de la última señal pública (las transacciones llegan de la
+ * más nueva a la más vieja): la de más unidades de esa señal. Se saltan las
+ * cargas de datos de demo y las señales que solo traen "otros".
+ */
+export function latestSignalSubcategory(recent: readonly { delta: Counts }[]): string | null {
+  for (const { delta } of recent) {
+    if (Number(delta.isSeeded ?? 0) > 0) continue;
+    let best: string | null = null;
+    let bestQty = 0;
+    for (const sub of OFFER_SUBCATEGORIES) {
+      const qty = Number(delta[subcategoryCounter(sub)] ?? 0);
+      if (qty > bestQty) [best, bestQty] = [sub, qty];
+    }
+    if (best) return best;
+  }
+  return null;
+}
 
 /**
- * Ofertas de muestra que publica la tienda b al cargar los datos de partida
- * (/setup), para que la pestaña Ofertas no empiece vacía. Cruzan productos:
- * zapatos a quien compró pantalones en los últimos 30 días, ropa deportiva a
- * quien compró zapatillas de deporte y un abrigo negro a quien compró
- * camisetas blancas, en cualquier tienda.
+ * El formulario que propone la demo a la tienda que quiere clientes nuevos,
+ * leído del mercado público: quien compró lo de la última señal, en otra
+ * tienda. Sin señales, el formulario vacío.
  */
-export function sampleOffers(now: number): { store: 'b'; condition: ConditionJSON; reward: RewardJSON; discount: number }[] {
-  const sub = (name: string) => SUBCATEGORY_INDEX.indexOf(name);
-  return [
-    // Zapatos para quien compró pantalones en los últimos 30 días.
-    { store: 'b', condition: { subcategory: sub('bottoms'), purchasedAfter: purchasedAfterFor(30, now) }, reward: { subcategory: sub('shoes') }, discount: 15 },
-    // Ropa deportiva para quien compró zapatillas de deporte.
-    { store: 'b', condition: { subcategory: sub('footwear') }, reward: { subcategory: sub('clothing') }, discount: 10 },
-    // Un abrigo negro para quien compró camisetas blancas.
-    { store: 'b', condition: { subcategory: sub('tops'), color: COLORS.indexOf('white') }, reward: { subcategory: sub('outerwear'), color: COLORS.indexOf('black') }, discount: 20 },
-  ];
+export function offerFormFromMarket(recent: readonly { delta: Counts }[]): OfferForm {
+  const subcategory = latestSignalSubcategory(recent);
+  return subcategory ? { ...EMPTY_OFFER_FORM, subcategory, where: 'other' } : EMPTY_OFFER_FORM;
+}
+
+/**
+ * Las subcategorías que más suben en un periodo (GET /history), de más a
+ * menos. Si el periodo se puede comparar con el anterior (mismo criterio que
+ * periodFigures: sin carga de datos de demo en ninguno de los dos), las que
+ * tienen más señales que en el anterior, por lo que han subido. Si no, lo
+ * único que se sabe es lo que ha subido cada contador dentro del periodo:
+ * las que tienen alguna señal, por cuántas.
+ */
+export function trendingSubcategories(history: Pick<History, 'totals' | 'demo'> | undefined, limit = 4): string[] {
+  if (!history) return [];
+  const { current, previous } = history.totals;
+  const comparable = previous !== null && Number(history.demo?.current ?? 0) === 0 && Number(history.demo?.previous ?? 0) === 0;
+  return OFFER_SUBCATEGORIES
+    .map(sub => {
+      const now = Number(current[subcategoryCounter(sub)] ?? 0);
+      const before = comparable ? Number(previous?.[subcategoryCounter(sub)] ?? 0) : 0;
+      return { sub, rise: now - before, now };
+    })
+    .filter(s => s.rise > 0)
+    .sort((a, b) => (b.rise - a.rise) || (b.now - a.now))
+    .slice(0, limit)
+    .map(s => s.sub);
 }

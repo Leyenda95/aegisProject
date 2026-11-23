@@ -13,8 +13,11 @@ import {
 
 export type { CampaignJSON, ConditionJSON, RewardJSON };
 
-/** Las tiendas de la demo: `a` es la de la caja; `b`, otra tienda que quiere clientes nuevos. */
-export type StoreId = 'a' | 'b';
+/**
+ * Las cinco tiendas de la demo (ver STORE_IDS en el backend): `a` es la de la
+ * caja; las demás publican ofertas para llegar a clientes nuevos.
+ */
+export type StoreId = 'a' | 'b' | 'c' | 'd' | 'e';
 export type DemoStore = {
   id: StoreId;
   /** Clave pública, en hex: es lo que lleva una campaña y un recibo. */

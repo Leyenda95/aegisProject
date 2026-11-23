@@ -201,3 +201,27 @@
   font-weight: 600;
   color: var(--ink-bright);
 }
+
+/* Lo que más sube en el mercado público: un toque lo pone como condición. */
+.trending {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.trend {
+  padding: 5px 12px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink-dim);
+  background: var(--ground);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.trend[aria-pressed="true"] {
+  color: var(--on-accent);
+  background: var(--accent-fill);
+  border-color: transparent;
+}

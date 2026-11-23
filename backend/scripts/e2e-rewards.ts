@@ -1,6 +1,6 @@
 /**
  * Prueba de punta a punta del flujo de recompensas contra el devnet LOCAL:
- * despliega el contrato, da de alta las dos tiendas de demo, sella un recibo,
+ * despliega el contrato, da de alta las cinco tiendas de demo, sella un recibo,
  * publica la señal, crea una oferta, aplica a ella, canjea el cupón y deja una
  * reseña. Cada paso se pide a la API HTTP del backend (arrancada aquí mismo,
  * en otro puerto) como lo haría la web, y se comprueba leyendo de vuelta por
@@ -130,15 +130,18 @@ async function main() {
   await until('el contrato en el indexer', () => api('GET', '/contract-states'), (s) => s.contractEra === 'v9');
   log(`contrato desplegado: ${deploy.contractAddress}`);
 
-  // 2. Alta de las dos tiendas de demo.
-  for (const store of ['a', 'b'] as const) {
+  // 2. Alta de las cinco tiendas de demo.
+  const STORES = ['a', 'b', 'c', 'd', 'e'] as const;
+  for (const store of STORES) {
     const { tx } = await api<{ tx: string }>('POST', '/register-store', store === 'a' ? undefined : { store });
     await send(tx);
     await until(`la tienda ${store} en el árbol`, () => api('GET', '/stores'), (r) => r.stores.find((s: any) => s.id === store).registered);
     log(`tienda ${store} dada de alta`);
   }
   assert.equal((await api('GET', '/store-registered?fresh=1')).registered, true);
-  const stores = (await api('GET', '/stores')).stores as { id: string; publicKey: string }[];
+  const stores = (await api('GET', '/stores')).stores as { id: string; publicKey: string; registered: boolean }[];
+  assert.deepEqual(stores.map((s) => [s.id, s.registered]), STORES.map((id) => [id, true]));
+  assert.equal(new Set(stores.map((s) => s.publicKey)).size, STORES.length);
   const storeA = stores.find((s) => s.id === 'a')!;
 
   // 3. La tienda a vende y sella el recibo.
@@ -222,7 +225,7 @@ async function main() {
   const reviewed = await until('la reseña', () => api('GET', '/stores'), (r) => r.stores[0].reviews === 1);
   assert.deepEqual(
     reviewed.stores.map((s: any) => [s.id, s.registered, s.reviews, s.stars]),
-    [['a', true, 1, 4], ['b', true, 0, 0]],
+    [['a', true, 1, 4], ['b', true, 0, 0], ['c', true, 0, 0], ['d', true, 0, 0], ['e', true, 0, 0]],
   );
   log('reseña publicada: 1 reseña, 4 estrellas');
 

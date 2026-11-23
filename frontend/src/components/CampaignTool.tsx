@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  CATEGORIES, CATEGORY_LABELS, COLORS, COLOR_LABELS, STORE_RULES, SUBCATEGORIES, SUBCATEGORY_LABELS,
+  CATEGORIES, CATEGORY_LABELS, COLORS, COLOR_LABELS, STORE_RULES, SUBCATEGORIES, SUBCATEGORY_INDEX, SUBCATEGORY_LABELS,
   type ColorName, type Lang, type StoreRuleName,
 } from '../api.ts';
 import { SIZE_OPTIONS, sizeKindOf, sizeLabel } from '../catalog.ts';
@@ -10,13 +10,13 @@ import { cx } from '../cx.ts';
 import { T } from '../i18n.ts';
 import { explainTxError } from '../lace.ts';
 import {
-  conditionFromForm, describeCondition, describeReward, EMPTY_OFFER_FORM, EMPTY_REWARD_FORM, offerFormFor, rewardFromForm, storeName,
-  type OfferForm, type RewardForm,
+  conditionFromForm, describeCondition, describeReward, EMPTY_OFFER_FORM, EMPTY_REWARD_FORM, offerFormFromMarket, rewardFromForm, storeName,
+  subcategoryName, trendingSubcategories, type OfferForm, type RewardForm,
 } from '../offers.ts';
 import { createCampaign, getCampaigns, getStores, parseCouponCode, redeemCoupon, type StoreId } from '../rewards.ts';
-import { useVault } from '../vault.ts';
 import { useWallet } from '../app/WalletProvider.tsx';
 import { useChain } from '../app/ChainProvider.tsx';
+import { useHistory } from '../hooks/useHistory.ts';
 import { useTx } from '../app/TxProvider.tsx';
 import { useReportFlow } from '../routes/demoFlow.ts';
 import { useTourFocus } from '../story/tourFocus.ts';
@@ -38,7 +38,7 @@ const sizeValue = (v: string): number | null => (v === '' ? null : Number(v));
 export default function CampaignTool({ lang }: { lang: Lang }) {
   const t = T[lang];
   const { wallet: lace } = useWallet();
-  const { sponsored, contractAddress } = useChain();
+  const { sponsored, contractAddress, recent } = useChain();
   const { confirming: confirmingMsg, setConfirming: setConfirmingMsg } = useTx();
   const queryClient = useQueryClient();
   const tourFocus = useTourFocus('campaign');
@@ -49,10 +49,12 @@ export default function CampaignTool({ lang }: { lang: Lang }) {
   const storeList = stores.data ?? [];
 
   const [store, setStore] = useState<StoreId>('b');
-  // La primera oferta sale orientada a lo último que ha comprado el cliente de
-  // la demo (que es este mismo navegador): así hay alguien que la cumple.
-  const vault = useVault();
-  const [form, setForm] = useState<OfferForm>(() => offerFormFor(vault.find(e => e.publishedAt)?.receipt));
+  // La oferta nace del mercado público: mientras la tienda no toca el
+  // formulario, pide lo de la última señal publicada (null = sin tocar).
+  const [edited, setForm] = useState<OfferForm | null>(null);
+  const form = edited ?? offerFormFromMarket(recent);
+  // Encima, lo que más sube en la semana: un toque lo pone como condición.
+  const trending = trendingSubcategories(useHistory('7d').data);
   const [offered, setOffered] = useState<RewardForm>(EMPTY_REWARD_FORM);
   const [discount, setDiscount] = useState(DEFAULT_DISCOUNT);
   const [busy, setBusy] = useState<'publishing' | 'redeeming' | null>(null);
@@ -60,7 +62,7 @@ export default function CampaignTool({ lang }: { lang: Lang }) {
   const [code, setCode] = useState('');
   const [redeemedNote, setRedeemedNote] = useState(false);
 
-  const set = (patch: Partial<OfferForm>) => setForm(f => ({ ...f, ...patch }));
+  const set = (patch: Partial<OfferForm>) => setForm({ ...form, ...patch });
   const sizeKind = sizeKindOf(form.subcategory);
   const condition = conditionFromForm(form, Date.now());
   const reward = rewardFromForm(offered);
@@ -155,6 +157,22 @@ export default function CampaignTool({ lang }: { lang: Lang }) {
             </select>
           </label>
         </div>
+
+        {trending.length > 0 && (
+          <div className={styles.field}>
+            <span className={styles.label} id="campaign-trending">{t.insightsTrending}</span>
+            <div className={styles.trending} role="group" aria-labelledby="campaign-trending">
+              {trending.map(sub => (
+                <button
+                  key={sub} type="button" className={styles.trend} aria-pressed={form.subcategory === sub}
+                  onClick={() => set({ subcategory: sub, sizeMin: null, sizeMax: null })}
+                >
+                  {subcategoryName(SUBCATEGORY_INDEX.indexOf(sub), lang)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <span className={styles.label}>{t.campaignFor}</span>
         <div className={styles.grid}>

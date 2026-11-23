@@ -31,11 +31,11 @@ describe('parseRegisterStoreRequest', () => {
     expect(parseRegisterStoreRequest(body)).toEqual({ store: 'a' });
   });
 
-  it('acepta la tienda b', () => {
-    expect(parseRegisterStoreRequest({ store: 'b' })).toEqual({ store: 'b' });
+  it.each(['b', 'c', 'd', 'e'])('acepta la tienda %s', (store) => {
+    expect(parseRegisterStoreRequest({ store })).toEqual({ store });
   });
 
-  it.each(['c', 'A', 0, null, ['a']])('rechaza la tienda %j', (store) => {
+  it.each(['f', 'A', 0, null, ['a']])('rechaza la tienda %j', (store) => {
     expect(() => parseRegisterStoreRequest({ store })).toThrow(RequestError);
   });
 });
@@ -230,7 +230,7 @@ describe('parseCampaignRequest', () => {
     ['descuento en texto', { condition: {}, discount: '10' }],
     ['caducidad numérica', { condition: {}, discount: 10, expiry: 5 }],
     ['caducidad que no es un entero', { condition: {}, discount: 10, expiry: 'mañana' }],
-    ['tienda desconocida', { store: 'c', condition: {}, discount: 10 }],
+    ['tienda desconocida', { store: 'z', condition: {}, discount: 10 }],
     ['subcategoría fuera del enum', { condition: { subcategory: 25 }, discount: 10 }],
     ['subcategoría por nombre', { condition: { subcategory: 'footwear' }, discount: 10 }],
     ['color fuera del enum', { condition: { color: -1 }, discount: 10 }],

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { CampaignJSON } from '../../contract/offer.ts';
-import { COLORS, SIZE_SCALES, STORE_RULES, SUBCATEGORY_INDEX } from './api.ts';
+import { COLORS, SIZE_SCALES, STORE_RULES, SUBCATEGORY_INDEX, type Counts } from './api.ts';
 import type { Coupon } from './coupons.ts';
 import {
-  averageStars, conditionFromForm, describeCondition, describeReward, EMPTY_OFFER_FORM, rewardFromForm, offerFormFor, offerStatus, purchasedAfterFor, sampleOffers, sortOffers,
+  averageStars, conditionFromForm, describeCondition, describeReward, EMPTY_OFFER_FORM, latestSignalSubcategory, offerFormFromMarket,
+  offerStatus, purchasedAfterFor, rewardFromForm, sortOffers, trendingSubcategories,
   storeName,
   subcategoryName, type OfferForm,
 } from './offers.ts';
@@ -156,30 +157,61 @@ describe('el nombre de una tienda', () => {
   const stores = [{ id: 'a' as const, publicKey: 'aa' }, { id: 'b' as const, publicKey: 'bb' }];
 
   it('las de la demo tienen nombre; las demás, un código', () => {
-    expect(storeName('aa', stores, 'es')).toBe('Aegis Store');
+    expect(storeName('aa', stores, 'es')).toBe('Galerías Robles');
     expect(storeName('bb', stores, 'es')).toBe('Bazar Olmo');
     expect(storeName('c0ffee1234', stores, 'es')).toBe('Tienda C0FFEE');
   });
 });
 
-describe('la oferta que propone la demo', () => {
-  it('busca a quien compró lo mismo que el último recibo, en otra tienda', () => {
-    const form = offerFormFor({ lines: [{ subcategory: FOOTWEAR }, { subcategory: 0 }] });
-    expect(form).toEqual({ ...EMPTY_OFFER_FORM, subcategory: 'footwear', where: 'other' });
+describe('la oferta que propone la demo, leída del mercado público', () => {
+  it('sin señales, el formulario vacío', () => {
+    expect(offerFormFromMarket([])).toEqual(EMPTY_OFFER_FORM);
   });
 
-  it('sin compra, o si es de "otros", no propone nada', () => {
-    expect(offerFormFor(undefined)).toEqual(EMPTY_OFFER_FORM);
-    expect(offerFormFor({ lines: [{ subcategory: SUBCATEGORY_INDEX.indexOf('other') }] })).toEqual(EMPTY_OFFER_FORM);
+  it('con una señal, busca a quien compró lo de su línea de más unidades, en otra tienda', () => {
+    const form = offerFormFromMarket([{ delta: { signalsFootwear: '1', signalsTops: '2', totalSignals: '1' } }]);
+    expect(form).toEqual({ ...EMPTY_OFFER_FORM, subcategory: 'tops', where: 'other' });
+  });
+
+  it('la última señal manda; se saltan la carga de demo y las que solo traen "otros"', () => {
+    const recent = [
+      { delta: { isSeeded: '1', signalsMobile: '500', totalSignals: '500' } },
+      { delta: { signalsOther: '3', totalSignals: '1' } },
+      { delta: { signalsFootwear: '1', totalSignals: '1' } },
+      { delta: { signalsTops: '4', totalSignals: '1' } },
+    ];
+    expect(latestSignalSubcategory(recent)).toBe('footwear');
+    expect(latestSignalSubcategory(recent.slice(0, 2))).toBeNull();
   });
 });
 
-describe('ofertas de muestra', () => {
-  it('cada una pide una subcategoría que existe y se lee en palabras', () => {
-    for (const offer of sampleOffers(Date.UTC(2026, 10, 13))) {
-      expect(offer.condition.subcategory).toBeGreaterThanOrEqual(0);
-      expect(describeCondition(offer.condition, 'es')[0]).toMatch(/^Compraste /);
-    }
+describe('lo que más sube en el mercado público', () => {
+  const period = (current: Counts, previous: Counts | null, demo = { current: '0', previous: '0' as string | null }) =>
+    ({ totals: { current, previous }, demo });
+
+  it('sin historial o sin señales, nada', () => {
+    expect(trendingSubcategories(undefined)).toEqual([]);
+    expect(trendingSubcategories(period({}, {}))).toEqual([]);
+  });
+
+  it('con periodo anterior comparable, las que más han subido frente a él', () => {
+    const history = period(
+      { signalsTops: '10', signalsFootwear: '4', signalsMobile: '3', signalsOther: '50' },
+      { signalsTops: '9', signalsFootwear: '1', signalsMobile: '5' },
+    );
+    expect(trendingSubcategories(history)).toEqual(['footwear', 'tops']);
+  });
+
+  it('con periodo anterior no comparable (carga de demo o sin anterior), por señales del periodo', () => {
+    const current = { signalsTops: '10', signalsFootwear: '4', signalsMobile: '30' };
+    const previous = { signalsMobile: '100' };
+    expect(trendingSubcategories(period(current, previous, { current: '500', previous: '0' }))).toEqual(['mobile', 'tops', 'footwear']);
+    expect(trendingSubcategories(period(current, null, { current: '0', previous: null }))).toEqual(['mobile', 'tops', 'footwear']);
+  });
+
+  it('se queda con las primeras', () => {
+    const history = period({ signalsTops: '3', signalsFootwear: '2', signalsMobile: '1' }, null);
+    expect(trendingSubcategories(history, 2)).toEqual(['tops', 'footwear']);
   });
 });
 

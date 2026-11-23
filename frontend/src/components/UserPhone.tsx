@@ -52,9 +52,9 @@ function mainSubcategory(r: ReceiptJSON): string {
   return SUBCATEGORY_INDEX[r.lines[0]?.subcategory ?? -1] ?? 'other';
 }
 
-function purchaseFromEntry(e: VaultEntry): Purchase {
+function purchaseFromEntry(e: VaultEntry, store: string): Purchase {
   return {
-    key: e.receipt.nonce, store: 'Aegis Store', date: new Date(Number(e.receipt.timestamp)),
+    key: e.receipt.nonce, store, date: new Date(Number(e.receipt.timestamp)),
     cents: receiptCents(e.receipt), subcategory: mainSubcategory(e.receipt), signaled: Boolean(e.publishedAt),
     receipt: e.receipt,
   };
@@ -130,8 +130,8 @@ export default function UserPhone({
   const today = new Date();
   today.setHours(12, 0, 0, 0);
   const examples: Purchase[] = EXAMPLES.map((p, i) => ({ ...p, store: p.store[lang], key: `example-${i}`, date: new Date(today.getTime() - p.daysAgo * DAY_MS) }));
-  const mine = entries.filter(e => e.publishedAt).map(purchaseFromEntry);
-  const all = [...entries.map(purchaseFromEntry), ...examples];
+  const mine = entries.filter(e => e.publishedAt).map(e => purchaseFromEntry(e, t.storeNameA));
+  const all = [...entries.map(e => purchaseFromEntry(e, t.storeNameA)), ...examples];
   const totalCents = all.reduce((s, p) => s + p.cents, 0);
   const signals = all.filter(p => p.signaled).length;
 
@@ -202,7 +202,7 @@ export default function UserPhone({
                   <span>{t.phoneNewTicket} · {card.time}</span>
                   <span className={styles.newBadge}>{t.newTicketBadge}</span>
                 </div>
-                <div className={styles.ticketStore}>Aegis Store</div>
+                <div className={styles.ticketStore}>{t.storeNameA}</div>
                 <div className={styles.ticketMeta}>{t.phoneItems(card.items)} · {card.cats.join(', ')}</div>
                 <div className={styles.ticketFoot}>
                   <span className={styles.ticketTotal}>{formatEUR(card.cents, lang)}</span>

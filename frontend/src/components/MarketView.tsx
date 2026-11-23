@@ -14,6 +14,7 @@ import { useNow } from '../hooks/useNow.ts';
 import TrendChart from './TrendChart.tsx';
 import { useTourFocus } from '../story/tourFocus.ts';
 import Delta from './Delta.tsx';
+import OffersBoard from './OffersBoard.tsx';
 import styles from './MarketView.module.css';
 
 const TIME_RANGES: TimeRange[] = ['7d', '30d', '90d', '365d'];
@@ -105,7 +106,7 @@ function LiveFeed({ lang }: { lang: Lang }) {
 /**
  * Mercado: lo que cualquiera puede ver del agregado en la cadena. Actividad
  * por periodo (cifra, gráfica frente al periodo anterior y categorías) y, al
- * lado, las últimas señales en directo.
+ * lado, las últimas señales en directo. Debajo, el catálogo de ofertas.
  */
 export default function MarketView({ lang }: { lang: Lang }) {
   const t = T[lang];
@@ -197,6 +198,8 @@ export default function MarketView({ lang }: { lang: Lang }) {
 
         <LiveFeed lang={lang} />
       </div>
+
+      <OffersBoard lang={lang} />
     </div>
   );
 }
