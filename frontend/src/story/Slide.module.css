@@ -416,8 +416,9 @@
    vista para leerla; se cierra entera en una ola suave (3,2 s a 5,2 s): cada
    dato se apaga y en su sitio crece una barra lisa, la cara pasa a incógnito
    y las barras de lo que cumple se encienden (5,7 s);
-   cruza la prueba (6,6 s); la oferta se da la vuelta y sale el cupón como una
-   recompensa (7,3 s a 8,9 s, ver más abajo).
+   cruza la prueba (6,6 s); la oferta se queda a la vista, se enciende (8 s), se deshace en
+   polvo dorado (8,6 s a 10,3 s, ver DustReveal) y deja al descubierto el cupón, que estaba
+   debajo (ver más abajo).
    En cada vuelta sale otra oferta (ver Paradigm).
    La vuelta entera (PARADIGM_CYCLE_MS) se funde al empezar y al acabar. */
 
@@ -652,112 +653,31 @@
   animation: fadeIn 0.4s ease-out calc(5.7s + var(--m) * 0.2s) both;
 }
 
-/* La recompensa, como en un juego: la oferta se convierte en el cupón y el
-   descuento aparece de golpe, con su brillo. Dos maneras (ver RewardFx en
-   Slide.tsx), las dos desde los 7,3 s. Todo lo que comparten (el halo, el
-   descuento, los textos y el brillo que recorre la tarjeta)
-   cuelga del momento en que el cupón queda a la vista, --hit. */
+/* La recompensa: la oferta, ya ganada, se enciende en oro y se deshace en
+   polvo dorado (ver DustReveal y dust.ts). El cupón está debajo desde el
+   principio, en la misma caja y tapado por la oferta (que es opaca): el
+   polvo se la come y lo deja al descubierto. Los tiempos van en Slide.tsx
+   (DISSOLVE_AT_MS y siguientes). */
 .offerStack {
-  /* Lo que salen los efectos por los lados de la tarjeta y por arriba y abajo. */
-  --fx-x: 40px;
-  --fx-y: 56px;
-  /* Cuánto se alejan las bolitas hacia los lados (en el móvil hay menos sitio). */
-  --orb-x: 1;
   position: relative;
   isolation: isolate;
   display: grid;
 }
 .offerStack > * { grid-area: 1 / 1; }
 
-.aura, .burst {
-  position: absolute;
-  inset: calc(var(--fx-y) * -1) calc(var(--fx-x) * -1);
-  pointer-events: none;
-}
-
-/* La tarjeta y la luz de detrás se quedan quietas. */
-.float { position: relative; }
-
+/* Las dos en la misma celda, estiradas a la misma caja: la oferta, después
+   en el DOM y posicionada, queda encima del cupón. */
 .faces { display: grid; }
 .faces > * { grid-area: 1 / 1; }
-
-/* Girar, como al abrir un sobre de cartas (7,3 s a 8,9 s). La tarjeta coge
-   impulso, gira encendiéndose en blanco y, por detrás, sale el cupón: se
-   asienta mientras se apaga el fogonazo, salta una onda dorada con las
-   estrellas, detrás se abren los rayos y el halo, y el descuento aparece de
-   golpe. Después quedan los rayos girando despacio y las mismas estrellas
-   brillando por turnos. Se pone de canto a los 7,94 s; el golpe, a los 8,2 s. */
-.flipFx { --hit: 8.2s; }
-
-.flipFx .faces {
-  transform-style: preserve-3d;
-  animation: cardFlip 1.6s 7.3s both;
-}
-
-.flipFx .faces > * {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-/* La cara de la oferta se enciende en blanco al girar y se esconde al
-   quedarse de canto; en ese instante se enseña la del cupón. Además de
-   backface-visibility, por si un navegador la ignora. */
-.flipFx .faces > .side { position: relative; animation: faceOff 1ms steps(1, end) 7.94s forwards; }
-.flipFx .faces > .side::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  background: var(--deck-white);
-  animation: charge 0.64s ease-in 7.3s both;
-}
-.flipFx .coupon {
-  transform: rotateY(180deg);
-  visibility: hidden;
-  animation: faceOn 1ms steps(1, end) 7.94s forwards;
-}
-
-/* La sorpresa (7,3 s a 8,5 s): la oferta se aparta, el cupón salta a su
-   sitio con un muelle y, en lo alto del salto (7,8 s), salen de detrás de la
-   tarjeta las bolitas y aparece el descuento. Sin rayos ni onda. */
-.popFx { --hit: 7.8s; }
-.popFx .faces > .side { animation: offerOut 0.35s cubic-bezier(0.4, 0, 1, 1) 7.3s both; }
-.popFx .coupon { animation: couponPop 0.75s 7.5s both; }
-
-.orbs { position: absolute; inset: 0; pointer-events: none; }
-
-/* Una bolita: una esfera dorada con su brillo arriba a la izquierda. */
-.orb {
-  position: absolute;
-  left: var(--x);
-  top: var(--y);
-  width: var(--s);
-  height: var(--s);
-  margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 35% 30%,
-    var(--deck-white) 0 14%,
-    var(--slide-reward-light) 34%,
-    var(--slide-reward) 72%,
-    color-mix(in srgb, var(--slide-reward) 75%, var(--slide-dark-to))
-  );
-  box-shadow: 0 0 10px color-mix(in srgb, var(--slide-reward) 55%, transparent);
-  animation: orbOut 1.9s calc(var(--hit) + var(--t)) both;
-}
-.orbBrand {
-  background: radial-gradient(
-    circle at 35% 30%,
-    var(--deck-white) 0 14%,
-    var(--slide-list-on-dark) 34%,
-    var(--deck-tile-from) 72%,
-    var(--deck-tile-to)
-  );
-  box-shadow: 0 0 10px var(--deck-art-glow);
-}
+.faces > .side { position: relative; }
 
 .coupon {
+  /* Lo que se ha descubierto, de 0 a 1 (lo pone DustReveal): al quedar a la
+     vista se asienta, de un poco más pequeño y apagado a su tamaño y su luz. */
+  --p: 0;
   position: relative;
+  /* Un píxel hacia dentro: el borde suavizado de sus esquinas no asoma por las de la oferta. */
+  margin: 1px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -768,9 +688,10 @@
   background:
     radial-gradient(70% 60% at 0% 0%, var(--slide-dark-sheen), transparent 70%),
     linear-gradient(160deg, var(--slide-dark-from) 0%, var(--slide-dark-to) 100%);
-  box-shadow: var(--l-float-shadow);
   color: var(--deck-white);
   text-align: center;
+  transform: scale(calc(0.97 + 0.03 * var(--p)));
+  filter: brightness(calc(0.82 + 0.18 * var(--p)));
   /* Las dos muescas de un cupón, a la altura del corte: todo va pegado abajo, así el corte queda a 59 px del borde. */
   -webkit-mask:
     radial-gradient(circle 11px at left calc(100% - 59px), transparent 10.5px, #000 11px) left / 51% 100% no-repeat,
@@ -780,10 +701,16 @@
     radial-gradient(circle 11px at right calc(100% - 59px), transparent 10.5px, #000 11px) right / 51% 100% no-repeat;
 }
 
+/* Con movimiento reducido el cupón no cambia de tamaño al asentarse. */
+@media (prefers-reduced-motion: reduce) {
+  .coupon { transform: none; }
+}
+
 .couponLabel {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  margin-top: auto;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.12em;
@@ -804,13 +731,7 @@
   stroke-linejoin: round;
 }
 
-.couponLabel {
-  margin-top: auto;
-  animation: riseIn 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--hit) + 0.3s) both;
-}
-.couponLabel svg { animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) calc(var(--hit) + 0.4s) both; }
-
-/* El descuento, en oro y de golpe: crece pasándose un poco y vuelve a su tamaño. */
+/* El descuento, en oro. */
 .couponDiscount {
   margin-bottom: auto;
   font-family: var(--font-mono);
@@ -824,7 +745,6 @@
   color: transparent;
   -webkit-text-fill-color: transparent;
   filter: drop-shadow(0 2px 14px color-mix(in srgb, var(--slide-reward) 50%, transparent));
-  animation: pop 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) calc(var(--hit) + 0.15s) both;
 }
 
 /* El corte del cupón: una línea de puntos entre las dos muescas. */
@@ -835,185 +755,6 @@
 }
 
 .couponOffer { font-size: 17px; font-weight: 600; }
-.couponCut, .couponOffer { animation: riseIn 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--hit) + 0.4s) both; }
-
-/* El fogonazo: el cupón sale en blanco (sigue al blanco de la oferta) y se
-   enfría hasta su color mientras cae. */
-.flash {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at 50% 45%, var(--deck-white) 30%, var(--slide-reward-light));
-  pointer-events: none;
-  animation: flashOut 0.75s ease-out 7.94s both;
-}
-
-/* El brillo que recorre la tarjeta de lado a lado, una vez. */
-.shine {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-      110deg,
-      transparent 38%,
-      color-mix(in srgb, var(--deck-white) 12%, transparent) 45%,
-      color-mix(in srgb, var(--deck-white) 42%, transparent) 50%,
-      color-mix(in srgb, var(--deck-white) 12%, transparent) 55%,
-      transparent 62%
-    ) 100% 0 / 300% 100% no-repeat;
-  pointer-events: none;
-  animation: shine 2.8s ease-in-out calc(var(--hit) + 0.55s) both;
-}
-
-/* Detrás: una capa de rayos que gira despacio, fundida hacia fuera, y el
-   halo dorado con la forma de la tarjeta. */
-@property --ray-turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
-@property --halo-turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
-
-.rays {
-  position: absolute;
-  inset: 0;
-  background: repeating-conic-gradient(
-    from var(--ray-turn),
-    transparent 0deg,
-    color-mix(in srgb, var(--slide-reward) 34%, transparent) 5.5deg,
-    transparent 11deg 22.5deg
-  );
-  -webkit-mask: radial-gradient(closest-side, #000 30%, transparent);
-  mask: radial-gradient(closest-side, #000 30%, transparent);
-  animation: raysIn 1s ease-out calc(var(--hit) - 0.15s) both, raysTurn 6s linear infinite;
-}
-
-/* El halo: un resplandor pegado al borde de la tarjeta, con dos zonas más
-   claras que le dan la vuelta despacio, como una carta rara. Con el golpe
-   se abre más grande y se queda en su sitio, respirando. */
-.halo {
-  position: absolute;
-  inset: var(--fx-y) var(--fx-x);
-  border-radius: 18px;
-  box-shadow: 0 0 22px 2px color-mix(in srgb, var(--slide-reward) 40%, transparent);
-  animation:
-    haloBloom 1s cubic-bezier(0.3, 0, 0.2, 1) calc(var(--hit) - 0.5s) both,
-    haloBreath 3.4s ease-in-out calc(var(--hit) + 0.5s) infinite;
-}
-.halo::before {
-  content: '';
-  position: absolute;
-  inset: -12px;
-  border-radius: 30px;
-  background: conic-gradient(
-    from var(--halo-turn),
-    var(--slide-reward-light),
-    color-mix(in srgb, var(--slide-reward) 30%, transparent) 25%,
-    var(--slide-reward-light) 50%,
-    color-mix(in srgb, var(--slide-reward) 30%, transparent) 75%,
-    var(--slide-reward-light)
-  );
-  filter: blur(16px);
-  animation: haloTurn 7s linear infinite;
-}
-
-/* Delante: la onda dorada que sale del borde de la tarjeta con el golpe. */
-.ring {
-  position: absolute;
-  inset: var(--fx-y) var(--fx-x);
-  border-radius: 18px;
-  border: 2px solid var(--slide-reward-light);
-  box-shadow:
-    0 0 18px color-mix(in srgb, var(--slide-reward) 75%, transparent),
-    inset 0 0 18px color-mix(in srgb, var(--slide-reward) 55%, transparent);
-  animation: ringOut 0.85s cubic-bezier(0.15, 0.7, 0.3, 1) var(--hit) both;
-}
-
-/* Cada estrella va en una capa del tamaño de la caja que crece desde el
-   centro de la tarjeta: así sale disparada hacia su sitio, frenando. */
-.spark {
-  position: absolute;
-  inset: 0;
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--slide-reward) 70%, transparent));
-  animation: sparkFly 0.9s cubic-bezier(0.15, 0.8, 0.3, 1) var(--hit) both;
-}
-
-/* Una estrella de cuatro puntas, dorada con el centro blanco. La misma hace
-   las dos cosas: sale con el golpe y se apaga al llegar, y después vuelve a
-   brillar en su sitio, cada una en su turno. */
-.star {
-  position: absolute;
-  left: var(--x);
-  top: var(--y);
-  width: var(--s);
-  height: var(--s);
-  margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
-  background: radial-gradient(circle, var(--deck-white) 0 16%, var(--slide-reward-light) 42%, var(--slide-reward));
-  clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
-  animation:
-    starBurst 0.9s ease-out var(--hit) both,
-    starTwinkle 3.2s ease-in-out calc(var(--hit) + 1.2s + var(--t)) infinite;
-}
-
-/* Coge impulso (se encoge y se echa atrás), gira hasta quedarse de canto a
-   los 0,64 s (7,94 s), acaba el giro un poco grande y se asienta. */
-@keyframes cardFlip {
-  0% { transform: perspective(1200px) rotateY(0deg) scale(1); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
-  20% { transform: perspective(1200px) rotateY(-8deg) scale(0.95); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
-  40% { transform: perspective(1200px) rotateY(90deg) scale(1.03); animation-timing-function: cubic-bezier(0.1, 0.6, 0.3, 1); }
-  58% { transform: perspective(1200px) rotateY(180deg) scale(1.06); animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); }
-  100% { transform: perspective(1200px) rotateY(180deg) scale(1); }
-}
-@keyframes faceOff { to { visibility: hidden; } }
-@keyframes faceOn { to { visibility: visible; } }
-@keyframes charge { 0% { opacity: 0; } 35% { opacity: 0.08; } 100% { opacity: 0.95; } }
-@keyframes flashOut { 0%, 28% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes pop { from { opacity: 0; transform: scale(0.3); } to { opacity: 1; transform: none; } }
-@keyframes riseIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes shine { 0% { background-position: 100% 0; } 40%, 100% { background-position: 0% 0; } }
-@keyframes raysIn { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: none; } }
-@keyframes raysTurn { to { --ray-turn: 22.5deg; } }
-@keyframes haloBloom {
-  0% { opacity: 0; transform: scale(0.94); }
-  50% { opacity: 1; transform: scale(1.08); }
-  100% { opacity: 0.85; transform: none; }
-}
-@keyframes haloBreath { 0%, 100% { opacity: 0.85; } 50% { opacity: 1; } }
-@keyframes haloTurn { to { --halo-turn: 360deg; } }
-@keyframes ringOut {
-  0% { opacity: 0; transform: scale(0.98); }
-  8% { opacity: 1; }
-  100% { opacity: 0; transform: scale(1.08, 1.2); }
-}
-@keyframes sparkFly { from { transform: scale(0.08); } to { transform: none; } }
-@keyframes starBurst {
-  0% { opacity: 0; transform: scale(0.3); }
-  25% { opacity: 1; transform: scale(1.15); }
-  60% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(0); }
-}
-/* Crece, gira un cuarto de vuelta y se apaga; el resto de la vuelta, nada. */
-@keyframes starTwinkle {
-  0% { opacity: 0; transform: scale(0) rotate(0deg); }
-  15% { opacity: 1; transform: scale(1) rotate(45deg); }
-  32%, 100% { opacity: 0; transform: scale(0) rotate(90deg); }
-}
-@keyframes offerOut { to { opacity: 0; transform: scale(0.94); filter: blur(4px); } }
-/* Sale pequeño, se pasa un poco de su tamaño a los 0,3 s (--hit) y se asienta. */
-@keyframes couponPop {
-  0% { opacity: 0; transform: scale(0.6); animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1); }
-  40% { opacity: 1; transform: scale(1.06); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
-  70% { transform: scale(0.985); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
-  100% { opacity: 1; transform: none; }
-}
-/* Asoma por el borde, se aleja frenando y después sube despacio mientras se apaga. */
-@keyframes orbOut {
-  0% { opacity: 0; transform: scale(0.3); animation-timing-function: cubic-bezier(0.15, 0.75, 0.3, 1); }
-  10% { opacity: 1; }
-  45% {
-    opacity: 1;
-    transform: translate(calc(var(--dx) * var(--orb-x)), var(--dy)) scale(1);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(calc(var(--dx) * var(--orb-x) * 1.15), calc(var(--dy) * 1.15 - 16px)) scale(0.55);
-  }
-}
 
 @keyframes goPrivate { to { color: var(--slide-list-on-dark); border-color: transparent; } }
 @keyframes textOut { to { opacity: 0; filter: blur(3px); } }
@@ -1076,8 +817,6 @@
   /* Una columna: la prueba entre la ficha y la oferta, sin la línea. */
   .stage { grid-template-columns: 1fr; }
   .wireLine { display: none; }
-  /* La tarjeta va de lado a lado: el brillo sale menos. */
-  .offerStack { --fx-x: 18px; --fx-y: 44px; --orb-x: 0.45; }
 }
 
 @media (max-width: 560px) {

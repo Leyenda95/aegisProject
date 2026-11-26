@@ -18,11 +18,22 @@ Aegis is a privacy-preserving market intelligence system built on Midnight Netwo
 **How it works:**
 
 1. An administrator registers the store: its public key goes into the store tree.
-2. The store charges and seals the receipt on-chain: it publishes a commitment and proves it belongs to a registered store, without saying which one.
+2. The store charges and seals the receipt on-chain: it adds a commitment to the tree of sealed receipts and proves it belongs to a registered store, without saying which one.
 3. The customer gets the receipt as a QR and keeps it on their phone.
-4. Whenever they want, the customer publishes a signal: a ZK proof that the receipt is sealed and unused, revealing only what they chose to share. Never who they are.
-5. The contract marks the receipt as used and adds the units to the public counters.
+4. Whenever they want, the customer publishes a signal: a ZK proof that the receipt is sealed and unused, revealing only what they chose to share. Never who they are, and never which sealing it comes from.
+5. The contract records the receipt's nullifier, so it can't be published twice, and adds the signal to the public counters.
 6. An AI agent reads the counters and writes each store's market report.
+
+**Selective disclosure.** Category and subcategory are always sent; the customer decides the rest, purchase by purchase, with switches on their phone:
+
+| What | How it gets there | What the chain sees |
+|---|---|---|
+| Ticket amount | Proven from the sealed receipt | A band: under 20, 20 to 50, 50 to 100, 100 to 300, 300 EUR or more |
+| Purchase date | Proven from the sealed receipt | The units on the day of the purchase, even if the signal goes out later, and the day of the week |
+| Age | Declared by the customer, kept only on their phone | A band: 18 to 24, 25 to 34, ..., 65 or more. Never the exact age |
+| Average ticket | Declared, worked out by the phone from the receipts it keeps | A band, same cuts as the amount |
+
+Each signal adds at most one to each of these public band counters (the purchase date adds its units to that day) and nothing to the ones the customer leaves off. There is no profile on-chain: no account, no pseudonym, nothing that ties two signals to the same person. The store, colours, sizes, line amounts, the time of day and the nonce never leave the proof. So a neighbourhood shop can see how much people spend per purchase, which days they buy and which age groups are buying, the same picture a big chain pays for, while the customer stays invisible. The market and the AI agent always tell proven figures apart from declared ones.
 
 ## Try it
 
@@ -119,9 +130,9 @@ The browser never talks to Blockfrost: its token stays in the backend, and the f
 ### Notes on the flow
 
 - **Reading state.** `GET /state` is public ledger data. The backend reads it from the Preprod indexer (served by Blockfrost) and decodes it with the contract's `ledger()` function. No proof, no key, no privileged access. What the backend has read is kept on disk (`.history-<network>.json`), so a restart only fetches the transactions it hasn't seen.
-- **Market.** The market counts every signal, like the on-chain counters. A period that includes the demo data load says so and isn't compared with the previous one.
-- **Insights.** The AI agent returns trending categories and recommendations over 1W, 1M, 3M and 1Y windows. The counters are the same ones the market shows for that period, and the previous period is only passed along when the two can be compared. The model only ever sees aggregate numbers, never individual signals or user data.
-- **Privacy limits.** A signal reveals its receipt's commitment, so it can be matched to that receipt's sealing, though not to a person or a store. Whoever generates a proof sees the receipt while doing it, unless the signal is proved on a local proof server.
+- **Market.** The market counts every signal, like the on-chain counters. A period that includes the demo data load says so and isn't compared with the previous one. Next to the products it shows what customers chose to share: spend per purchase, when people buy (day of the week and units by purchase date, read from the contract's per-day map through `GET /history`) and the declared age and average ticket, marked as declared.
+- **Insights.** The AI agent returns trending categories and recommendations over 1W, 1M, 3M and 1Y windows. The counters are the same ones the market shows for that period, and the previous period is only passed along when the two can be compared. The model only ever sees aggregate numbers, never individual signals or user data, and it is told which figures the receipt proves and which ones customers declare.
+- **Privacy limits.** A signal reveals a nullifier, not its receipt's commitment, so an observer can't match it to the store's sealing transaction; only timing and the shape of the basket remain as statistical hints, and sharing the purchase date narrows them. The store that made the sale can still recognise the signal of that sale, and with it the bands the customer shared in it. Age and average ticket are declared and nobody checks them. Whoever generates a proof sees the receipt while doing it, unless the signal is proved on a local proof server.
 - **Campaigns.** They are ready in the backend but not in the store screen yet, which shows them as coming soon: `POST /campaigns` registers one and `GET /match/:id` checks its threshold against the live aggregate, again using the AI agent to explain the result.
 
 ## Stack
@@ -151,7 +162,6 @@ The browser never talks to Blockfrost: its token stays in the backend, and the f
 
 ## What's next
 
-- **Selective disclosure in the circuit.** Wire age range and average spend into the circuit, tied to a persistent pseudonym. A store can then recognize a returning customer and reward them with discounts, gifts or exclusive offers, without ever learning who they are. Sharing always stays opt-in: the customer decides what to reveal and to whom.
+- **Proven age.** Today the age band is declared. With a credential issuer, a customer could prove it without showing anything else, and stores could use it in their offers. Sharing always stays opt-in: the customer decides what to reveal and to whom.
 - **Your receipt is your credential.** A store publishes an offer and says who it is looking for: what they bought, which size, where. The customer's phone checks in private whether a purchase of theirs qualifies, and a ZK proof says "I hold a verified purchase that meets this" without revealing which one or who they are. No customer list, no data broker, and the discount goes to the customer. The same building block gives verified anonymous reviews.
-- **Stronger unlinkability.** Move sealed receipts into their own Merkle tree, so the customer proves membership with a nullifier instead of revealing the commitment.
 - **Point of sale integrations.** Plug into the systems stores already use, like Shopify. A store installs an app, and from then on every checkout seals its receipt automatically and prints or emails the QR. That's how AEGIS stops being a demo and becomes something any shop, from a corner café to an online brand, can switch on in minutes.

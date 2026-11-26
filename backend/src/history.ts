@@ -139,6 +139,29 @@ function emit(event: LiveEvent): void {
   }
 }
 
+const actionListeners = new Set<() => void>();
+
+/**
+ * Avisa de cada transacción del contrato que llega por la suscripción, cambie
+ * o no algún contador (dar de alta una tienda o publicar una oferta no toca
+ * ninguno). Sirve para olvidar lo que se guardó del estado anterior.
+ * Devuelve cómo dejar de escuchar.
+ */
+export function onContractAction(listener: () => void): () => void {
+  actionListeners.add(listener);
+  return () => { actionListeners.delete(listener); };
+}
+
+function emitAction(): void {
+  for (const listener of actionListeners) {
+    try {
+      listener();
+    } catch (err) {
+      console.error('[history] action listener failed:', err);
+    }
+  }
+}
+
 /** Lo que manda /events al conectarse, o null mientras se carga el historial. */
 export function liveSnapshot(contractAddress: string): LiveSnapshot | null {
   const last = snapshots.at(-1);
@@ -387,6 +410,7 @@ export function trackContractHistory(
             const key = `${block.height}:${createHash('sha256').update(state).digest('hex')}`;
             if (seen.has(key)) return;
             seen.add(key);
+            emitAction();
             if (isCaughtUp) {
               // En directo: cada transacción nueva, al momento, y se avisa si
               // ha cambiado algo (sellar un recibo o dar de alta una tienda no

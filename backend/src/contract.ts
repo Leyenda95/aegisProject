@@ -20,6 +20,8 @@ import { buildReceipt, toHex, type ReceiptLineInput } from '../../contract/recei
 import { submitPurchaseArgs, type SignalArgs } from '../../contract/signal.js';
 import { holderState, witnesses, type AegisPrivateState } from '../../contract/witnesses.js';
 import type { AegisProviders } from './providers.js';
+import { SharedReadCache } from './readCache.js';
+import { intFromEnv } from './requestLimits.js';
 
 const NETWORK = process.env['MIDNIGHT_NETWORK'] ?? 'local';
 
@@ -115,6 +117,30 @@ export function unitsByDayEntries(data: ChargedState): [bigint, bigint][] {
 async function readLedger(providers: AegisProviders, contractAddress: ContractAddress): Promise<Ledger | null> {
   const read = await providers.publicDataProvider.queryContractState(contractAddress);
   return read ? decodeAegisState(read.contractState) : null;
+}
+
+// Cuánto vale el ledger leído para GET /stores, /campaigns y
+// /store-registered (ver readLedgerShared). Corto: la caché se olvida además
+// en cuanto history.ts ve una transacción nueva del contrato, así que esto
+// solo cubre lo que tarda en llegar ese aviso. LEDGER_CACHE_MS=0 la apaga
+// (las lecturas a la vez se siguen compartiendo).
+const LEDGER_CACHE_MS = intFromEnv('LEDGER_CACHE_MS', 3_000);
+const ledgerCache = new SharedReadCache<ContractAddress, Ledger | null>(LEDGER_CACHE_MS);
+
+/**
+ * El ledger para las lecturas de la web que no prueban nada (tiendas,
+ * ofertas, registro): sale de la caché corta, y varias peticiones a la vez
+ * comparten una sola consulta. Con `fresh` se vuelve a leer del indexer.
+ */
+function readLedgerShared(
+  providers: AegisProviders, contractAddress: ContractAddress, fresh = false,
+): Promise<Ledger | null> {
+  return ledgerCache.get(contractAddress, () => readLedger(providers, contractAddress), { fresh });
+}
+
+/** Olvida el ledger guardado para /stores, /campaigns y /store-registered: hay una transacción nueva del contrato. */
+export function invalidateLedgerCache(): void {
+  ledgerCache.invalidate();
 }
 
 /**
@@ -373,8 +399,9 @@ export function storesOf(l: Ledger | null): StoreInfo[] {
 export async function readStores(
   providers: AegisProviders,
   contractAddress: ContractAddress | null,
+  fresh = false,
 ): Promise<StoreInfo[]> {
-  return storesOf(contractAddress && !MOCK_CHAIN ? await readLedger(providers, contractAddress) : null);
+  return storesOf(contractAddress && !MOCK_CHAIN ? await readLedgerShared(providers, contractAddress, fresh) : null);
 }
 
 // El contrato en el que ya se han visto registradas todas las tiendas de demo.
@@ -389,7 +416,9 @@ let contractWithStores: ContractAddress | null = null;
  *
  * El "sí" se recuerda: el contrato no permite quitar tiendas, y deserializar
  * su estado bloquea el proceso varios segundos en cada carga de la web. Con
- * `fresh` se lee igualmente: es lo que pide el botón de comprobar el registro.
+ * `fresh` se lee igualmente, sin pasar por la caché corta de readLedgerShared:
+ * es lo que pide el botón de comprobar el registro (StoreRegistry en la web),
+ * que enseña una comprobación hecha en ese momento contra la cadena.
  */
 export async function areStoresRegistered(
   providers: AegisProviders,
@@ -397,7 +426,7 @@ export async function areStoresRegistered(
   fresh = false,
 ): Promise<boolean> {
   if (!fresh && contractAddress !== null && contractWithStores === contractAddress) return true;
-  const registered = (await readStores(providers, contractAddress)).every((s) => s.registered);
+  const registered = (await readStores(providers, contractAddress, fresh)).every((s) => s.registered);
   if (registered && contractAddress !== null) contractWithStores = contractAddress;
   return registered;
 }
@@ -553,7 +582,7 @@ export async function readCampaigns(
   providers: AegisProviders,
   contractAddress: ContractAddress,
 ): Promise<CampaignJSON[]> {
-  const l = await readLedger(providers, contractAddress);
+  const l = await readLedgerShared(providers, contractAddress);
   return l ? campaignsOf(l) : [];
 }
 

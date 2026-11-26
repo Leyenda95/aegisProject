@@ -56,14 +56,24 @@ export function purchaseDateText(day: PurchaseDayView, locale: string): string {
   return new Date(day.dateMs).toLocaleDateString(locale, { timeZone: 'UTC' });
 }
 
+/** Cómo se pinta la fila de la fecha del ticket (ver ticketDateText). */
+export type TicketDateOptions = {
+  /** Vista propia sin censura: la fecha real, junto a la hora sin censurar. */
+  plain?: boolean;
+  /** Zona horaria de la fecha real; sin ella, la del dispositivo (la misma que usa la hora). */
+  timeZone?: string;
+};
+
 /**
- * La fecha que enseña la fila del ticket. Con el día compartido, el mismo
- * día (hora fija UTC+1) que el bloque "va on-chain": a las 00:30 del 24 de
- * junio en verano, los dos dicen 23. Sin compartirlo, la del dispositivo,
- * como un ticket de papel.
+ * La fecha que enseña la fila del ticket. Con censura y el día compartido, el
+ * mismo día (hora fija UTC+1) que el bloque "va on-chain": a las 00:30 del 24
+ * de junio en verano, los dos dicen 23. En la vista sin censura, o sin
+ * compartir el día, la fecha real en la zona del dispositivo, como un ticket
+ * de papel: al lado va la hora sin censurar y tienen que cuadrar (00:30 del 24).
  */
-export function ticketDateText(receipt: ReceiptJSON, day: PurchaseDayView | null, locale: string): string {
-  return day ? purchaseDateText(day, locale) : new Date(Number(receipt.timestamp)).toLocaleDateString(locale);
+export function ticketDateText(receipt: ReceiptJSON, day: PurchaseDayView | null, locale: string, options: TicketDateOptions = {}): string {
+  if (day && !options.plain) return purchaseDateText(day, locale);
+  return new Date(Number(receipt.timestamp)).toLocaleDateString(locale, options.timeZone ? { timeZone: options.timeZone } : undefined);
 }
 
 /** Lo que va on-chain además de los productos: tramos 1..n, o null lo que no se comparte. */

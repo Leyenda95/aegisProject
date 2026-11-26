@@ -1,0 +1,12 @@
+/* Los lienzos del polvo (ver DustReveal.tsx): fijos encima de la caja que
+   hace scroll en la diapositiva, para no añadir scroll ni cortarse en la
+   columna de la tarjeta. Su sitio y su tamaño los pone el código. */
+.layer {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  visibility: hidden;
+}

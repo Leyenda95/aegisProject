@@ -155,8 +155,9 @@ export default function RedactedTicket({
   }
 
   const when = new Date(Number(receipt.timestamp));
-  // Con el día compartido, el mismo que el bloque "va on-chain" (ver ticketDateText).
-  const dateStr = ticketDateText(receipt, onChain.day, t.locale);
+  // Con censura y el día compartido, el mismo que el bloque "va on-chain"; sin
+  // censura, la fecha real, que cuadra con la hora de al lado (ver ticketDateText).
+  const dateStr = ticketDateText(receipt, onChain.day, t.locale, { plain: !redacted });
   const timeStr = when.toLocaleTimeString(t.locale, { hour: '2-digit', minute: '2-digit' });
   const ticketNo = receipt.nonce.slice(0, 8).toUpperCase();
   // El mismo QR que dio la caja, en pequeño: el ticket lo lleva como uno de papel.

@@ -74,6 +74,26 @@ describe('lo que se comparte según los interruptores', () => {
     // Sin compartirlo, la fecha del dispositivo, como un ticket de papel.
     expect(ticketDateText(r, null, 'es-ES')).toBe(new Date(Date.UTC(2026, 5, 23, 22, 30)).toLocaleDateString('es-ES'));
   });
+
+  it('sin censura, la fecha real cuadra con la hora en verano (00:30 en Madrid)', () => {
+    // 24-6-2026 a las 00:30 en Madrid (UTC+2) = 23-6 a las 22:30 UTC.
+    const r = receipt([[500]], Date.UTC(2026, 5, 23, 22, 30));
+    const day = purchaseDayOf(r);
+    const madrid = { timeZone: 'Europe/Madrid' };
+    expect(ticketDateText(r, day, 'es-ES', { ...madrid, plain: true })).toBe('24/6/2026');
+    expect(ticketDateText(r, null, 'es-ES', madrid)).toBe('24/6/2026');
+    // Con censura sigue el día que cuenta on-chain (hora fija UTC+1).
+    expect(ticketDateText(r, day, 'es-ES', madrid)).toBe('23/6/2026');
+  });
+
+  it('sin censura en invierno (00:30 en Madrid), fecha real y día on-chain coinciden', () => {
+    // 24-11-2026 a las 00:30 en Madrid (UTC+1) = 23-11 a las 23:30 UTC.
+    const r = receipt([[500]], Date.UTC(2026, 10, 23, 23, 30));
+    const day = purchaseDayOf(r);
+    const madrid = { timeZone: 'Europe/Madrid' };
+    expect(ticketDateText(r, day, 'es-ES', { ...madrid, plain: true })).toBe('24/11/2026');
+    expect(ticketDateText(r, day, 'es-ES', madrid)).toBe('24/11/2026');
+  });
 });
 
 describe('edad de la cuenta', () => {

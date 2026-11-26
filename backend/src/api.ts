@@ -6,11 +6,11 @@ import {
   readState, buildDeployTx, buildSignalTx, buildSeedTx,
   buildRegisterStoreTx, buildAttestReceiptTx, areStoresRegistered, newReceipt, readStores,
   buildCreateCampaignTx, buildApplyOfferTx, buildRedeemCouponTx, buildReviewTx, campaignStore, readCampaigns,
-  getCouponStatus, getReceiptStatus, getContractStatesHex, isCustomerTx, OPEN_STORE_IDS,
+  getCouponStatus, getReceiptStatus, getContractStatesHex, invalidateLedgerCache, isCustomerTx, OPEN_STORE_IDS,
 } from './contract.js';
 import { generateInsights, insightsCache, insightsCacheKey } from './agent.js';
 import {
-  COUNTER_FIELDS, latestCounters, liveSnapshot, onLiveEvent, parseRange, readHistory, readPeriodStates, trackContractHistory,
+  COUNTER_FIELDS, latestCounters, liveSnapshot, onContractAction, onLiveEvent, parseRange, readHistory, readPeriodStates, trackContractHistory,
   txHashByIdentifier,
 } from './history.js';
 import {
@@ -21,6 +21,10 @@ import {
 import { checkSetupToken, type SetupAccess } from './setupToken.js';
 import { isSubmissionRejected, sponsorAvailable, sponsorConfigured, sponsorTx, takeSponsorQuota } from './sponsor.js';
 import { clientIp, perIpLimit, type Reservation } from './rateLimit.js';
+import {
+  BodyTooLargeError, ConnectionLimiter, DEFAULT_MAX_SSE_CONNECTIONS, DEFAULT_MAX_SSE_PER_IP,
+  bodyLimitFor, bodyLimitsFromEnv, intFromEnv, readBody,
+} from './requestLimits.js';
 import type { AegisProviders } from './providers.js';
 import type { NetworkConfig } from './config.js';
 
@@ -92,18 +96,41 @@ function stateFromIndexer(providers: AegisProviders, contractAddress: ContractAd
   return Promise.resolve(cachedState.state);
 }
 
-/** Cuerpo JSON de la petición. Uno vacío cuenta como `{}`: hay rutas en las que todo es opcional. */
-function parseBody(req: http.IncomingMessage): Promise<any> {
-  return new Promise((resolve, reject) => {
-    let body = '';
-    req.on('data', (chunk) => { body += chunk; });
-    req.on('end', () => {
-      if (body.trim() === '') return resolve({});
-      try { resolve(JSON.parse(body)); }
-      catch { reject(new RequestError('Invalid JSON')); }
-    });
-  });
+// Tamaño máximo del cuerpo de una petición (ver requestLimits.ts): uno
+// general y otro mayor para las rutas que traen una transacción probada.
+const BODY_LIMITS = bodyLimitsFromEnv();
+
+/**
+ * Cuerpo JSON de la petición. Uno vacío cuenta como `{}`: hay rutas en las
+ * que todo es opcional. Si pasa del límite de su ruta, BodyTooLargeError.
+ */
+async function parseBody(req: http.IncomingMessage): Promise<any> {
+  const limit = bodyLimitFor(pathOf(req.url), BODY_LIMITS);
+  const body = await readBody(req, limit, req.headers['content-length']);
+  if (body.trim() === '') return {};
+  try { return JSON.parse(body); }
+  catch { throw new RequestError('Invalid JSON'); }
 }
+
+// Cada transacción nueva del contrato (la envíe este backend, el patrocinio
+// o una wallet) deja viejo el ledger guardado para /stores, /campaigns y
+// /store-registered (ver readLedgerShared en contract.ts). Se olvida al verla
+// llegar por la suscripción de history.ts, no al enviarla: hasta que entra en
+// un bloque, el indexer sigue dando el estado de antes.
+onContractAction(invalidateLedgerCache);
+
+// Conexiones abiertas a GET /events, en total y por IP (ver requestLimits.ts).
+// Con la variable a 0, sin ese límite.
+const sseConnections = new ConnectionLimiter(
+  intFromEnv('SSE_MAX_CONNECTIONS', DEFAULT_MAX_SSE_CONNECTIONS),
+  intFromEnv('SSE_MAX_CONNECTIONS_PER_IP', DEFAULT_MAX_SSE_PER_IP),
+);
+// Sin código para la web: EventSource no deja leer la respuesta de error; la
+// web solo ve que no hay directo y vuelve a preguntar por /state (liveEvents.ts).
+const TOO_MANY_EVENTS_TOTAL = { error: 'Too many live connections on this server, try again later' };
+const TOO_MANY_EVENTS_IP = { error: 'Too many live connections from this connection, try again later' };
+// Lo que se sugiere esperar antes de volver a conectar (cabecera Retry-After).
+const EVENTS_RETRY_AFTER_S = 60;
 
 function json(res: http.ServerResponse, status: number, data: unknown) {
   const body = JSON.stringify(data);
@@ -192,6 +219,15 @@ const PING_MS = 25_000;
  * carga (tras un reinicio) no hay estado que mandar: llega en cuanto termina.
  */
 function streamEvents(req: http.IncomingMessage, res: http.ServerResponse, contractAddress: string) {
+  // Un hueco por conexión, en total y por IP: 503 si el servidor está lleno,
+  // 429 si esa IP ya tiene demasiadas.
+  const slot = sseConnections.acquire(clientIp(req));
+  if (slot === 'total' || slot === 'key') {
+    res.setHeader('Retry-After', String(EVENTS_RETRY_AFTER_S));
+    return json(res, slot === 'total' ? 503 : 429, slot === 'total' ? TOO_MANY_EVENTS_TOTAL : TOO_MANY_EVENTS_IP);
+  }
+  // El hueco se libera al cerrarse la conexión, la cierre quien la cierre.
+  res.on('close', () => slot.release());
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache, no-transform',
@@ -554,6 +590,12 @@ async function handleRequest(
     json(res, 404, { error: 'Not found' });
   } catch (err) {
     if (err instanceof RequestError) return json(res, 400, { error: err.message });
+    if (err instanceof BodyTooLargeError) {
+      // El resto del cuerpo no se lee: se cierra la conexión tras responder.
+      res.setHeader('Connection', 'close');
+      res.on('finish', () => req.destroy());
+      return json(res, 413, { error: err.message });
+    }
     console.error(`[api] ${method} ${pathOf(url)} failed: ${errorTrace(err)}`);
     json(res, 500, { error: errorMessage(err) });
   }
