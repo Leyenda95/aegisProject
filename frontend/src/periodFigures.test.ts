@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AMOUNT_FIELDS, type DatePeriod, type History, type PurchaseDates } from './api.ts';
-import { bucketDays, dateFigures, datesForCategory, mondayIndex, perBucket, quantileLevels, sharedFigures, weekdayUnits } from './periodFigures.ts';
+import { bucketDays, chartStep, dateFigures, datesForCategory, mondayIndex, perBucket, quantileLevels, sharedFigures, weekdayUnits } from './periodFigures.ts';
 
 const DAY = 86_400_000;
 
@@ -87,6 +87,24 @@ describe('lo que sube una serie acumulada en cada tramo (perBucket)', () => {
 
   it('el último tramo puede quedar a medias', () => {
     expect(perBucket([[0, 0], [HOUR, 4], [DAY + 2 * HOUR, 9]], DAY)).toEqual([[0, 4], [DAY, 5]]);
+  });
+
+  it('en el tramo de la propia serie, uno por punto: lo de cada hora, y la hora en curso al final', () => {
+    const points: [number, number][] = [[0, 0], [HOUR, 30], [2 * HOUR, 32], [2 * HOUR + 600_000, 35]];
+    expect(perBucket(points, HOUR)).toEqual([[0, 30], [HOUR, 2], [2 * HOUR, 3]]);
+  });
+});
+
+describe('tramo de las gráficas grandes (chartStep)', () => {
+  const HOUR = 3_600_000;
+
+  it('el que dice el backend', () => {
+    expect(chartStep({ current: [[0, 0], [DAY, 1]], step: HOUR })).toBe(HOUR);
+  });
+
+  it('con un backend que no lo dice, la separación de sus dos primeros puntos, o un día', () => {
+    expect(chartStep({ current: [[0, 0], [6 * HOUR, 1], [12 * HOUR, 2]] })).toBe(6 * HOUR);
+    expect(chartStep({ current: [[0, 0]] })).toBe(DAY);
   });
 });
 

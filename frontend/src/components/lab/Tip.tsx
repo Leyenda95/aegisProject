@@ -2,7 +2,8 @@ import { useCallback, useLayoutEffect, useRef, useState, type FocusEvent, type P
 import styles from './Lab.module.css';
 
 export type TipRow = { value: string; label: string; color?: string };
-export type TipContent = { title: string; rows: TipRow[] };
+/** `text`: una explicación en frase, debajo del título (la «i» de qué es cada medida). */
+export type TipContent = { title: string; rows: TipRow[]; text?: string };
 type Shown = TipContent & { x: number; y: number };
 
 /**
@@ -44,6 +45,7 @@ export function Tip({ shown }: { shown: Shown | null }) {
   return (
     <div ref={box} role="tooltip" className={styles.tip} style={pos ?? { left: -9999, top: -9999 }}>
       <div className={styles.tipTitle}>{shown.title}</div>
+      {shown.text && <p className={styles.tipText}>{shown.text}</p>}
       {shown.rows.map(r => (
         <div key={r.label + r.value} className={styles.tipRow}>
           {r.color && <span className={styles.tipKey} style={{ background: r.color }} />}

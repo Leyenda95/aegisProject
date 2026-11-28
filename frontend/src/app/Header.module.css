@@ -319,10 +319,6 @@
   from { opacity: 0; transform: translateY(-4px); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .tourHint, .slowHint { animation: none; }
-}
-
 /* Una onda que sale del borde, se abre y se apaga. */
 @keyframes walletPulse {
   0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-mark) 40%, transparent); }

@@ -130,13 +130,6 @@
   background: var(--danger);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .switch,
-  .knob {
-    transition: none;
-  }
-}
-
 /* Edad de la cuenta: un campo corto, como los de Ajustes. */
 .title[for] {
   display: block;

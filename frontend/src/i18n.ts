@@ -83,6 +83,11 @@ const en = {
       units: 'Verified units', signals: 'Published signals', stores: 'Registered stores',
       offers: 'Active offers', applications: 'Applications with proof', redeemed: 'Redeemed coupons',
     },
+    // Qué es cada medida: la «i» junto a cada rótulo de unidades o de señales.
+    about: {
+      signals: 'Each signal is one purchase a customer has published. A single purchase can include several units.',
+      units: 'Total products bought. A purchase of 2 T-shirts and 1 pair of trousers counts as 3 units and 1 signal.',
+    },
     rising: 'Rising most',
     falling: 'Falling most',
     marketMap: 'Market map',
@@ -594,6 +599,11 @@ const es: typeof en = {
     stats: {
       units: 'Unidades verificadas', signals: 'Señales publicadas', stores: 'Tiendas registradas',
       offers: 'Ofertas activas', applications: 'Solicitudes con prueba', redeemed: 'Cupones canjeados',
+    },
+    // Qué es cada medida: la «i» junto a cada rótulo de unidades o de señales.
+    about: {
+      signals: 'Cada señal es una compra que un cliente ha publicado. Una sola compra puede incluir varias unidades.',
+      units: 'Productos comprados en total. Una compra de 2 camisetas y 1 pantalón cuenta 3 unidades y 1 señal.',
     },
     rising: 'Lo que más sube',
     falling: 'Lo que más baja',

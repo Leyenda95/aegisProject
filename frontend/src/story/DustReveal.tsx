@@ -18,8 +18,7 @@ import styles from './DustReveal.module.css';
  * descubierto, para asentarse un poco (ver .coupon en Slide.module.css).
  *
  * Sin WebGL, la tarjeta de verdad se funde con su halo sobre el cupón,
- * como el billete del prototipo. Con movimiento reducido la deriva va más
- * despacio (0,7).
+ * como el billete del prototipo.
  */
 
 /** Lo que el resplandor sale de la tarjeta, en px CSS (GLOW_PAD del prototipo). */
@@ -170,7 +169,6 @@ interface Run {
 /** Pone en marcha el efecto de una vuelta; devuelve cómo pararlo y limpiarlo todo. */
 function run({ stageEl, dustEl, cardEl, revealEl, at, lead }: Run): () => void {
   const t0 = performance.now();
-  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   const stage = stageEl.getContext('2d');
   let colors: Palette | null = null;
   let dust: Dust | null = null;
@@ -250,8 +248,7 @@ function run({ stageEl, dustEl, cardEl, revealEl, at, lead }: Run): () => void {
       if (!dust && glow) stage.drawImage(glow, x - GLOW_PAD, y - GLOW_PAD, w + GLOW_PAD * 2, h + GLOW_PAD * 2);
       stage.globalAlpha = 1;
     }
-    // Movimiento reducido: deriva más lenta
-    dust?.render({ progress: shown, flow, after, time: (now / 1000) * (calm.matches ? 0.7 : 1), glowIn, x, y });
+    dust?.render({ progress: shown, flow, after, time: now / 1000, glowIn, x, y });
   }
 
   function tick(now: number) {

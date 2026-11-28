@@ -162,6 +162,8 @@ export type History = {
   to: number;
   /** Duración del periodo. */
   span: number;
+  /** Separación entre los puntos de la serie (una hora, seis o un día, según el periodo). Falta con un backend anterior. */
+  step?: number;
   /** Despliegue del contrato; si es posterior al principio del periodo, la serie empieza ahí. */
   since: number | null;
   /** Señales acumuladas desde el principio del periodo, como [instante, señales]. Todas, como los contadores. */

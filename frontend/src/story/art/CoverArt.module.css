@@ -1,7 +1,6 @@
 /* Ondas de la portada de la intro (ver CoverArt.tsx). Cada una crece desde
    el tamaño del logo mientras se desvanece; las tres, desfasadas un tercio
-   de ciclo. Crece el ancho, no la escala: así la línea sigue fina. Con
-   movimiento reducido no se ven. */
+   de ciclo. Crece el ancho, no la escala: así la línea sigue fina. */
 
 .waves {
   position: absolute;

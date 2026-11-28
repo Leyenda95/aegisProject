@@ -106,10 +106,6 @@
   text-underline-offset: 3px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .busy .dot { animation: none; }
-}
-
 /* Mobile (< 680px): solo la etiqueta del paso actual. */
 @media (max-width: 679px) {
   .progress { margin-bottom: 20px; }

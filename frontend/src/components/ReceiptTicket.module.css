@@ -281,8 +281,6 @@
    2) STAGGER_MS  (RedactedTicket.tsx): separación entre un trozo y el
       siguiente. Es lo que hace que "tarde más en ir censurándose" del todo.
    3) READ_MS     (RedactedTicket.tsx): pausa legible antes de empezar.
-   Con "reducir movimiento" del sistema solo se quita el desenfoque; estos
-   tres mandos se siguen aplicando igual.
    =============================================== */
 .redacted {
   --censor-dur: 1.2s;
@@ -302,12 +300,6 @@
 @keyframes veilOut {
   from { filter: blur(0); opacity: 1; }
   to { filter: blur(3.5px); opacity: 0.1; }
-}
-
-/* Variante sin desenfoque para "reducir movimiento" (misma duración/escalonado). */
-@keyframes dimOnly {
-  from { opacity: 1; }
-  to { opacity: 0.1; }
 }
 
 /* Campo opcional ya tocado en "Qué compartir" (ver optional() en
@@ -456,16 +448,6 @@
 
 .messageError {
   color: var(--danger);
-}
-
-/* Con "reducir movimiento": se mantiene la secuencia visible -> tachado
-   (es el sentido de la pantalla, no un adorno), pero solo con opacidad,
-   sin barridos ni desplazamientos. */
-@media (prefers-reduced-motion: reduce) {
-  .enter { animation: fadeIn 0.3s ease both; }
-  /* Solo se cambia el keyframe (sin desenfoque). La duración (--censor-dur)
-     y el escalonado (delay inline) se respetan igual que en modo normal. */
-  .redacted .censor { animation-name: dimOnly; }
 }
 
 /* El QR del ticket en el móvil: pequeño, al pie, como en un ticket de papel. */

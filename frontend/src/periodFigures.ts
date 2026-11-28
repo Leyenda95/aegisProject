@@ -76,7 +76,19 @@ export function dateFigures(data: History): DateFigures | null {
   };
 }
 
-/** Tramo de las gráficas «por día»: de día en día, y de semana en semana a partir de 3 meses. */
+/**
+ * Tramo de las gráficas grandes por tramo: el de los puntos de la serie del
+ * backend (History.step: una hora con una semana, seis con un mes y un día
+ * con tres meses y un año, cada señal en su hora). Con un backend que no lo
+ * dice, la separación entre sus dos primeros puntos.
+ */
+export function chartStep(data: Pick<History, 'current' | 'step'>): number {
+  if (data.step && data.step > 0) return data.step;
+  const [a, b] = data.current;
+  return a && b && b[0] > a[0] ? b[0] - a[0] : DAY_MS;
+}
+
+/** Tramo de las minigráficas: de día en día, y de semana en semana a partir de 3 meses. */
 export function bucketDays(range: TimeRange): 1 | 7 {
   return range === '90d' || range === '365d' ? 7 : 1;
 }

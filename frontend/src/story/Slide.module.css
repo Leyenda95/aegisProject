@@ -717,11 +717,6 @@
     radial-gradient(circle 11px at right calc(100% - 59px), transparent 10.5px, #000 11px) right / 51% 100% no-repeat;
 }
 
-/* Con movimiento reducido el cupón no cambia de tamaño al asentarse. */
-@media (prefers-reduced-motion: reduce) {
-  .coupon { transform: none; }
-}
-
 .couponLabel {
   display: inline-flex;
   align-items: center;
@@ -788,7 +783,7 @@
 /* ---------- Entrada escalonada ---------- */
 
 /* Primero el dibujo y después, todo a la vez, lo demás (texto, tarjetas,
-   listas), solo fundiéndose. Igual con movimiento reducido. */
+   listas), solo fundiéndose. */
 .art { animation: artIn 0.6s ease-out 0.2s both; }
 
 :is(.featureText, .plain > .heading, .groupTitle),

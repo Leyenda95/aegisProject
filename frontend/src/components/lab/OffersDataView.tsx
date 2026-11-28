@@ -11,7 +11,7 @@ import { Link } from 'react-router';
 import { averageStars, describeReward, storeName } from '../../offers.ts';
 import { sectorRows } from '../../sectors.ts';
 import { useTourStep } from '../../story/tourFocus.ts';
-import { Change, Source } from './parts.tsx';
+import { Change, Info, Source } from './parts.tsx';
 import type { LabData } from './useLabData.ts';
 import styles from './Lab.module.css';
 
@@ -42,9 +42,9 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
   const applications = campaigns.reduce((s, c) => s + c.applications, 0);
   const percent = new Intl.NumberFormat(t.locale, { style: 'percent', maximumFractionDigits: 0 });
   const steps = ledger ? [
-    { label: t.lab.stats.signals, value: Number(ledger.published), of: Number(ledger.sealed) },
-    { label: t.lab.stats.applications, value: applications, of: null },
-    { label: t.lab.stats.redeemed, value: Number(ledger.couponsRedeemed), of: Number(ledger.couponsIssued) },
+    { label: t.lab.stats.signals, value: Number(ledger.published), of: Number(ledger.sealed), info: 'signals' as const },
+    { label: t.lab.stats.applications, value: applications, of: null, info: null },
+    { label: t.lab.stats.redeemed, value: Number(ledger.couponsRedeemed), of: Number(ledger.couponsIssued), info: null },
   ] : [];
 
   return (
@@ -55,7 +55,7 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
           <div className={styles.steps} style={{ '--n': steps.length } as CSSProperties}>
             {steps.map(step => (
               <div key={step.label} className={styles.step}>
-                <div className={styles.stepLabel}>{step.label}</div>
+                <div className={styles.stepLabel}>{step.label}{step.info && <Info kind={step.info} lang={lang} />}</div>
                 <div className={styles.stepValue}>{number.format(step.value)}</div>
                 <div className={styles.stepRatio}>{step.of ? percent.format(step.value / step.of) : ''}</div>
               </div>
@@ -74,7 +74,7 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
                 <thead>
                   <tr>
                     <th>{t.shareSubcategory}</th>
-                    <th>{t.lab.stats.units}</th>
+                    <th>{t.lab.stats.units}<Info kind="units" lang={lang} /></th>
                     <th>{t.marketPeriod}</th>
                     <th>{t.lab.tabs.offers}</th>
                     <th aria-hidden="true" />

@@ -107,7 +107,7 @@ const SETTLE_MS = 1500;
 function useRevealFocus(stepKey: string | undefined, toTop: boolean) {
   useEffect(() => {
     if (!stepKey) return;
-    const behavior: ScrollBehavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    const behavior: ScrollBehavior = 'smooth';
     if (toTop) {
       const frame = requestAnimationFrame(() => window.scrollTo({ top: 0, behavior }));
       return () => cancelAnimationFrame(frame);

@@ -255,18 +255,6 @@
   animation: none;
 }
 
-/* Con "reducir movimiento" no se mueve nada: el halo se queda quieto y solo
-   cambia de intensidad, para que el botón siga llamando la atención. */
-@media (prefers-reduced-motion: reduce) {
-  .ticketCard, .ticketArrow { animation: none; }
-  .ticketBtn { animation-name: ticketGlow; animation-timing-function: ease-in-out; }
-}
-
-@keyframes ticketGlow {
-  0%, 100% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--on-accent) 15%, transparent); }
-  50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--on-accent) 55%, transparent); }
-}
-
 .emptyCard {
   border: 1.5px dashed var(--line);
   border-radius: 18px;

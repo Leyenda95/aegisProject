@@ -1,13 +1,14 @@
 // Piezas pequeñas que repiten todas las pestañas del laboratorio: la
 // variación (o un punto si no hay con qué comparar), las etiquetas de
 // confianza, el pie con la fuente y la minigráfica de una fila.
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { Lang } from '../../api.ts';
 import { useChain } from '../../app/ChainProvider.tsx';
 import { NETWORK_ID } from '../../chainConfig.ts';
 import { cx } from '../../cx.ts';
 import { T } from '../../i18n.ts';
 import Delta from '../Delta.tsx';
+import { Tip, useTip } from './Tip.tsx';
 import styles from './Lab.module.css';
 
 /** Variación frente al periodo anterior; sin comparación, un punto tenue. */
@@ -35,6 +36,49 @@ export function Badge({ kind, lang }: { kind: Trust; lang: Lang }) {
       : kind === 'exact' ? t.lab.exact
         : t.lab.perSignal;
   return <span className={cx(styles.badge, styles[kind])}>{label}</span>;
+}
+
+/**
+ * La «i» junto a un rótulo de unidades o de señales: explica qué cuenta cada
+ * medida. Sale al pasar el ratón, al enfocarla con el teclado y al tocarla
+ * en el móvil (otro toque, o tocar fuera, la cierra).
+ */
+export function Info({ kind, lang }: { kind: 'units' | 'signals'; lang: Lang }) {
+  const t = T[lang];
+  const { shown, bind, hide } = useTip();
+  const title = kind === 'units' ? t.lab.stats.units : t.lab.stats.signals;
+  const text = t.lab.about[kind];
+  const handlers = bind({ title, rows: [], text });
+  const button = useRef<HTMLButtonElement>(null);
+  // Tocar fuera la cierra (Safari en iOS no da el foco a un botón al tocarlo, así que no llega onBlur).
+  useEffect(() => {
+    if (!shown) return;
+    const away = (e: PointerEvent) => { if (!button.current?.contains(e.target as Node)) hide(); };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [shown, hide]);
+  return (
+    <>
+      <button
+        ref={button} type="button" className={styles.info} aria-label={`${title}: ${text}`}
+        {...handlers}
+        // Con el dedo, el puntero «sale» al levantarlo: solo se cierra al salir el ratón.
+        onPointerLeave={e => { if (e.pointerType === 'mouse') hide(); }}
+        onPointerDown={e => {
+          if (e.pointerType !== 'mouse' && shown) { e.preventDefault(); hide(); return; }
+          handlers.onPointerDown(e);
+        }}
+        onClick={e => e.stopPropagation()}
+      >
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.5" />
+          <path d="M8 7.2v4" strokeLinecap="round" />
+          <circle cx="8" cy="4.8" r="0.6" fill="currentColor" stroke="none" />
+        </svg>
+      </button>
+      <Tip shown={shown} />
+    </>
+  );
 }
 
 /** Candado de lo que se queda en el dispositivo; tamaño y color, los del texto. */

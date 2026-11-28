@@ -583,10 +583,6 @@
   to { background: transparent; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .fresh td { animation: none; }
-}
-
 /* Según el ancho del catálogo (ver .hub), no el de la ventana: en el tour,
    en tableta y en el móvil. */
 @container hub (max-width: 900px) {

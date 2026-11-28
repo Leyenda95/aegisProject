@@ -10,7 +10,7 @@ import {
 } from './contract.js';
 import { generateInsights, insightsCache, insightsCacheKey } from './agent.js';
 import {
-  COUNTER_FIELDS, campaignDates, latestCounters, liveSnapshot, onContractAction, onLiveEvent, parseRange, readCrosses, readHistory, readPeriodStates, trackContractHistory,
+  COUNTER_FIELDS, campaignDates, latestCounters, liveSnapshot, onContractAction, onLiveEvent, overLegacyBase, parseRange, readCrosses, readHistory, readPeriodStates, trackContractHistory,
   txHashByIdentifier,
 } from './history.js';
 import {
@@ -620,7 +620,11 @@ async function handleRequest(
       // Desde la memoria de history.ts (al instante y sin bloquear el
       // proceso). Mientras se carga el historial, el último estado leído del
       // indexer, refrescado por detrás (ver stateFromIndexer).
-      const state = latestCounters(ctx.contractAddress) ?? await stateFromIndexer(ctx.providers, ctx.contractAddress);
+      // Con el historial del contrato anterior de base (ver legacy.ts), sus
+      // contadores van sumados; mientras se lee por primera vez, aún no hay estado.
+      const state = latestCounters(ctx.contractAddress)
+        ?? overLegacyBase(ctx.contractAddress, await stateFromIndexer(ctx.providers, ctx.contractAddress));
+      if (!state) return json(res, 503, { error: 'Contract history is still loading' });
       return json(res, 200, Object.fromEntries(COUNTER_FIELDS.map((k) => [k, state[k].toString()])));
     }
 
@@ -667,7 +671,8 @@ async function handleRequest(
       let period = await readPeriodStates(ctx.config, ctx.contractAddress, range, 10_000);
       if (!period) {
         console.log('[api] /insights: history still loading, using the current state');
-        period = { range, current: await stateFromIndexer(ctx.providers, ctx.contractAddress), previous: null, dates: null };
+        const current = await stateFromIndexer(ctx.providers, ctx.contractAddress);
+        period = { range, current: overLegacyBase(ctx.contractAddress, current) ?? current, previous: null, dates: null };
       }
       const key = insightsCacheKey({
         range, lang, store: storeProfile, totalSignals: period.current.totalSignals, compared: period.previous !== null,

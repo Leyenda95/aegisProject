@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import type { TimeRange } from '../../api.ts';
 import { cx } from '../../cx.ts';
+import { pointDate, pointFormat, smoothPath, tickDate, tickFormat, timeTicks } from '../../labCharts.ts';
 import styles from './Lab.module.css';
 
 export type Series = { key: string; name: string; color: string; points: [number, number][] };
@@ -34,8 +36,10 @@ export function niceMax(max: number): { max: number; ticks: number[] } {
  * identidad (siempre en el mismo orden), una cruceta que lee todas a la vez
  * con el puntero o con las flechas del teclado, y un solo cuadro de valores.
  */
-export default function CompareChart({ series, locale, label, stale = false }: {
+export default function CompareChart({ series, range, locale, label, stale = false }: {
   series: readonly Series[];
+  /** El periodo elegido: marca las fechas del eje (ver timeTicks). */
+  range: TimeRange;
   locale: string;
   label: string;
   stale?: boolean;
@@ -55,16 +59,20 @@ export default function CompareChart({ series, locale, label, stale = false }: {
   if (n === 0) return null;
   const number = new Intl.NumberFormat(locale);
   const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
-  const short = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
+  const times = (series.find(s => s.points.length === n) ?? series[0]).points.map(p => p[0]);
+  // El momento de cada punto, con la hora si van por horas (ver pointFormat).
+  const short = new Intl.DateTimeFormat(locale, pointFormat(times.length > 1 ? times[1] - times[0] : 86_400_000));
+  const tickLabel = new Intl.DateTimeFormat(locale, tickFormat(range));
   const scale = niceMax(Math.max(1, ...series.flatMap(s => s.points.map(p => p[1]))));
   const W = Math.max(240, width);
   const iw = W - MARGIN.left - MARGIN.right;
   const ih = HEIGHT - MARGIN.top - MARGIN.bottom;
   const X = (i: number) => MARGIN.left + (n === 1 ? iw / 2 : (i * iw) / (n - 1));
   const Y = (v: number) => MARGIN.top + ih - (v / scale.max) * ih;
-  const times = (series.find(s => s.points.length === n) ?? series[0]).points.map(p => p[0]);
-  const stride = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 76))));
-  const path = (pts: [number, number][]) => pts.map(([, v], i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
+  // Una fecha por tramo del periodo (días, semanas, quincenas o meses), las que quepan.
+  const ticks = timeTicks(times, range, Math.max(2, Math.floor(iw / 64)));
+  // Curva monótona por todos los puntos (ver monotoneSegments): fluida, sin picos inventados.
+  const path = (pts: [number, number][]) => smoothPath(pts.map(([, v], i): [number, number] => [X(i), Y(v)]));
 
   const at = (clientX: number) => {
     const r = box.current?.getBoundingClientRect();
@@ -94,9 +102,9 @@ export default function CompareChart({ series, locale, label, stale = false }: {
               <text className={styles.tick} x={W - MARGIN.right + 8} y={Y(v) + 4}>{compact.format(v)}</text>
             </g>
           ))}
-          {times.map((t, i) => (i % stride === 0 ? (
-            <text key={t} className={styles.tick} x={X(i)} y={HEIGHT - 6} textAnchor={i === 0 ? 'start' : 'middle'}>{short.format(t)}</text>
-          ) : null))}
+          {ticks.map(i => (
+            <text key={times[i]} className={styles.tick} x={X(i)} y={HEIGHT - 6} textAnchor={X(i) < MARGIN.left + 20 ? 'start' : X(i) > MARGIN.left + iw - 20 ? 'end' : 'middle'}>{tickLabel.format(tickDate(times[i]))}</text>
+          ))}
           {[...series].reverse().map(s => (
             <g key={s.key}>
               <path d={path(s.points)} fill="none" stroke={s.color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
@@ -117,7 +125,7 @@ export default function CompareChart({ series, locale, label, stale = false }: {
       )}
       {active !== null && (
         <div role="tooltip" className={styles.tip} style={{ position: 'absolute', left: Math.min(Math.max(0, ax + 14), Math.max(0, W - 220)), top: 0 }}>
-          <div className={styles.tipTitle}>{short.format(times[active])}</div>
+          <div className={styles.tipTitle}>{short.format(pointDate(times[active]))}</div>
           {series.map(s => (
             <div key={s.key} className={styles.tipRow}>
               <span className={styles.tipKey} style={{ background: s.color }} />

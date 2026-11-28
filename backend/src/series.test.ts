@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildHistory, COUNTER_FIELDS, DATE_WINDOW_DAYS, DAY_MS, ZERO_COUNTERS, dayUnitsFrom, deltaCounts, parseSnapshots, purchaseDates,
+  buildHistory, COUNTER_FIELDS, DATE_WINDOW_DAYS, DAY_MS, HOUR_MS, ZERO_COUNTERS, dayUnitsFrom, periodGrid, deltaCounts, parseSnapshots, purchaseDates,
   campaignPublishedAt, purchaseDayOf, purchaseDayStart, serializeSnapshots, toCounts, type Snapshot,
 } from './series.js';
 
@@ -140,6 +140,41 @@ describe('buildHistory: series por contador', () => {
     const h = buildHistory([], '7d', NOW_MS);
     expect(h.counters.current).toEqual({});
     expect(h.counters.previous).toBeNull();
+  });
+});
+
+describe('periodGrid: tramo de las series según el periodo', () => {
+  // Las 15:20 en UTC+1.
+  const NOW_MS = Date.UTC(2026, 10, 24, 14, 20);
+  const OLD = NOW_MS - 1000 * DAY_MS;
+  const points = (g: { from: number; step: number; gridEnd: number }) => (g.gridEnd - g.from) / g.step + 1;
+
+  it('una hora con una semana, seis con un mes y un día con tres meses y con un año',() => {
+    const steps = (['7d', '30d', '90d', '365d'] as const).map((r) => periodGrid(OLD, r, NOW_MS));
+    expect(steps.map((g) => g.step)).toEqual([HOUR_MS, 6 * HOUR_MS, DAY_MS, DAY_MS]);
+    expect(steps.map(points)).toEqual([169, 121, 91, 366]);
+  });
+
+  it('los tramos empiezan en horas redondas de UTC+1: a las 0, 6, 12 y 18 h, y los días a medianoche', () => {
+    const month = periodGrid(OLD, '30d', NOW_MS);
+    expect(month.gridEnd).toBe(Date.UTC(2026, 10, 24, 11));
+    expect((month.from + HOUR_MS) % (6 * HOUR_MS)).toBe(0);
+    const year = periodGrid(OLD, '365d', NOW_MS);
+    expect(year.gridEnd).toBe(purchaseDayStart(purchaseDayOf(NOW_MS)));
+    expect(year.from).toBe(year.gridEnd - 365 * DAY_MS);
+  });
+
+  it('con un contrato más nuevo que el periodo, empieza en el tramo de su despliegue', () => {
+    const since = NOW_MS - 2 * DAY_MS - 30 * 60_000;
+    const g = periodGrid(since, '365d', NOW_MS);
+    expect(g.step).toBe(HOUR_MS);
+    expect(g.from).toBe(Math.floor(since / HOUR_MS) * HOUR_MS);
+  });
+
+  it('buildHistory dice el tramo de sus puntos', () => {
+    const h = buildHistory([{ height: 1, timestamp: OLD, state: ZERO_COUNTERS, seeded: ZERO_COUNTERS, exact: true }], '30d', NOW_MS);
+    expect(h.step).toBe(6 * HOUR_MS);
+    expect(h.current[1]![0] - h.current[0]![0]).toBe(6 * HOUR_MS);
   });
 });
 

@@ -26,14 +26,16 @@ import WebSocket from 'ws';
 import { ContractState, type ContractAddress } from '@midnight-ntwrk/compact-runtime';
 import { ledger } from '../../contract/managed/aegis/contract/index.js';
 import { ledgerCounts, unitsByDayEntries, type AegisState, type LedgerCounts } from './contract.js';
-import type { NetworkConfig } from './config.js';
+import { legacyContract, type NetworkConfig } from './config.js';
 import {
   COUNTER_FIELDS, DAY_MS, HOUR_MS, RANGE_DAYS,
   buildHistory, campaignPublishedAt, compactSnapshots, dayUnitsFrom, deltaCounts, fromCounts, parseSnapshots, periodGrid, purchaseDates, purchaseDayOf, purchaseDayStart,
-  recentChanges, seededAfter, serializeSnapshots, toCounts,
+  recentChanges, seededAfter, serializeSnapshots, toCounts, ZERO_COUNTERS,
   type Change, type Counts, type DayUnits, type History, type PurchaseDates, type Snapshot, type TimeRange,
 } from './series.js';
 import { MIN_SIGNALS, crossTable, mergeRecords, parseRecordsFile, serializeRecords, signalRecordOf, type CrossQuery, type CrossTable, type SignalRecord } from './crosses.js';
+import { addDayUnits, addLedgerCounts, isSeedChange, mergeRecent, mergeSnapshots, overLegacy, type LegacyData } from './legacy.js';
+import { legacyData, legacyLoaded, startLegacy } from './legacyChain.js';
 
 export { COUNTER_FIELDS };
 export type { PurchaseDates, TimeRange };
@@ -80,6 +82,70 @@ let dayUnitsCache: { stateHex: string; today: number; days: DayUnits | null; cou
 // La lectura en curso del estado actual al indexer (ver ensureLastState).
 let lastStateFetch: Promise<void> | null = null;
 let disposeClient: (() => void) | null = null;
+
+// --- La base: el historial del contrato anterior (ver legacy.ts) ---
+//
+// En preprod, las señales del contrato anterior hacen de base de este: sus
+// contadores se suman a los de este (sin sus cargas de datos de demo, que la
+// base sustituye), sus instantáneas van delante en las series y sus señales
+// entran en los cruces. Todo lo que sirve este módulo (/state, /events,
+// /history, /crosses y lo que lee el agente) sale del mismo conjunto. Sin
+// base (en local, o con LEGACY_HISTORY=off), todo queda como estaba.
+
+/**
+ * La base de un contrato: null si no lleva (ver legacyContract; tampoco si
+ * el contrato es el propio anterior) y 'loading' mientras se lee de la
+ * cadena por primera vez, sin nada guardado.
+ */
+function legacyFor(contractAddress: string): LegacyData | 'loading' | null {
+  const address = legacyContract();
+  if (!address || address === contractAddress) return null;
+  return legacyData() ?? 'loading';
+}
+
+// Las instantáneas y las señales de la base y las propias ya juntas: se
+// rehacen solo cuando cambia alguna de las dos listas.
+let mergedSnapshots: { own: Snapshot[]; length: number; base: LegacyData; merged: Snapshot[] } | null = null;
+let mergedRecords: { own: SignalRecord[]; base: LegacyData; merged: SignalRecord[] } | null = null;
+
+/** Las instantáneas que se sirven: las propias sobre la base, si la hay. */
+function servedSnapshots(base: LegacyData | null): readonly Snapshot[] {
+  if (!base) return snapshots;
+  if (mergedSnapshots?.own !== snapshots || mergedSnapshots.length !== snapshots.length || mergedSnapshots.base !== base) {
+    mergedSnapshots = { own: snapshots, length: snapshots.length, base, merged: mergeSnapshots(base.snapshots, snapshots) };
+  }
+  return mergedSnapshots.merged;
+}
+
+/** Las señales que se cruzan: las de la base y las propias, por orden de tiempo. */
+function servedRecords(base: LegacyData | null): readonly SignalRecord[] {
+  if (!base) return records;
+  if (mergedRecords?.own !== records || mergedRecords.base !== base) {
+    mergedRecords = { own: records, base, merged: [...base.records, ...records].sort((a, b) => a.t - b.t) };
+  }
+  return mergedRecords.merged;
+}
+
+/** Al terminar de leer la base (o lo nuevo de ella): quien esté en /events recibe el estado otra vez. */
+function onLegacyUpdate(): void {
+  if (!trackedAddress) return;
+  const snapshot = liveSnapshot(trackedAddress);
+  if (snapshot) emit({ type: 'snapshot', data: snapshot });
+}
+
+/**
+ * Contadores leídos del indexer (lo que sirve /state mientras el historial
+ * propio aún se carga) puestos sobre la base, si la hay. null mientras la
+ * base se lee por primera vez: aún no hay nada coherente que servir.
+ */
+export function overLegacyBase(contractAddress: string, state: AegisState): AegisState | null {
+  const base = legacyFor(contractAddress);
+  if (base === 'loading') return null;
+  if (!base) return state;
+  // Lo que sumaron las cargas de demo, si el historial guardado ya lo sabe.
+  const seeded = trackedAddress === contractAddress ? snapshots.at(-1)?.seeded ?? ZERO_COUNTERS : ZERO_COUNTERS;
+  return overLegacy(base.totals, state, seeded);
+}
 
 const SUBSCRIPTION = `
   subscription ($address: HexEncoded!, $offset: BlockOffset) {
@@ -312,12 +378,16 @@ function emitAction(): void {
 export function liveSnapshot(contractAddress: string): LiveSnapshot | null {
   const last = snapshots.at(-1);
   if (!isCaughtUp || trackedAddress !== contractAddress || !last) return null;
+  const base = legacyFor(contractAddress);
+  if (base === 'loading') return null;
+  const recent = recentChanges(snapshots, RECENT_LIMIT);
   return {
     contractAddress,
     height: last.height,
     timestamp: last.timestamp,
-    state: toCounts(last.state),
-    recent: recentChanges(snapshots, RECENT_LIMIT),
+    state: toCounts(base ? overLegacy(base.totals, last.state, last.seeded) : last.state),
+    // Con base, también sus últimas señales, y sin las cargas de demo propias.
+    recent: base ? mergeRecent(recent, base.recent, RECENT_LIMIT) : recent,
   };
 }
 
@@ -540,6 +610,11 @@ export function trackContractHistory(
   lastStateFetch = null;
   seen = new Set();
   isCaughtUp = false;
+  mergedSnapshots = null;
+  mergedRecords = null;
+  // La base se lee una vez por proceso, por detrás (ver legacyChain.ts).
+  const legacyAddress = legacyContract();
+  if (legacyAddress && legacyAddress !== contractAddress) startLegacy(indexer, legacyAddress, onLegacyUpdate);
 
   caughtUp = new Promise((resolve) => {
     let targetHeight: number | null = null;
@@ -650,8 +725,20 @@ export function trackContractHistory(
               const markBefore = catalogMark;
               const snapshot = processPending()!;
               const delta = deltaCounts(snapshot.state, snapshots.at(-2)?.state ?? snapshot.state);
-              if (Object.keys(delta).length > 0) {
-                emit({ type: 'change', data: { contractAddress, height: snapshot.height, timestamp: snapshot.timestamp, state: toCounts(snapshot.state), delta } });
+              const base = legacyFor(contractAddress);
+              // Mientras la base se lee por primera vez no se avisa: al acabar se manda el estado entero.
+              if (Object.keys(delta).length > 0 && base !== 'loading') {
+                emit({
+                  type: 'change',
+                  data: {
+                    contractAddress,
+                    height: snapshot.height,
+                    timestamp: snapshot.timestamp,
+                    state: toCounts(base ? overLegacy(base.totals, snapshot.state, snapshot.seeded) : snapshot.state),
+                    // Con base, una carga de demo no suma nada a lo que se sirve.
+                    delta: base && isSeedChange({ delta }) ? {} : delta,
+                  },
+                });
               }
               // Solo lo que cambia el catálogo (solicitud, canje, reseña, oferta,
               // alta de tienda): un aviso por cada sellado o señal serviría para
@@ -705,7 +792,10 @@ export function campaignDates(contractAddress: string, count: number): (number |
  */
 export function latestCounters(contractAddress: string): AegisState | null {
   if (!isCaughtUp || trackedAddress !== contractAddress) return null;
-  return snapshots.at(-1)?.state ?? null;
+  const last = snapshots.at(-1);
+  const base = legacyFor(contractAddress);
+  if (!last || base === 'loading') return null;
+  return base ? overLegacy(base.totals, last.state, last.seeded) : last.state;
 }
 
 /**
@@ -775,7 +865,8 @@ async function waitForHistory(
 ): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const ready = await Promise.race([
-    trackContractHistory(indexer, contractAddress).then(() => true),
+    // Con base, también hace falta que esté leída (ver legacyFor).
+    trackContractHistory(indexer, contractAddress).then(() => (legacyFor(contractAddress) ? legacyLoaded() : undefined)).then(() => true),
     new Promise<false>((resolve) => { timer = setTimeout(() => resolve(false), waitMs); }),
   ]);
   clearTimeout(timer);
@@ -823,7 +914,15 @@ export async function readHistory(
   await ensureLastState(indexer.indexer, contractAddress);
   const now = Date.now();
   const { days, counts } = currentDayUnits(now);
-  return { ...buildHistory(snapshots, range, now), dates: days ? purchaseDates(days, range, now) : null, ledger: counts };
+  const legacy = legacyFor(contractAddress);
+  const base = legacy === 'loading' ? null : legacy;
+  // Con base, sus unidades por día de compra y sus señales y recibos sellados se suman a los propios.
+  const servedDays = base ? addDayUnits(days, base.days) : days;
+  return {
+    ...buildHistory(servedSnapshots(base), range, now),
+    dates: servedDays ? purchaseDates(servedDays, range, now) : null,
+    ledger: base && counts ? addLedgerCounts(counts, base) : counts,
+  };
 }
 
 /**
@@ -844,10 +943,12 @@ export async function readCrosses(
   // llevado al principio de su día de compra (UTC+1, como las fechas de
   // compra): así una señal no entra ni sale del periodo en un instante
   // exacto que permita aislarla comparando respuestas.
-  const since = snapshots[0]?.timestamp ?? null;
+  const legacy = legacyFor(contractAddress);
+  const base = legacy === 'loading' ? null : legacy;
+  const since = servedSnapshots(base)[0]?.timestamp ?? null;
   const fromOf = (range: TimeRange) => purchaseDayStart(purchaseDayOf(periodGrid(since, range, now).from));
   // Los periodos más cortos también se sirven: se tienen en cuenta para que
   // restando dos periodos no se vean las señales de entre sus principios.
   const shorter = (Object.keys(RANGE_DAYS) as TimeRange[]).filter(r => RANGE_DAYS[r] < RANGE_DAYS[query.range]).map(fromOf);
-  return crossTable(records, query, fromOf(query.range), now, MIN_SIGNALS, shorter);
+  return crossTable(servedRecords(base), query, fromOf(query.range), now, MIN_SIGNALS, shorter);
 }

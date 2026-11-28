@@ -254,10 +254,6 @@
   .overSheet .top { background: var(--ground); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  @keyframes stepIn { from { opacity: 0; } to { opacity: 1; } }
-}
-
 /* En claro: un azul más oscuro y limpio en el botón y los dibujos. */
 :root:not([data-theme="dark"]) .panel {
   --accent-fill: var(--deck-accent);

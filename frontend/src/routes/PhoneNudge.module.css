@@ -45,10 +45,6 @@
   to { opacity: 1; transform: translate(0, -50%); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .nudge { animation: none; }
-}
-
 /* Solo con la caja y el móvil lado a lado (ver DemoPage.module.css). */
 @media (max-width: 1179px) {
   .nudge { display: none; }

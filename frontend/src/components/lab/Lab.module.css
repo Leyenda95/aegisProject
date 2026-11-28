@@ -898,6 +898,38 @@
   color: var(--ink-soft);
 }
 
+.tipText {
+  margin: 0;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+/* La «i» de qué es cada medida, junto a su rótulo. */
+.info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 4px;
+  padding: 0;
+  vertical-align: middle;
+  color: var(--ink-faint);
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  cursor: help;
+}
+
+.info:hover {
+  color: var(--ink-soft);
+}
+
+.info:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .tipRow {
   display: flex;
   align-items: center;
@@ -992,8 +1024,31 @@
   display: block;
 }
 
-.calOut {
-  opacity: 0.38;
+.calDay {
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* «Cuándo se compra»: los días de la semana a un lado y el calendario al otro; en móvil, uno debajo del otro. */
+.whenSplit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.whenSplit > * {
+  min-width: 0;
+}
+
+.whenSplit .cal {
+  margin-top: 12px;
+}
+
+.whenSplit .scale {
+  margin-top: 8px;
 }
 
 .tick {
@@ -1123,11 +1178,6 @@
   white-space: nowrap;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .feedNew { animation: none; }
-  .toggle svg { transition: none; }
-}
-
 @media (max-width: 1100px) {
   .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .gridMain { grid-template-columns: minmax(0, 1fr); }
@@ -1138,7 +1188,7 @@
 @media (max-width: 760px) {
   .card { padding: 16px; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .grid3, .grid2, .gridLab { grid-template-columns: minmax(0, 1fr); }
+  .grid3, .grid2, .gridLab, .whenSplit { grid-template-columns: minmax(0, 1fr); }
   .hero { font-size: 40px; }
   .optional { display: none; }
   .barRow, .barRowNoShare { grid-template-columns: minmax(70px, 104px) minmax(30px, 1fr) 50px 62px; }

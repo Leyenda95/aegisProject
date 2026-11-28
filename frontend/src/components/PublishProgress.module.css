@@ -183,9 +183,3 @@
   color: var(--ink-soft);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .active .marker::before {
-    animation: none;
-    border-color: var(--accent);
-  }
-}

@@ -83,8 +83,7 @@ export default function StoreView({ lang, onGoToUser, onNewSale }: Props) {
     setRevealCampaign(false);
     const header = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
     const delta = revealScroll(form.getBoundingClientRect(), { top: Math.max(0, header), bottom: window.innerHeight }, 16);
-    const behavior: ScrollBehavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-    if (delta !== null) window.scrollTo({ top: window.scrollY + delta, behavior });
+    if (delta !== null) window.scrollTo({ top: window.scrollY + delta, behavior: 'smooth' });
   }, [revealCampaign, storeToolsOpen]);
 
   const [browseCat, setBrowseCat] = useState<Category>('fashion');
@@ -114,8 +113,7 @@ export default function StoreView({ lang, onGoToUser, onNewSale }: Props) {
   // Con el recibo lleno, la vista baja a la cesta para cobrar.
   useEffect(() => {
     if (!receiptFull) return;
-    const behavior: ScrollBehavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-    basketRef.current?.scrollIntoView({ behavior, block: 'center' });
+    basketRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [receiptFull]);
 
   // El botón ya responde al pulsarlo: el aviso sale un poco después, para que no parpadee si tarda poco.

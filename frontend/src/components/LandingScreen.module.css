@@ -2,8 +2,7 @@
    [data-landing] en index.css; aquí solo hay composición y movimiento.
    Movimiento: una sola curva (--ease) y tres ideas que se repiten: aparecer
    desde borroso (lo privado se enfoca), derivar despacio y latir lo que está
-   en directo. Todo es lento y pequeño, así que se ve igual con
-   prefers-reduced-motion. */
+   en directo. */
 
 .root {
   --ease: cubic-bezier(0.16, 1, 0.3, 1);

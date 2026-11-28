@@ -60,3 +60,18 @@ export function getConfig(): NetworkConfig {
   const proofServer = process.env['PROOF_SERVER_URL'];
   return proofServer ? { ...config, proofServer } : config;
 }
+
+/**
+ * Contrato anterior de Preprod (el de `main`). Sus señales son públicas y
+ * hacen de base histórica del Mercado de este (ver legacy.ts y legacyChain.ts).
+ */
+export const LEGACY_CONTRACT_ADDRESS = '2f117c9e6be94b7e169625cfc2448b327e7129ad7bbf01ca8ebc17cc88e78b62';
+
+/**
+ * El contrato cuyo historial hace de base, o null si no hay: solo en
+ * preprod, y LEGACY_HISTORY=off lo apaga.
+ */
+export function legacyContract(): string | null {
+  if ((process.env['MIDNIGHT_NETWORK'] ?? 'local') !== 'preprod') return null;
+  return process.env['LEGACY_HISTORY'] === 'off' ? null : LEGACY_CONTRACT_ADDRESS;
+}

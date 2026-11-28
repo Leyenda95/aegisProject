@@ -12,11 +12,15 @@ export const HOUR_MS = 60 * 60 * 1000;
 export const DAY_MS = 24 * HOUR_MS;
 
 // Separación entre los puntos de una serie: la menor de estas que no pase de
-// MAX_POINTS. Siempre horas enteras: del historial antiguo solo queda el
-// estado al final de cada hora (ver trackContractHistory), y en esos
-// instantes es exacto.
-const STEPS_MS = [HOUR_MS, 6 * HOUR_MS, DAY_MS, 3 * DAY_MS];
-const MAX_POINTS = 170;
+// MAX_POINTS (y un día si ninguna cabe). Con los periodos enteros sale una
+// hora con una semana (168 puntos), seis horas con un mes (120), un día con
+// tres meses (90) y también un día con un año (365): un tramo de dos o tres
+// días se cruzaría con la semana y dibujaría dientes que no existen, y uno de
+// una semana dejaría solo 52 puntos. Siempre horas enteras: del historial
+// antiguo solo queda el estado al final de cada hora (ver
+// trackContractHistory), y en esos instantes es exacto.
+const STEPS_MS = [HOUR_MS, 6 * HOUR_MS, DAY_MS];
+const MAX_POINTS = 200;
 
 // Las transacciones que se miran como mucho al buscar las últimas con
 // cambios: más atrás todo está compactado por horas.
@@ -142,6 +146,8 @@ export type History = {
   to: number;
   /** Duración del periodo. La serie del anterior va desplazada esto hacia delante, para pintarla encima. */
   span: number;
+  /** Separación entre los puntos de la serie (ver periodGrid): el tramo de las gráficas por tramo. */
+  step: number;
   /** Primera transacción del contrato (su despliegue), o null si no hay ninguna. */
   since: number | null;
   /** Señales acumuladas desde `from`, como [instante, señales]. Todas, como los contadores del contrato. */
@@ -185,16 +191,19 @@ function counterSeries(states: readonly AegisState[], start: AegisState): Partia
 /**
  * Rejilla de la serie de un periodo: su principio (`from`, desde donde
  * cuentan los contadores del periodo), el paso entre puntos y el último
- * punto entero. Si el contrato (desplegado en `since`) es más nuevo que el
- * periodo, empieza en su despliegue.
+ * punto entero. Los puntos caen en horas enteras de UTC+1, como los días de
+ * compra: con un paso de seis horas o de un día, cada tramo empieza a las
+ * 0:00, 6:00, 12:00 o 18:00 de ese día. Si el contrato (desplegado en
+ * `since`) es más nuevo que el periodo, empieza en su despliegue.
  */
 export function periodGrid(since: number | null, range: TimeRange, now: number): { from: number; step: number; gridEnd: number } {
   const span = RANGE_DAYS[range] * DAY_MS;
   const start = since !== null ? Math.max(since, now - span) : now - span;
-  const step = STEPS_MS.find((s) => (now - start) / s <= MAX_POINTS) ?? STEPS_MS.at(-1)!;
-  const gridEnd = Math.floor(now / step) * step;
+  const step = STEPS_MS.find((s) => (now - start) / s <= MAX_POINTS) ?? DAY_MS;
+  const align = (t: number) => Math.floor((t + PURCHASE_DAY_OFFSET_MS) / step) * step - PURCHASE_DAY_OFFSET_MS;
+  const gridEnd = align(now);
   const from = since !== null && since > gridEnd - span
-    ? Math.min(Math.floor(since / step) * step, gridEnd)
+    ? Math.min(align(since), gridEnd)
     : gridEnd - span;
   return { from, step, gridEnd };
 }
@@ -234,6 +243,7 @@ export function buildHistory(snapshots: readonly Snapshot[], range: TimeRange, n
     from,
     to: now,
     span,
+    step,
     since,
     current,
     previous,

@@ -8,8 +8,8 @@
   stroke-width: var(--verified-stroke, 1.75);
 }
 
-/* Dibujado: el aro se cierra y luego entra el visto. Sale también con
-   movimiento reducido: es un trazo pequeño y breve, nada se desplaza. */
+/* Dibujado: el aro se cierra y luego entra el visto; es un trazo pequeño y breve,
+   nada se desplaza. */
 .draw .ring,
 .draw .tick {
   stroke-dasharray: 1;

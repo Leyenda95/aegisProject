@@ -1,11 +1,10 @@
 /**
  * Una copia del ticket de la caja encoge y vuela hasta su tarjeta en el
  * móvil (demo lado a lado, en escritorio). Es solo un adorno: si alguno de
- * los dos no se ve (en tableta y móvil van en pestañas distintas) o el
- * sistema pide reducir el movimiento, no hace nada.
+ * los dos no se ve (en tableta y móvil van en pestañas distintas), no hace nada.
  */
 export function flyTicket(from: HTMLElement | null, to: HTMLElement | null): void {
-  if (!from || !to || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!from || !to) return;
   const a = from.getBoundingClientRect();
   const b = to.getBoundingClientRect();
   if (!a.width || !a.height || !b.width || !b.height) return;

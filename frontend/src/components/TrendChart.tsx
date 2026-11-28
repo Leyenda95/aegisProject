@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Poin
 import type { Lang, TimeRange } from '../api.ts';
 import { T } from '../i18n.ts';
 import { cx } from '../cx.ts';
+import { pointDate, pointFormat, smoothPath, tickDate, tickFormat, timeTicks } from '../labCharts.ts';
 import styles from './TrendChart.module.css';
 
 type Point = [number, number];
@@ -50,16 +51,6 @@ function niceScale(max: number): { max: number; ticks: number[] } {
   const ticks: number[] = [];
   for (let v = 0; v <= best.top; v += best.step) ticks.push(v);
   return { max: best.top, ticks };
-}
-
-/** Medianoches (hora local) dentro del periodo, espaciadas para que quepan sus etiquetas. */
-function dayTicks(t0: number, t1: number, maxTicks: number): number[] {
-  const days: number[] = [];
-  const day = new Date(t0);
-  day.setHours(24, 0, 0, 0);
-  for (; day.getTime() <= t1; day.setDate(day.getDate() + 1)) days.push(day.getTime());
-  const stride = Math.ceil(days.length / Math.max(1, maxTicks));
-  return days.filter((_, i) => i % stride === 0);
 }
 
 /** El punto de la serie más cercano a un instante (búsqueda binaria: van en orden). */
@@ -113,13 +104,14 @@ export default function TrendChart({ current, previous, range, lang, stale = fal
   const step = current.length > 2 ? current[1][0] - current[0][0] : DAY_MS;
   const x = (time: number) => MARGIN.left + ((time - t0) / (t1 - t0 || 1)) * plotW;
   const y = (value: number) => MARGIN.top + plotH - (value / yMax) * plotH;
-  const path = (points: Point[]) => points.map(([time, value], i) => `${i ? 'L' : 'M'}${x(time).toFixed(1)},${y(value).toFixed(1)}`).join('');
-  const tickLabel = new Intl.DateTimeFormat(t.locale, range === '7d' ? { weekday: 'short', day: 'numeric' } : { day: 'numeric', month: 'short' });
-  const pointLabel = new Intl.DateTimeFormat(t.locale, step < DAY_MS
-    ? { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
-    : { day: 'numeric', month: 'short' });
-  const when = (i: number) => (i === last ? t.marketNow : pointLabel.format(current[i][0]));
-  const xTicks = dayTicks(t0, t1, Math.floor(plotW / TICK_SPACE));
+  // Curva monótona por todos los puntos (ver monotoneSegments): fluida, sin picos inventados.
+  const path = (points: Point[]) => smoothPath(points.map(([time, value]): Point => [x(time), y(value)]));
+  const tickLabel = new Intl.DateTimeFormat(t.locale, tickFormat(range));
+  // Con la hora si los puntos van por horas («lun 24, 14:00»), en UTC+1 como las fechas del eje.
+  const pointLabel = new Intl.DateTimeFormat(t.locale, pointFormat(step));
+  const when = (i: number) => (i === last ? t.marketNow : pointLabel.format(pointDate(current[i][0])));
+  // Una fecha por tramo del periodo (días, semanas, quincenas o meses), en los puntos de la serie.
+  const xTicks = timeTicks(current.map(p => p[0]), range, Math.floor(plotW / TICK_SPACE));
 
   const pointAt = (clientX: number) => {
     const rect = box.current?.getBoundingClientRect();
@@ -177,11 +169,12 @@ export default function TrendChart({ current, previous, range, lang, stale = fal
                 <text className={styles.yLabel} x={width - 2} y={y(v)} dy="0.32em" textAnchor="end">{yLabels[i]}</text>
               </g>
             ))}
-            {xTicks.map(time => {
+            {xTicks.map(i => {
+              const time = current[i][0];
               const tx = x(time);
               const anchor = tx < 20 ? 'start' : tx > plotW - 20 ? 'end' : 'middle';
               return (
-                <text key={time} className={styles.xLabel} x={tx} y={height - 8} textAnchor={anchor}>{tickLabel.format(time)}</text>
+                <text key={time} className={styles.xLabel} x={tx} y={height - 8} textAnchor={anchor}>{tickLabel.format(tickDate(time))}</text>
               );
             })}
 
@@ -235,7 +228,7 @@ export default function TrendChart({ current, previous, range, lang, stale = fal
             </tr>
           </thead>
           <tbody>
-            {[...xTicks.map(time => nearestIndex(current, time)), last].map((i, row) => (
+            {[...xTicks, last].map((i, row) => (
               <tr key={row}>
                 <th scope="row">{when(i)}</th>
                 <td>{number.format(current[i][1])}</td>

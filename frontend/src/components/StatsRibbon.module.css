@@ -211,10 +211,6 @@
   50% { opacity: 0.35; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .live::before { animation: none; }
-}
-
 /* Aviso de "hay más contenido, desliza" en móvil. Va fuera de .ribbon (que
    es la que se desplaza) para quedarse fijo en el borde. */
 .scrollHint {

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { AGE_FIELDS, AMOUNT_FIELDS, AVG_FIELDS, CATEGORY_STATE_KEY, WEEKDAY_FIELDS, getCrosses, type AegisState, type History, type Lang, type TimeRange } from '../../api.ts';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { AGE_FIELDS, AMOUNT_FIELDS, AVG_FIELDS, CATEGORY_STATE_KEY, WEEKDAY_FIELDS, getCrosses, type AegisState, type CrossTable, type History, type Lang, type TimeRange } from '../../api.ts';
+import { RequestError } from '../../backendError.ts';
 import { cx } from '../../cx.ts';
 import { T } from '../../i18n.ts';
 import type { LabState } from '../../lab.ts';
@@ -87,23 +88,23 @@ export default function BuyersView({ lang, lab, data: labData }: { lang: Lang; l
         {bandOf('amount', AMOUNT_FIELDS, t.amountBands)}
       </Block>
       <Block lang={lang} title={t.marketWhen} trust="proven" extra={byWeekday ? 'exact' : undefined} fields={byWeekday ? ['unitsByDay'] : ['buys*', 'unitsByDay']} wide>
-        {byWeekday ? (
-          <BarList rows={byWeekday} locale={t.locale} compare={lab.compare} stale={stale} previousLabel={t.marketPreviousName[lab.range]} />
-        ) : bars(WEEKDAY_FIELDS, t.weekdays, WEEK_ORDER)}
-        {dates && (
-          <>
-            <div className={styles.heroNote}>
-              <b>{number.format(total)}</b> {t.marketCurrentName[lab.range]}
-              {lab.compare && datesChange !== null && <> · <Change change={datesChange} locale={t.locale} /> {t.marketVsPrevious[lab.range]}</>}
+        {/* Como en la maqueta: los días de la semana a la izquierda y el calendario a la derecha. */}
+        <div className={styles.whenSplit}>
+          <div>
+            {byWeekday ? (
+              <BarList rows={byWeekday} locale={t.locale} compare={lab.compare} stale={stale} previousLabel={t.marketPreviousName[lab.range]} />
+            ) : bars(WEEKDAY_FIELDS, t.weekdays, WEEK_ORDER)}
+          </div>
+          {dates && (
+            <div>
+              <div className={styles.heroNote}>
+                <b>{number.format(total)}</b> {t.marketCurrentName[lab.range]}
+                {lab.compare && datesChange !== null && <> · <Change change={datesChange} locale={t.locale} /> {t.marketVsPrevious[lab.range]}</>}
+              </div>
+              <CalendarHeat lang={lang} period={dates.current} stale={stale} />
             </div>
-            <CalendarHeat lang={lang} dates={dates} />
-            <div className={styles.scale} aria-hidden="true">
-              <span>0</span>
-              {[1, 2, 3, 5, 6].map(k => <i key={k} style={{ background: `var(--seq-${k})` }} />)}
-              <span>{number.format(Math.max(0, ...dates.current.daily, ...dates.previous.daily))}</span>
-            </div>
-          </>
-        )}
+          )}
+        </div>
       </Block>
       <Block lang={lang} title={t.marketAge} trust="declared" extra={categoryField ? 'perSignal' : undefined} fields={['age*']}>
         {bandOf('age', AGE_FIELDS, t.ageBands)}
@@ -121,8 +122,40 @@ function useCross(range: TimeRange, a: string, category: string | null) {
     queryKey: ['crosses', range, a, null, category],
     queryFn: () => getCrosses(range, a, null, category),
     refetchInterval: 60_000,
-    retry: false,
+    // Al cambiar de periodo se queda el reparto anterior, atenuado, hasta
+    // que llega el nuevo: si no, la tarjeta desaparece y salta la rejilla.
+    placeholderData: keepPreviousData,
+    // 503: el backend aún carga el historial (tras arrancar tarda); se
+    // vuelve a pedir en vez de dejar «no disponible» hasta el minuto siguiente.
+    retry: (failures, error) => error instanceof RequestError && error.status === 503 && failures < 30,
+    retryDelay: 5_000,
   });
+}
+
+/** Las barras de un reparto de /crosses en el orden de sus tramos; una celda oculta (o que falta) va como null. */
+export function crossBandRows(table: CrossTable, labels: readonly string[]): BarRow[] {
+  return table.rows.map((key, i) => ({
+    key, label: labels[Number(key)] ?? key, value: table.cells[i]?.[0] ?? null, previous: null, change: null,
+  }));
+}
+
+/**
+ * Las filas de «Qué comparte quien compra»: cuántas señales llevan cada dato
+ * y su parte del total (null si viene oculto). Sin total (oculto o cero) no
+ * hay nada que repartir: null, y la tarjeta no se pinta.
+ */
+export function sharingRows(table: CrossTable, labels: { category: string; date: string; amount: string; age: string; avg: string }): { label: string; count: number | null; share: number | null }[] | null {
+  const total = table.signals;
+  if (total === null || !(total > 0) || !table.sharing) return null;
+  const sharing = table.sharing;
+  const rows: [string, number | null][] = [
+    [labels.category, total],
+    [labels.date, sharing.weekday ?? null],
+    [labels.amount, sharing.amount ?? null],
+    [labels.age, sharing.age ?? null],
+    [labels.avg, sharing.avg ?? null],
+  ];
+  return rows.map(([label, count]) => ({ label, count, share: count === null ? null : Math.min(1, count / total) }));
 }
 
 function CrossBands({ lang, range, family, category, labels }: {
@@ -132,10 +165,12 @@ function CrossBands({ lang, range, family, category, labels }: {
   const cross = useCross(range, family, category);
   const table = cross.data;
   if (!table) return <p className={styles.empty}>{cross.isError ? t.marketUnavailable : t.marketLoading}</p>;
-  const rows: BarRow[] = table.rows.map((key, i) => ({
-    key, label: labels[Number(key)] ?? key, value: table.cells[i]?.[0] ?? null, previous: null, change: null,
-  }));
-  return <BarList rows={rows} locale={t.locale} compare={false} unitLabel={table.unit === 'units' ? t.lab.stats.units : t.lab.stats.signals} />;
+  return (
+    <BarList
+      rows={crossBandRows(table, labels)} locale={t.locale} compare={false} stale={cross.isPlaceholderData}
+      unitLabel={table.unit === 'units' ? t.lab.stats.units : t.lab.stats.signals}
+    />
+  );
 }
 
 /**
@@ -148,28 +183,21 @@ function Sharing({ lang, range, category }: { lang: Lang; range: TimeRange; cate
   const percent = new Intl.NumberFormat(t.locale, { style: 'percent', maximumFractionDigits: 0 });
   const cross = useCross(range, 'cat', category);
   const table = cross.data;
-  if (!table || table.signals === null || !table.sharing) return null;
-  const total = table.signals;
-  const rows: [string, number | null][] = [
-    [t.shareCategory, total],
-    [t.shareDate, table.sharing.weekday],
-    [t.shareAmount, table.sharing.amount],
-    [t.marketAge, table.sharing.age],
-    [t.shareAvgTicket, table.sharing.avg],
-  ];
+  const rows = table ? sharingRows(table, { category: t.shareCategory, date: t.shareDate, amount: t.shareAmount, age: t.marketAge, avg: t.shareAvgTicket }) : null;
+  if (!rows) return null;
   return (
-    <section className={styles.card}>
+    <section className={cx(styles.card, cross.isPlaceholderData && styles.stale)}>
       <div className={styles.cardHead}>
         <h3 className={styles.cardTitle}>{t.lab.sharing}</h3>
         <Badge kind="perSignal" lang={lang} />
       </div>
       <p className={styles.cardSub}>{t.lab.sharingHint}</p>
       <div className={styles.meters}>
-        {rows.map(([label, n]) => (
+        {rows.map(({ label, share }) => (
           <div key={label} className={styles.meterRow}>
             <span>{label}</span>
-            <span className={styles.meter}><i style={{ width: `${n === null ? 0 : (n / total) * 100}%` }} /></span>
-            <span className={styles.barValue}>{n === null ? '·' : percent.format(n / total)}</span>
+            <span className={styles.meter}><i style={{ width: `${(share ?? 0) * 100}%` }} /></span>
+            <span className={styles.barValue}>{share === null ? '·' : percent.format(share)}</span>
           </div>
         ))}
       </div>

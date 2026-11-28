@@ -3,7 +3,7 @@ import { CATEGORY_LABELS, SUBCATEGORY_LABELS, type Category, type Lang } from '.
 import { cx } from '../../cx.ts';
 import { T } from '../../i18n.ts';
 import { SHORT_RANGES, sortSectors, type CategoryRow, type SectorRow, type SortDir, type SortKey } from '../../sectors.ts';
-import { Change, MiniSpark } from './parts.tsx';
+import { Change, Info, MiniSpark } from './parts.tsx';
 import styles from './Lab.module.css';
 
 type Props = {
@@ -46,7 +46,7 @@ export default function SectorTable({ lang, rows, category, offers, sparks, stal
   const orderBy = (key: SortKey) => setSort(s => ({ key, dir: s.key === key && s.dir === 'desc' ? 'asc' : 'desc' }));
   const hasRanges = rows.some(r => Object.keys(r.byRange).length > 0);
 
-  const header = (key: SortKey, label: string, optional = false) => (
+  const header = (key: SortKey, label: string, optional = false, info?: ReactNode) => (
     <th
       className={cx(optional && styles.optional)}
       aria-sort={sort.key === key ? (sort.dir === 'desc' ? 'descending' : 'ascending') : undefined}
@@ -54,6 +54,7 @@ export default function SectorTable({ lang, rows, category, offers, sparks, stal
       <button type="button" onClick={() => orderBy(key)}>
         {label}{sort.key === key ? (sort.dir === 'desc' ? ' ↓' : ' ↑') : ''}
       </button>
+      {info}
     </th>
   );
 
@@ -76,7 +77,7 @@ export default function SectorTable({ lang, rows, category, offers, sparks, stal
         <thead>
           <tr>
             {header('name', t.shareCategory)}
-            {header('units', t.lab.stats.units)}
+            {header('units', t.lab.stats.units, false, <Info kind="units" lang={lang} />)}
             <th className={styles.optional}>%</th>
             {header('change', t.marketPeriod)}
             {hasRanges && SHORT_RANGES.map(range => header(range, t.insightsRanges[range], true))}
