@@ -3,6 +3,8 @@
 // confianza, el pie con la fuente y la minigráfica de una fila.
 import type { ReactNode } from 'react';
 import type { Lang } from '../../api.ts';
+import { useChain } from '../../app/ChainProvider.tsx';
+import { NETWORK_ID } from '../../chainConfig.ts';
 import { cx } from '../../cx.ts';
 import { T } from '../../i18n.ts';
 import Delta from '../Delta.tsx';
@@ -22,15 +24,47 @@ export function Change({ change, locale }: { change: number | null | undefined; 
  * del contrato) o Calculado señal a señal (el backend cuenta juntas las
  * señales públicas).
  */
-export type Trust = 'proven' | 'declared' | 'exact' | 'perSignal';
+export type Trust = 'proven' | 'declared' | 'exact' | 'perSignal' | 'device';
 
+/** Además, `device`: lo calcula el dispositivo del cliente con sus tickets y cupones, y no sale de él. */
 export function Badge({ kind, lang }: { kind: Trust; lang: Lang }) {
   const t = T[lang];
+  if (kind === 'device') return <span className={cx(styles.badge, styles.device)}><LockIcon /> {t.phonePrivate}</span>;
   const label = kind === 'proven' ? `✓ ${t.lab.proven}`
     : kind === 'declared' ? t.marketDeclared
       : kind === 'exact' ? t.lab.exact
         : t.lab.perSignal;
   return <span className={cx(styles.badge, styles[kind])}>{label}</span>;
+}
+
+/** Candado de lo que se queda en el dispositivo; tamaño y color, los del texto. */
+export function LockIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="7" width="10" height="7" rx="1.5" />
+      <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+    </svg>
+  );
+}
+
+/** Una dirección larga, abreviada por los dos extremos: 7d1981…4f0b. */
+export function shortHex(hex: string): string {
+  return hex.length > 12 ? `${hex.slice(0, 6)}…${hex.slice(-4)}` : hex;
+}
+
+/** La banda de la cadena: en directo, la red, el contrato y el último bloque. La comparten el laboratorio y el catálogo de ofertas. */
+export function ChainBand({ lang }: { lang: Lang }) {
+  const t = T[lang];
+  const { contractAddress, live, recent } = useChain();
+  const block = recent[0]?.height;
+  return (
+    <div className={styles.chain}>
+      {live && <span className={styles.live}>{t.signalsLive}</span>}
+      <span className={styles.mono}>{NETWORK_ID}</span>
+      {contractAddress && <span className={styles.mono} title={contractAddress}>{shortHex(contractAddress)}</span>}
+      {block !== undefined && <span className={styles.mono}>#{new Intl.NumberFormat(t.locale).format(block)}</span>}
+    </div>
+  );
 }
 
 /** El pie de una tarjeta: «Fuente:» y los contadores de los que sale, en monoespaciada. */

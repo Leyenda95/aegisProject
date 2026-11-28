@@ -3,7 +3,8 @@ import { Color, pureCircuits, SizeScale, StoreRule, Subcategory } from '../../co
 import type { CampaignJSON } from '../../contract/offer.ts';
 import { fromHex, toHex, type ReceiptJSON } from '../../contract/receipt.ts';
 import { COLORS, SIZE_SCALES, STORE_RULES, SUBCATEGORY_INDEX } from './api.ts';
-import { buyerKeys, couponKey, firstMeeting } from './proofs.ts';
+import { clauseParts } from './offers.ts';
+import { buyerKeys, clauseChecks, couponKey, firstMeeting } from './proofs.ts';
 
 const STORE_A = 'aa'.repeat(32);
 const STORE_B = 'bb'.repeat(32);
@@ -47,6 +48,73 @@ describe('qué compra cumple una oferta', () => {
     const elsewhere = campaign(STORE_B, { store: STORE_RULES.indexOf('other') });
     expect(firstMeeting([size42], elsewhere)).toBe(size42);
     expect(firstMeeting([size42], { ...elsewhere, store: STORE_A })).toBeNull();
+  });
+});
+
+describe('qué requisitos cumple la mejor línea (clauseChecks)', () => {
+  const FOOTWEAR = SUBCATEGORY_INDEX.indexOf('footwear');
+  const TOPS = SUBCATEGORY_INDEX.indexOf('tops');
+  const BLUE = COLORS.indexOf('blue');
+  const size41to43 = { scale: 1, min: 41, max: 43 };
+  const parts = (condition: CampaignJSON['condition']) => clauseParts(condition).map(p => p.condition);
+  const line = (extra: Partial<ReceiptJSON['lines'][number]>): ReceiptJSON['lines'][number] =>
+    ({ subcategory: FOOTWEAR, color: 0, sizeScale: 1, size: 42, qty: 1, amount: '9900', ...extra });
+  const withLines = (nonce: string, lines: ReceiptJSON['lines']): ReceiptJSON =>
+    ({ store: STORE_A, timestamp: '1700000000000', nonce: nonce.repeat(32), lines });
+
+  const condition = { subcategory: FOOTWEAR, size: size41to43 };
+  const wide = { subcategory: FOOTWEAR, color: BLUE, size: size41to43 };
+
+  it('una compra que lo cumple todo marca todos los requisitos', () => {
+    expect(clauseChecks([withLines('01', [line({})])], campaign(STORE_B, condition), parts(condition))).toEqual([true, true]);
+  });
+
+  it('si falla un requisito, solo ese sale sin marcar', () => {
+    const offer = campaign(STORE_B, condition);
+    expect(clauseChecks([withLines('01', [line({ size: 38 })])], offer, parts(condition))).toEqual([true, false]);
+    expect(clauseChecks([withLines('01', [line({ subcategory: TOPS })])], offer, parts(condition))).toEqual([false, true]);
+  });
+
+  it('las marcas van en el orden de los requisitos', () => {
+    expect(clauseChecks([withLines('01', [line({ color: BLUE, size: 38 })])], campaign(STORE_B, wide), parts(wide)))
+      .toEqual([true, true, false]);
+  });
+
+  it('dos líneas que cumplen cosas distintas no se mezclan: gana la que más cumple', () => {
+    const offer = campaign(STORE_B, wide);
+    // A cumple calzado y azul (2 de 3), B solo la talla (1 de 3): sumadas serían las tres
+    const a = line({ color: BLUE, size: 38 });
+    const b = line({ subcategory: TOPS, color: 0, size: 42 });
+    expect(clauseChecks([withLines('01', [b, a])], offer, parts(wide))).toEqual([true, true, false]);
+    expect(clauseChecks([withLines('01', [a, b])], offer, parts(wide))).toEqual([true, true, false]);
+  });
+
+  it('las líneas de compras distintas tampoco se mezclan', () => {
+    const first = withLines('01', [line({ color: BLUE, size: 38 })]);
+    const second = withLines('02', [line({ subcategory: TOPS, size: 42 })]);
+    expect(clauseChecks([first, second], campaign(STORE_B, wide), parts(wide))).toEqual([true, true, false]);
+  });
+
+  it('con una línea que lo cumple todo, gana aunque venga después', () => {
+    const partial = withLines('01', [line({ size: 38 })]);
+    const perfect = withLines('02', [line({})]);
+    expect(clauseChecks([partial, perfect], campaign(STORE_B, condition), parts(condition))).toEqual([true, true]);
+  });
+
+  it('sin compras, ningún requisito se cumple (con la longitud de los requisitos)', () => {
+    expect(clauseChecks([], campaign(STORE_B, condition), parts(condition))).toEqual([false, false]);
+    expect(clauseChecks([], campaign(STORE_B, {}), parts({}))).toEqual([false]);
+  });
+
+  it('sin requisitos (condición vacía), un único "se cumple" si hay alguna compra', () => {
+    expect(clauseChecks([withLines('01', [line({})])], campaign(STORE_B, {}), parts({}))).toEqual([true]);
+  });
+
+  it('"en otra tienda" depende de dónde se compró', () => {
+    const elsewhere = { store: STORE_RULES.indexOf('other') };
+    const bought = [withLines('01', [line({})])];
+    expect(clauseChecks(bought, campaign(STORE_B, elsewhere), parts(elsewhere))).toEqual([true]);
+    expect(clauseChecks(bought, campaign(STORE_A, elsewhere), parts(elsewhere))).toEqual([false]);
   });
 });
 

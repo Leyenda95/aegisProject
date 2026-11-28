@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildHistory, COUNTER_FIELDS, DATE_WINDOW_DAYS, DAY_MS, ZERO_COUNTERS, dayUnitsFrom, deltaCounts, parseSnapshots, purchaseDates,
-  purchaseDayOf, purchaseDayStart, serializeSnapshots, toCounts, type Snapshot,
+  campaignPublishedAt, purchaseDayOf, purchaseDayStart, serializeSnapshots, toCounts, type Snapshot,
 } from './series.js';
 
 const ADDRESS = 'ab'.repeat(32);
@@ -140,5 +140,42 @@ describe('buildHistory: series por contador', () => {
     const h = buildHistory([], '7d', NOW_MS);
     expect(h.counters.current).toEqual({});
     expect(h.counters.previous).toBeNull();
+  });
+});
+
+describe('fecha de publicación de cada oferta', () => {
+  const at = (height: number, campaignCount: bigint) => snapshot(height, { campaignCount });
+
+  it('sin ofertas pedidas no hay fechas', () => {
+    expect(campaignPublishedAt([at(1, 2n)], 0)).toEqual([]);
+  });
+
+  it('sin instantáneas todas quedan en null', () => {
+    expect(campaignPublishedAt([], 3)).toEqual([null, null, null]);
+  });
+
+  it('cada oferta toma la primera instantánea que ya la cuenta', () => {
+    const snaps = [at(1, 0n), at(2, 1n), at(3, 1n), at(4, 2n)];
+    expect(campaignPublishedAt(snaps, 2)).toEqual([2000, 4000]);
+  });
+
+  it('varias ofertas publicadas en la misma instantánea comparten fecha', () => {
+    const snaps = [at(1, 0n), at(5, 3n), at(6, 4n)];
+    expect(campaignPublishedAt(snaps, 3)).toEqual([5000, 5000, 5000]);
+  });
+
+  it('con el historial compactado por horas, los saltos se reparten por instantánea', () => {
+    const snaps = [at(10, 0n), at(20, 2n), at(30, 5n)];
+    expect(campaignPublishedAt(snaps, 5)).toEqual([20000, 20000, 30000, 30000, 30000]);
+  });
+
+  it('las ofertas que ninguna instantánea llega a contar quedan en null al final', () => {
+    const snaps = [at(1, 1n), at(2, 2n)];
+    expect(campaignPublishedAt(snaps, 4)).toEqual([1000, 2000, null, null]);
+  });
+
+  it('un campaignCount mayor que count no rompe ni añade huecos', () => {
+    const snaps = [at(1, 9n), at(2, 12n)];
+    expect(campaignPublishedAt(snaps, 2)).toEqual([1000, 1000]);
   });
 });

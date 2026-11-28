@@ -1,7 +1,5 @@
 import { useSearchParams } from 'react-router';
 import { CATEGORIES, CATEGORY_LABELS, type Category, type Lang } from '../../api.ts';
-import { useChain } from '../../app/ChainProvider.tsx';
-import { NETWORK_ID } from '../../chainConfig.ts';
 import { T } from '../../i18n.ts';
 import { LAB_RANGES, labFromParams, withLab, type LabState, type LabTab } from '../../lab.ts';
 import BuyersView from './BuyersView.tsx';
@@ -11,17 +9,13 @@ import SectorsView from './SectorsView.tsx';
 import OffersDataView from './OffersDataView.tsx';
 import BuilderView from './BuilderView.tsx';
 import { useLabData } from './useLabData.ts';
+import { ChainBand } from './parts.tsx';
 import styles from './Lab.module.css';
 
 const DAY_MS = 86_400_000;
 
 // Las pestañas, en su orden.
 const TABS: LabTab[] = ['pulse', 'sectors', 'buyers', 'lab', 'offers'];
-
-/** Una dirección larga, abreviada por los dos extremos: 7d1981…4f0b. */
-function shortHex(hex: string): string {
-  return hex.length > 12 ? `${hex.slice(0, 6)}…${hex.slice(-4)}` : hex;
-}
 
 /**
  * El laboratorio de inteligencia de mercado: presentación con la red, el
@@ -36,9 +30,6 @@ export default function LabView({ lang }: { lang: Lang }) {
   const tab = TABS.includes(lab.tab) ? lab.tab : 'pulse';
   const set = (patch: Partial<LabState>) => setParams(prev => withLab(prev, patch), { replace: true });
   const data = useLabData(lab.range);
-  const { contractAddress, live, recent } = useChain();
-  const number = new Intl.NumberFormat(t.locale);
-  const block = recent[0]?.height;
 
   return (
     <div className={styles.lab}>
@@ -47,12 +38,7 @@ export default function LabView({ lang }: { lang: Lang }) {
           <h2 className={styles.title}>{t.insightsTitle}</h2>
           <p className={styles.lead}>{t.marketIntro}</p>
         </div>
-        <div className={styles.chain}>
-          {live && <span className={styles.live}>{t.signalsLive}</span>}
-          <span className={styles.mono}>{NETWORK_ID}</span>
-          {contractAddress && <span className={styles.mono} title={contractAddress}>{shortHex(contractAddress)}</span>}
-          {block !== undefined && <span className={styles.mono}>#{number.format(block)}</span>}
-        </div>
+        <ChainBand lang={lang} />
       </section>
 
       <div className={styles.filters}>

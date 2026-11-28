@@ -8,7 +8,7 @@ import { ContractState } from '@midnight-ntwrk/compact-runtime';
 import { Color, SizeScale, Subcategory } from '../../contract/managed/aegis/contract/index.js';
 import { AegisSimulator } from '../../contract/simulator.js';
 import { getAdminKey, getStoreKey, getStorePublicKey, newReceipt } from './contract.js';
-import { readHistory } from './history.js';
+import { campaignDates, readHistory } from './history.js';
 import { COUNTER_FIELDS, serializeSnapshots, type Snapshot } from './series.js';
 import type { AegisState } from './contract.js';
 
@@ -116,5 +116,12 @@ describe('fechas de compra tras un reinicio', () => {
     expect((await readHistory(INDEXER, 'c3', '7d', 5_000))?.dates).toBeNull();
     expect((await readHistory(INDEXER, 'c3', '7d', 5_000))?.dates).toBeNull();
     expect(log.mock.calls.filter(([m]) => String(m).includes('unitsByDay'))).toHaveLength(1);
+  });
+});
+
+describe('fechas de publicación de las ofertas sin contrato seguido', () => {
+  it('devuelve tantos null como ofertas se piden si no se sigue esa dirección', () => {
+    expect(campaignDates('cd'.repeat(32), 3)).toEqual([null, null, null]);
+    expect(campaignDates('cd'.repeat(32), 0)).toEqual([]);
   });
 });

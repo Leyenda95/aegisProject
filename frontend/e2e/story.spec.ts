@@ -140,7 +140,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.getByText(STATE.totalSignals, { exact: true }).first()).toBeVisible();
       await expect(tourTitle(page, 'Un catálogo público de ofertas')).toBeVisible();
       // Este paso abre la parte del catálogo de ofertas: resaltada y ya cargada con las ofertas de los mocks.
-      const board = page.locator('[data-tour="selected"]').filter({ has: page.getByRole('heading', { name: 'Las ofertas te encuentran a ti' }) });
+      const board = page.locator('[data-tour="selected"]').filter({ has: page.getByRole('heading', { name: 'Catálogo de ofertas', level: 2 }) });
       await expect(board.getByText('La Percha').first()).toBeVisible();
       await tourShot(page, `${theme}-tour-11`);
     });

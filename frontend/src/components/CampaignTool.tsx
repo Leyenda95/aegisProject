@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  CATEGORIES, CATEGORY_LABELS, COLORS, COLOR_LABELS, STORE_RULES, SUBCATEGORIES, SUBCATEGORY_INDEX, SUBCATEGORY_LABELS,
-  type ColorName, type Lang, type StoreRuleName,
-} from '../api.ts';
-import { SIZE_OPTIONS, sizeKindOf, sizeLabel } from '../catalog.ts';
+import { SUBCATEGORY_INDEX, type Lang } from '../api.ts';
 import { markRedeemed, useCoupons } from '../coupons.ts';
 import { cx } from '../cx.ts';
 import { T } from '../i18n.ts';
@@ -22,13 +18,10 @@ import { useReportFlow } from '../routes/demoFlow.ts';
 import { useTourFocus } from '../story/tourFocus.ts';
 import storeStyles from './StoreView.module.css';
 import styles from './CampaignTool.module.css';
+import { ConditionFields, DiscountField, RewardFields } from './offers/OfferComposer.tsx';
 
-const RECENCY_DAYS = [0, 30, 90, 365];
 const STORE_IDS: StoreId[] = ['b', 'a'];
 const DEFAULT_DISCOUNT = 15;
-
-/** Número del desplegable de tallas: '' es "cualquiera". */
-const sizeValue = (v: string): number | null => (v === '' ? null : Number(v));
 
 /**
  * Herramienta de tienda: publicar una oferta con condiciones, ver las
@@ -89,7 +82,7 @@ export default function CampaignTool({ lang, proposal }: {
   }, [appliedProposal]);
 
   const set = (patch: Partial<OfferForm>) => setForm({ ...form, ...patch });
-  const sizeKind = sizeKindOf(form.subcategory);
+  const classes = { field: styles.field, label: styles.label };
   const condition = conditionFromForm(form, Date.now());
   const reward = rewardFromForm(offered);
   const cannotPay = !lace && !sponsored;
@@ -160,28 +153,7 @@ export default function CampaignTool({ lang, proposal }: {
         </div>
 
         <div className={styles.grid}>
-          <label className={styles.field}>
-            <span className={styles.label}>{t.campaignOffer}</span>
-            <select value={offered.subcategory} onChange={e => setOffered(o => ({ ...o, subcategory: e.target.value }))}>
-              <option value="">{t.campaignOfferAll}</option>
-              {CATEGORIES.filter(c => c !== 'other').map(category => (
-                <optgroup key={category} label={CATEGORY_LABELS[lang][category]}>
-                  {SUBCATEGORIES[category].map(sub => <option key={sub} value={sub}>{SUBCATEGORY_LABELS[lang][sub]}</option>)}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-
-          <label className={styles.field}>
-            <span className={styles.label}>{t.campaignOfferColor}</span>
-            <select
-              value={offered.color} disabled={!offered.subcategory}
-              onChange={e => setOffered(o => ({ ...o, color: e.target.value as ColorName | '' }))}
-            >
-              <option value="">{t.campaignAnyColor}</option>
-              {COLORS.filter(c => c !== 'none').map(c => <option key={c} value={c}>{COLOR_LABELS[lang][c]}</option>)}
-            </select>
-          </label>
+          <RewardFields lang={lang} offered={offered} onChange={setOffered} classes={classes} />
         </div>
 
         {trending.length > 0 && (
@@ -202,66 +174,8 @@ export default function CampaignTool({ lang, proposal }: {
 
         <span className={styles.label}>{t.campaignFor}</span>
         <div className={styles.grid}>
-          <label className={styles.field}>
-            <span className={styles.label}>{t.campaignWhat}</span>
-            <select value={form.subcategory} onChange={e => set({ subcategory: e.target.value, sizeMin: null, sizeMax: null })}>
-              <option value="">{t.campaignAnySubcategory}</option>
-              {CATEGORIES.filter(c => c !== 'other').map(category => (
-                <optgroup key={category} label={CATEGORY_LABELS[lang][category]}>
-                  {SUBCATEGORIES[category].map(sub => <option key={sub} value={sub}>{SUBCATEGORY_LABELS[lang][sub]}</option>)}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-
-          <label className={styles.field}>
-            <span className={styles.label}>{t.campaignColor}</span>
-            <select value={form.color} onChange={e => set({ color: e.target.value as ColorName | '' })}>
-              <option value="">{t.campaignAnyColor}</option>
-              {COLORS.filter(c => c !== 'none').map(c => <option key={c} value={c}>{COLOR_LABELS[lang][c]}</option>)}
-            </select>
-          </label>
-
-          {sizeKind && (['sizeMin', 'sizeMax'] as const).map(bound => (
-            <label key={bound} className={styles.field}>
-              <span className={styles.label}>{bound === 'sizeMin' ? t.campaignSizeFrom : t.campaignSizeTo}</span>
-              <select value={form[bound] ?? ''} onChange={e => set({ [bound]: sizeValue(e.target.value) })}>
-                <option value="">{t.campaignAnySize}</option>
-                {SIZE_OPTIONS[sizeKind].map(v => <option key={v} value={v}>{sizeLabel(sizeKind, v)}</option>)}
-              </select>
-            </label>
-          ))}
-
-          <label className={styles.field}>
-            <span className={styles.label}>{t.campaignMinAmount}</span>
-            <input type="text" inputMode="decimal" value={form.minAmount} placeholder="0" onChange={e => set({ minAmount: e.target.value })} />
-          </label>
-
-          <label className={styles.field}>
-            <span className={styles.label}>{t.campaignRecency}</span>
-            <select value={form.days} onChange={e => set({ days: Number(e.target.value) })}>
-              {RECENCY_DAYS.map(d => <option key={d} value={d}>{d === 0 ? t.campaignAnyTime : t.campaignLastDays(d)}</option>)}
-            </select>
-          </label>
-
-          <label className={styles.field}>
-            <span className={styles.label}>{t.campaignWhere}</span>
-            <select value={form.where} onChange={e => set({ where: e.target.value as StoreRuleName })}>
-              {STORE_RULES.map(rule => (
-                <option key={rule} value={rule}>
-                  {rule === 'any' ? t.campaignWhereAny : rule === 'same' ? t.campaignWhereSame : t.campaignWhereOther}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className={styles.field}>
-            <span className={styles.label}>{t.campaignDiscount}</span>
-            <input
-              type="number" min={1} max={100} value={discount}
-              onChange={e => setDiscount(Math.min(100, Math.max(1, Math.round(Number(e.target.value)) || 1)))}
-            />
-          </label>
+          <ConditionFields lang={lang} form={form} onChange={setForm} classes={classes} />
+          <DiscountField lang={lang} discount={discount} onChange={setDiscount} classes={classes} />
         </div>
 
         <div className={styles.preview}>

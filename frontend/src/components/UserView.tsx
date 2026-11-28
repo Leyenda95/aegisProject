@@ -22,7 +22,7 @@ import { useChain } from '../app/ChainProvider.tsx';
 import { useTx } from '../app/TxProvider.tsx';
 import { useReportFlow } from '../routes/demoFlow.ts';
 import { useTourStep } from '../story/tourFocus.ts';
-import { loadLocalProofPreference, saveLocalProofPreference, useLocalProofServer } from '../localProofServer.ts';
+import { useProofPreference } from '../hooks/useProofPreference.ts';
 import styles from './UserView.module.css';
 import VerifiedMark from './VerifiedMark.tsx';
 
@@ -83,15 +83,8 @@ export default function UserView({ lang, variant = 'demo', goToContributeSignal 
   const [publication, setPublication] = useState<Publication | null>(null);
   const [explained, setExplained] = useState(readExplained);
   // Probar la señal con el proof server del propio usuario (ver localProver.ts).
-  const [localProof, setLocalProof] = useState(loadLocalProofPreference);
-  const { status: proofServer, recheck: recheckProofServer } = useLocalProofServer(localProof);
-
-  function chooseLocalProof(local: boolean) {
-    setLocalProof(local);
-    saveLocalProofPreference(local);
-  }
-
-  const localProofBlocked = localProof && proofServer !== 'up';
+  const proof = useProofPreference();
+  const { local: localProof, status: proofServer, recheck: recheckProofServer, choose: chooseLocalProof, blocked: localProofBlocked } = proof;
   const needsLace = !lace && !sponsored;
   const needsDeploy = !needsLace && !contractAddress;
   const publishing = publication?.step === 'proving' || publication?.step === 'signing';

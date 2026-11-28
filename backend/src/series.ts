@@ -462,3 +462,21 @@ export function purchaseDates(days: DayUnits, range: TimeRange, now: number): Pu
     previous: sumDays(days, today - 2 * n + 1, today - n),
   };
 }
+
+/**
+ * Cuándo se publicó cada oferta, de la 0 a la `count` - 1: la oferta N se
+ * publicó en la primera instantánea con campaignCount mayor que N (cada
+ * oferta nueva sube el contador en uno). Pasados dos días las instantáneas
+ * van por horas, así que la hora es la del final de esa hora como mucho; para
+ * decir el día sobra. Si ninguna instantánea llega a contarla, null.
+ */
+export function campaignPublishedAt(snapshots: readonly Pick<Snapshot, 'timestamp' | 'state'>[], count: number): (number | null)[] {
+  const out: (number | null)[] = Array.from({ length: count }, () => null);
+  let next = 0;
+  for (const s of snapshots) {
+    const published = Math.min(count, Number(s.state.campaignCount));
+    for (; next < published; next++) out[next] = s.timestamp;
+    if (next >= count) break;
+  }
+  return out;
+}

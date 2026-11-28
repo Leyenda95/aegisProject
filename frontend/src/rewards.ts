@@ -4,7 +4,7 @@
 //
 // Mismo reparto que en lace.ts: el backend construye y prueba cada
 // transacción; la paga el patrocinio o, si no hay, la wallet conectada.
-import type { CampaignJSON, ConditionJSON, RewardJSON } from '../../contract/offer.ts';
+import type { CampaignJSON as ChainCampaignJSON, ConditionJSON, RewardJSON } from '../../contract/offer.ts';
 import { API_BASE, type Lang } from './api.ts';
 import { requestError, retryIfOvertaken } from './backendError.ts';
 import { customerSecret } from './customer.ts';
@@ -14,7 +14,10 @@ import {
 } from './lace.ts';
 import { setupAuthHeader } from './setupToken.ts';
 
-export type { CampaignJSON, ConditionJSON, RewardJSON };
+export type { ConditionJSON, RewardJSON };
+
+/** Una oferta como la sirve GET /campaigns: la del contrato y, si el historial ya lo sabe, cuándo se publicó (ms). */
+export type CampaignJSON = ChainCampaignJSON & { publishedAt?: number };
 
 /**
  * Las cinco tiendas de la demo (ver STORE_IDS en el backend): `a` es la de la
@@ -117,7 +120,8 @@ async function untilCredited(receipt: ReceiptJSON, lang: Lang): Promise<void> {
  */
 export async function createCampaign(
   lace: ConnectedAPI | null,
-  offer: { store: StoreId; condition: ConditionJSON; reward: RewardJSON; discount: number },
+  /** `expiry`: caducidad en ms desde 1970, en texto; sin ella, no caduca. */
+  offer: { store: StoreId; condition: ConditionJSON; reward: RewardJSON; discount: number; expiry?: string },
   lang: Lang,
   onWaiting?: () => void,
   setupToken: string | null = null,

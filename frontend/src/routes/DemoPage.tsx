@@ -80,6 +80,7 @@ export default function DemoPage({ scene }: { scene: DemoScene }) {
   // una oferta (lo abre StoreView). Aquí, la columna que toca cuando la caja
   // y el móvil no caben juntos, y el móvil a la vista.
   useDemoIntent('offers', () => { setTab('user'); window.scrollTo({ top: 0 }); });
+  useDemoIntent('publish', () => { setTab('user'); window.scrollTo({ top: 0 }); });
   useDemoIntent('createOffer', () => setTab('store'));
 
   // En el último paso del tour ya salen las pestañas y la línea de progreso: desde ahí se sigue por libre.

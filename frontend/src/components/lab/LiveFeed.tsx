@@ -41,7 +41,7 @@ export function sharedOf(delta: Counts): { amount: number | null; weekday: numbe
   return { amount: one(AMOUNT_FIELDS), weekday: one(WEEKDAY_FIELDS), age: one(AGE_FIELDS), avg: one(AVG_FIELDS) };
 }
 
-function timeAgo(timestamp: number, now: number, format: Intl.RelativeTimeFormat): string {
+export function timeAgo(timestamp: number, now: number, format: Intl.RelativeTimeFormat): string {
   const seconds = Math.min(0, Math.round((timestamp - now) / 1000));
   if (seconds > -60) return format.format(seconds, 'second');
   if (seconds > -3600) return format.format(Math.round(seconds / 60), 'minute');

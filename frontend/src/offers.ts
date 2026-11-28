@@ -18,25 +18,56 @@ export function subcategoryName(index: number, lang: Lang): string {
   return sub === 'other' ? CATEGORY_LABELS[lang].other : `${SUBCATEGORY_LABELS[lang][sub]} (${CATEGORY_LABELS[lang][category]})`;
 }
 
+/** Qué pide un requisito de una condición; `any` es la condición vacía (vale cualquier compra verificada). */
+export type ClauseKind = 'subcategory' | 'color' | 'size' | 'amount' | 'since' | 'store' | 'any';
+
+/** Un requisito, con la condición que pide solo eso (para marcarlo uno a uno, ver clauseChecks en proofs.ts). */
+export type ClausePart = { kind: ClauseKind; condition: ConditionJSON };
+
+/** Un requisito con su frase. */
+export type Clause = ClausePart & { text: string };
+
 /**
- * Los requisitos de una condición, uno por frase, en el orden en que se
- * piensan: qué, cómo, cuánto, cuándo y dónde. Sin requisitos, una sola
- * frase: vale cualquier compra verificada.
+ * Los requisitos de una condición, en el orden en que se piensan: qué,
+ * cómo, cuánto, cuándo y dónde. Sin requisitos, uno solo: vale cualquier
+ * compra verificada.
  */
-export function describeCondition(c: ConditionJSON, lang: Lang): string[] {
+export function clauseParts(c: ConditionJSON): ClausePart[] {
+  const parts: ClausePart[] = [];
+  if (c.subcategory !== undefined) parts.push({ kind: 'subcategory', condition: { subcategory: c.subcategory } });
+  if (c.color !== undefined) parts.push({ kind: 'color', condition: { color: c.color } });
+  if (c.size) parts.push({ kind: 'size', condition: { size: c.size } });
+  if (c.minAmount !== undefined) parts.push({ kind: 'amount', condition: { minAmount: c.minAmount } });
+  if (c.purchasedAfter !== undefined) parts.push({ kind: 'since', condition: { purchasedAfter: c.purchasedAfter } });
+  if (STORE_RULES[c.store ?? 0] && STORE_RULES[c.store ?? 0] !== 'any') parts.push({ kind: 'store', condition: { store: c.store } });
+  return parts.length > 0 ? parts : [{ kind: 'any', condition: {} }];
+}
+
+/** La frase de un requisito. */
+function clauseText({ condition: c, kind }: ClausePart, lang: Lang): string {
   const t = T[lang];
-  const clauses: string[] = [];
-  if (c.subcategory !== undefined) clauses.push(t.offerClauseBought(subcategoryName(c.subcategory, lang)));
-  if (c.color !== undefined) clauses.push(t.offerClauseColor(COLOR_LABELS[lang][COLORS[c.color] ?? 'none']));
-  if (c.size) clauses.push(sizeClause(c.size, lang));
-  if (c.minAmount !== undefined) clauses.push(t.offerClauseAmount(formatEUR(Number(c.minAmount), lang)));
-  if (c.purchasedAfter !== undefined) {
-    const since = new Date(Number(c.purchasedAfter)).toLocaleDateString(t.locale, { day: 'numeric', month: 'long', year: 'numeric' });
-    clauses.push(t.offerClauseSince(since));
+  switch (kind) {
+    case 'subcategory': return t.offerClauseBought(subcategoryName(c.subcategory!, lang));
+    case 'color': return t.offerClauseColor(COLOR_LABELS[lang][COLORS[c.color!] ?? 'none']);
+    case 'size': return sizeClause(c.size!, lang);
+    case 'amount': return t.offerClauseAmount(formatEUR(Number(c.minAmount), lang));
+    case 'since': {
+      const since = new Date(Number(c.purchasedAfter)).toLocaleDateString(t.locale, { day: 'numeric', month: 'long', year: 'numeric' });
+      return t.offerClauseSince(since);
+    }
+    case 'store': return STORE_RULES[c.store ?? 0] === 'same' ? t.offerClauseSameStore : t.offerClauseOtherStore;
+    case 'any': return t.offerClauseAny;
   }
-  const where = { any: null, same: t.offerClauseSameStore, other: t.offerClauseOtherStore }[STORE_RULES[c.store ?? 0] ?? 'any'];
-  if (where) clauses.push(where);
-  return clauses.length > 0 ? clauses : [t.offerClauseAny];
+}
+
+/** Los requisitos de una condición, cada uno con su frase (ver clauseParts). */
+export function conditionClauses(c: ConditionJSON, lang: Lang): Clause[] {
+  return clauseParts(c).map(part => ({ ...part, text: clauseText(part, lang) }));
+}
+
+/** Los requisitos de una condición, uno por frase (ver conditionClauses). */
+export function describeCondition(c: ConditionJSON, lang: Lang): string[] {
+  return conditionClauses(c, lang).map(clause => clause.text);
 }
 
 /** El rango de tallas en palabras; un rango de una sola talla se dice como una talla. */
@@ -74,7 +105,7 @@ export function offerStatus(
 const STATUS_ORDER: OfferStatus[] = ['coupon', 'eligible', 'publishFirst', 'notYet', 'redeemed', 'expired'];
 
 /** Ordena por lo accionable que es cada oferta; dentro de cada grupo, la más nueva primero. */
-export function sortOffers<O extends { campaign: CampaignJSON; status: OfferStatus }>(offers: readonly O[]): O[] {
+export function sortOffers<O extends { campaign: { id: string }; status: OfferStatus }>(offers: readonly O[]): O[] {
   return [...offers].sort((a, b) =>
     (STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status)) || (Number(b.campaign.id) - Number(a.campaign.id)),
   );

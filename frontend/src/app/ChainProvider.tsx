@@ -62,6 +62,9 @@ const ChainContext = createContext<Chain | null>(null);
  * visible, y otra vez en cuanto se vuelve a ella. Los contadores, además,
  * llegan en directo mientras haya conexión con /events.
  */
+// Tras un aviso de que cambió el catálogo, se espera un poco antes de volver a leerlo.
+const ACTION_DEBOUNCE_MS = 2_500;
+
 export function ChainProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   // En local la dirección la da solo el backend: si se partiera de la fija y
@@ -121,6 +124,7 @@ export function ChainProvider({ children }: { children: ReactNode }) {
       // Las series de las gráficas (ver useHistory) también han cambiado.
       void queryClient.invalidateQueries({ queryKey: ['history', contractAddress] });
     };
+    let refresh: ReturnType<typeof setTimeout> | undefined;
     const disconnect = connectLive({
       onSnapshot: snapshot => {
         if (snapshot.contractAddress !== contractAddress) return;
@@ -133,9 +137,21 @@ export function ChainProvider({ children }: { children: ReactNode }) {
         const { height, timestamp, delta } = change;
         setRecent(prev => [{ height, timestamp, delta }, ...prev].slice(0, RECENT_LIMIT));
       },
+      // Aplicar, canjear o reseñar no cambian los contadores de arriba, pero
+      // sí las ofertas y las tiendas: se vuelven a leer sin esperar al sondeo.
+      // Varias seguidas (una ráfaga al reconectar) cuentan como una.
+      onAction: action => {
+        if (action.contractAddress !== contractAddress || refresh !== undefined) return;
+        refresh = setTimeout(() => {
+          refresh = undefined;
+          void queryClient.invalidateQueries({ queryKey: ['campaigns'] });
+          void queryClient.invalidateQueries({ queryKey: ['stores'] });
+        }, ACTION_DEBOUNCE_MS);
+      },
       onLive: setLive,
     });
     return () => {
+      clearTimeout(refresh);
       disconnect();
       setLive(false);
       setRecent([]);

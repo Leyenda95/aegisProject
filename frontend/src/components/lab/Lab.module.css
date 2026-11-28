@@ -288,6 +288,16 @@
   border: 1px solid var(--accent-line);
 }
 
+/* Lo calcula el dispositivo del cliente: candado y «En tu dispositivo». */
+.device {
+  color: var(--accent-strong);
+  border: 1px solid var(--accent-line);
+}
+
+.device svg {
+  flex: none;
+}
+
 .honesty {
   display: flex;
   flex-wrap: wrap;

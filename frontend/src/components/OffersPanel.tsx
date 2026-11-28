@@ -1,28 +1,22 @@
 import { useEffect, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import QRCode from 'qrcode';
+import { useQuery } from '@tanstack/react-query';
 import type { Lang } from '../api.ts';
-import { addCoupon, useSyncedCoupons, type Coupon } from '../coupons.ts';
+import { useSyncedCoupons, type Coupon } from '../coupons.ts';
 import { cx } from '../cx.ts';
 import { T } from '../i18n.ts';
-import { explainTxError, type ReceiptJSON } from '../lace.ts';
 import { coversAll, offersWithStatus, useOfferMatches } from '../offerMatches.ts';
 import { averageStars, describeCondition, describeReward, storeName, type OfferStatus } from '../offers.ts';
-import {
-  applyToOffer, couponCode, getCampaigns, getStores, type CampaignJSON, type DemoStore,
-} from '../rewards.ts';
+import { getCampaigns, getStores, type CampaignJSON, type DemoStore } from '../rewards.ts';
 import type { VaultEntry } from '../vault.ts';
-import { useWallet } from '../app/WalletProvider.tsx';
 import { useChain } from '../app/ChainProvider.tsx';
-import { useTx } from '../app/TxProvider.tsx';
+import { useApplyOffer, type Applying } from '../hooks/useApplyOffer.ts';
+import CouponPass from './offers/CouponPass.tsx';
 import { useReportFlow } from '../routes/demoFlow.ts';
 import { useTourFocus } from '../story/tourFocus.ts';
 import styles from './OffersPanel.module.css';
 import VerifiedMark from './VerifiedMark.tsx';
 
 const REFRESH_MS = 15_000;
-
-type Applying = { campaignId: string; step: 'proving' | 'confirming' };
 
 type Props = {
   lang: Lang;
@@ -40,10 +34,7 @@ type Props = {
  */
 export default function OffersPanel({ lang, entries, localProof, localProofBlocked }: Props) {
   const t = T[lang];
-  const { wallet: lace } = useWallet();
-  const { sponsored, contractAddress } = useChain();
-  const { confirming: confirmingMsg } = useTx();
-  const queryClient = useQueryClient();
+  const { contractAddress } = useChain();
   const coupons = useSyncedCoupons();
   const tourFocus = useTourFocus('offers');
   const reportFlow = useReportFlow();
@@ -53,33 +44,8 @@ export default function OffersPanel({ lang, entries, localProof, localProofBlock
   const list = campaigns.data ?? [];
 
   const matches = useOfferMatches(list, entries);
-
-  const [applying, setApplying] = useState<Applying | null>(null);
-  const [failed, setFailed] = useState<{ campaignId: string; message: string } | null>(null);
+  const { apply, applying, failed, disabled } = useApplyOffer(lang, { local: localProof, blocked: localProofBlocked });
   const [showing, setShowing] = useState<string | null>(null);
-  const cannotPay = !lace && !sponsored;
-
-  async function apply(campaign: CampaignJSON, receipt: ReceiptJSON) {
-    if (applying || confirmingMsg || cannotPay) return;
-    setFailed(null);
-    setApplying({ campaignId: campaign.id, step: 'proving' });
-    try {
-      const key = await applyToOffer(lace, campaign.id, receipt, lang, {
-        localProof, sponsored, contractAddress,
-        onWaiting: () => setApplying({ campaignId: campaign.id, step: 'confirming' }),
-      });
-      addCoupon({
-        campaignId: campaign.id, key,
-        store: campaign.store, discount: campaign.discount, receiptNonce: receipt.nonce, appliedAt: Date.now(),
-      });
-      void queryClient.invalidateQueries({ queryKey: ['campaigns'] });
-      reportFlow({ couponIssued: true });
-    } catch (e: any) {
-      setFailed({ campaignId: campaign.id, message: e?.message ? explainTxError(e, lang) : t.offerError });
-    } finally {
-      setApplying(null);
-    }
-  }
 
   const offers = offersWithStatus(list, matches.data, coupons, Date.now());
 
@@ -113,7 +79,7 @@ export default function OffersPanel({ lang, entries, localProof, localProofBlock
           onShow={() => setShowing(s => (s === campaign.id ? null : campaign.id))}
           step={applying?.campaignId === campaign.id ? applying.step : null}
           error={failed?.campaignId === campaign.id ? failed.message : null}
-          disabled={!!applying || !!confirmingMsg || cannotPay || localProofBlocked}
+          disabled={disabled}
           onApply={receipt ? () => void apply(campaign, receipt) : undefined}
         />
       ))}
@@ -177,31 +143,19 @@ function OfferCard({ lang, campaign, status, stores, coupon, showing, onShow, st
         <div className={styles.action}>
           <p className={styles.eligible}><VerifiedMark /> {t.offerCouponReady}</p>
           <button type="button" className={styles.apply} onClick={onShow} aria-expanded={showing}>{t.offerShowCoupon}</button>
-          {showing && <CouponCode lang={lang} coupon={coupon} />}
+          {showing && (
+            <>
+              <CouponPass
+                lang={lang} coupon={coupon} storeName={storeName(campaign.store, stores, lang)}
+                reward={describeReward(campaign.reward, lang)} showCode narrow
+              />
+              <p className={styles.hidden}>{t.offerCouponHint}</p>
+            </>
+          )}
         </div>
       )}
       {error && <p className={styles.error}>{error}</p>}
       {campaign.applications > 0 && <p className={styles.applications}>{t.offerApplications(campaign.applications)}</p>}
     </article>
-  );
-}
-
-/** El cupón tal y como se enseña en la caja: QR y código. */
-function CouponCode({ lang, coupon }: { lang: Lang; coupon: Coupon }) {
-  const t = T[lang];
-  const code = couponCode(coupon.campaignId, coupon.key);
-  const [qr, setQr] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void QRCode.toDataURL(code, { margin: 1, width: 180 }).then(url => { if (alive) setQr(url); });
-    return () => { alive = false; };
-  }, [code]);
-
-  return (
-    <div className={styles.coupon}>
-      {qr && <img className={styles.qr} src={qr} alt="" width={180} height={180} />}
-      <code className={styles.code}>{code}</code>
-      <p className={styles.hidden}>{t.offerCouponHint}</p>
-    </div>
   );
 }

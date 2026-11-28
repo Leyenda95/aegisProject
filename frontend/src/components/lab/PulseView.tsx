@@ -8,6 +8,9 @@ import { bucketDays, perBucket } from '../../periodFigures.ts';
 import { counterChange, movers, sectorRows } from '../../sectors.ts';
 import TrendChart from '../TrendChart.tsx';
 import InsightsReport from '../InsightsReport.tsx';
+import { draftLink, offersHref } from '../../offersHub.ts';
+import { useTourStep } from '../../story/tourFocus.ts';
+import { useNavigate } from 'react-router';
 import LiveFeed from './LiveFeed.tsx';
 import Movers from './Movers.tsx';
 import { Badge, Change, MiniSpark, Source } from './parts.tsx';
@@ -57,6 +60,9 @@ export default function PulseView({ lang, lab, data: labData }: { lang: Lang; la
   const [mode, setMode] = useState<Mode>('step');
   const [view, setView] = useState<View>('chart');
   const { data, stale, campaigns, campaignsLoaded } = labData;
+  const navigate = useNavigate();
+  // En el tour no se sale hacia otra parte: lo lleva el paso.
+  const inTour = useTourStep() !== null;
   // Recuentos del estado (señales publicadas, tiendas, cupones): llegan con /history.
   const ledger = data?.ledger ?? null;
   const percent = new Intl.NumberFormat(t.locale, { style: 'percent', maximumFractionDigits: 0 });
@@ -164,7 +170,7 @@ export default function PulseView({ lang, lab, data: labData }: { lang: Lang; la
         <Movers lang={lang} title={t.lab.rising} rows={rising} range={lab.range} sparks={data?.counters ? subSparks(data, bucketMs) : undefined} />
         <Movers lang={lang} title={t.lab.falling} rows={falling} range={lab.range} sparks={data?.counters ? subSparks(data, bucketMs) : undefined} />
         <section className={styles.card}>
-          <InsightsReport lang={lang} heading={t.lab.agentReport} />
+          <InsightsReport lang={lang} heading={t.lab.agentReport} onUseOffer={inTour ? undefined : draft => navigate(offersHref({ section: 'store' }, draftLink(draft)))} />
         </section>
       </div>
     </>

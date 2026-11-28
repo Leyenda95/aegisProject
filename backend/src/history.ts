@@ -29,7 +29,7 @@ import { ledgerCounts, unitsByDayEntries, type AegisState, type LedgerCounts } f
 import type { NetworkConfig } from './config.js';
 import {
   COUNTER_FIELDS, DAY_MS, HOUR_MS, RANGE_DAYS,
-  buildHistory, compactSnapshots, dayUnitsFrom, deltaCounts, fromCounts, parseSnapshots, purchaseDates, purchaseDayOf,
+  buildHistory, campaignPublishedAt, compactSnapshots, dayUnitsFrom, deltaCounts, fromCounts, parseSnapshots, purchaseDates, purchaseDayOf,
   recentChanges, seededAfter, serializeSnapshots, toCounts,
   type Change, type Counts, type DayUnits, type History, type PurchaseDates, type Snapshot, type TimeRange,
 } from './series.js';
@@ -95,6 +95,11 @@ const SUBSCRIPTION = `
  * JavaScript: el recolector de basura no ve lo que ocupa y casi nunca lo
  * libera por su cuenta. Sin el free(), unas mil transacciones superan 1 GB.
  */
+// Lo que lee el catálogo de ofertas y no son contadores de /state: ofertas,
+// cupones emitidos y canjeados, reseñas y tiendas registradas. Se apunta al
+// leer cada estado; en directo, solo si cambia se avisa con 'action'.
+let catalogMark = '';
+
 function readCounters(stateHex: string): AegisState {
   const toFree: unknown[] = [];
   try {
@@ -105,6 +110,9 @@ function readCounters(stateHex: string): AegisState {
     const l = ledger(data);
     const counters: Record<string, bigint> = {};
     for (const field of COUNTER_FIELDS) counters[field] = l[field];
+    catalogMark = [
+      l.campaignCount, l.coupons.size(), l.redeemedCoupons.size(), l.reviewed.size(), l.registeredStores.firstFree(),
+    ].join(':');
     return counters as AegisState;
   } finally {
     // free() existe en tiempo de ejecución (lo genera wasm-bindgen), pero no
@@ -121,14 +129,21 @@ type ActionMessage = {
 export type LiveSnapshot = { contractAddress: string; height: number; timestamp: number; state: Counts; recent: Change[] };
 /** Una transacción nueva que ha cambiado algún contador. */
 export type LiveChange = Change & { contractAddress: string; state: Counts };
-export type LiveEvent = { type: 'snapshot'; data: LiveSnapshot } | { type: 'change'; data: LiveChange };
+/** Una transacción nueva del contrato que cambia lo que lee el catálogo de ofertas (sin bloque ni hora). */
+export type LiveAction = { contractAddress: string };
+export type LiveEvent =
+  | { type: 'snapshot'; data: LiveSnapshot }
+  | { type: 'change'; data: LiveChange }
+  | { type: 'action'; data: LiveAction };
 
 const listeners = new Set<(event: LiveEvent) => void>();
 
 /**
- * Avisa de cada transacción nueva que cambie algún contador ('change') y de
- * cuándo termina de cargarse el historial ('snapshot'). Devuelve cómo dejar
- * de escuchar.
+ * Avisa de cada transacción nueva que cambie algún contador ('change'), de
+ * cada transacción que cambie lo que lee el catálogo de ofertas ('action':
+ * aplicar a una oferta, canjear o reseñar no tocan los contadores de
+ * /events) y de cuándo termina de cargarse el historial ('snapshot').
+ * Devuelve cómo dejar de escuchar.
  */
 export function onLiveEvent(listener: (event: LiveEvent) => void): () => void {
   listeners.add(listener);
@@ -462,11 +477,17 @@ export function trackContractHistory(
               // ha cambiado algo (sellar un recibo o dar de alta una tienda no
               // toca ningún contador).
               pending = action;
+              const markBefore = catalogMark;
               const snapshot = processPending()!;
               const delta = deltaCounts(snapshot.state, snapshots.at(-2)?.state ?? snapshot.state);
               if (Object.keys(delta).length > 0) {
                 emit({ type: 'change', data: { contractAddress, height: snapshot.height, timestamp: snapshot.timestamp, state: toCounts(snapshot.state), delta } });
               }
+              // Solo lo que cambia el catálogo (solicitud, canje, reseña, oferta,
+              // alta de tienda): un aviso por cada sellado o señal serviría para
+              // clasificar todas las transacciones al segundo y enlazar la caja
+              // con lo que viene después.
+              if (catalogMark !== markBefore) emit({ type: 'action', data: { contractAddress } });
               return;
             }
             if (block.timestamp >= Date.now() - RECENT_MS) {
@@ -493,6 +514,15 @@ export function trackContractHistory(
     fetchTarget();
   });
   return caughtUp;
+}
+
+/**
+ * Cuándo se publicó cada oferta (ver campaignPublishedAt), con las
+ * instantáneas de la memoria. Mientras el historial se carga, ninguna.
+ */
+export function campaignDates(contractAddress: string, count: number): (number | null)[] {
+  if (trackedAddress !== contractAddress || !isCaughtUp) return Array.from({ length: count }, () => null);
+  return campaignPublishedAt(snapshots, count);
 }
 
 /**

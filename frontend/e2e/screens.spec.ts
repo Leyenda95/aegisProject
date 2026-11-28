@@ -190,7 +190,7 @@ for (const theme of ['light', 'dark'] as const) {
       // El catálogo de ofertas, con su botón.
       await page.getByRole('button', { name: /Catálogo de ofertas/ }).click();
       await expect(page).toHaveURL(/\/market\?view=offers$/);
-      await expect(page.getByRole('heading', { name: 'Las ofertas te encuentran a ti' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Catálogo de ofertas', level: 2 })).toBeVisible();
       await expect(page.getByText('La Percha').first()).toBeVisible();
       await shot(page, `${theme}-mercado-ofertas`);
     });

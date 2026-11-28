@@ -5,7 +5,9 @@ import { cx } from '../../cx.ts';
 import { demandGap, offersBySubcategory, storeRows, topOffers, worthAnOffer } from '../../demand.ts';
 import { T } from '../../i18n.ts';
 import type { LabState } from '../../lab.ts';
-import { intentState, monogram } from '../../marketPillars.ts';
+import { monogram } from '../../marketPillars.ts';
+import { offersHref } from '../../offersHub.ts';
+import { Link } from 'react-router';
 import { averageStars, describeReward, storeName } from '../../offers.ts';
 import { sectorRows } from '../../sectors.ts';
 import { useTourStep } from '../../story/tourFocus.ts';
@@ -87,7 +89,7 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
                       <td>{row.offers}</td>
                       <td>
                         {!inTour && worthAnOffer(row) && (
-                          <button type="button" className={styles.btnSmall} onClick={() => navigate('/demo', { state: intentState('createOffer') })}>
+                          <button type="button" className={styles.btnSmall} onClick={() => navigate(offersHref({ section: 'store' }, { bought: row.subcategory, where: 'other', offered: row.subcategory }))}>
                             {t.campaignTitle}
                           </button>
                         )}
@@ -108,7 +110,7 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
               {top.map(c => (
                 <li key={c.id} className={cx(styles.barRow, styles.barRowPlain)}>
                   <span className={styles.barLabel}>
-                    {storeName(c.store, stores, lang)}
+                    {inTour ? storeName(c.store, stores, lang) : <Link to={offersHref({ offer: c.id })}>{storeName(c.store, stores, lang)}</Link>}
                     <small>{t.offerDiscount(c.discount)} · {describeReward(c.reward, lang)}</small>
                   </span>
                   <span className={styles.barTrack}><span className={styles.barFill} style={{ width: `${(c.applications / maxApps) * 100}%` }} /></span>
@@ -139,7 +141,10 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
                   const rating = averageStars(info, lang);
                   return (
                     <tr key={s.store}>
-                      <td><span className={styles.monogram} aria-hidden="true">{monogram(name)}</span>{name}</td>
+                      <td>
+                        <span className={styles.monogram} aria-hidden="true">{monogram(name)}</span>
+                        {!inTour && info && s.offers > 0 ? <Link to={offersHref({ store: info.id })}>{name}</Link> : name}
+                      </td>
                       <td>{s.offers}</td>
                       <td>{number.format(s.applications)}</td>
                       <td className={styles.optional}>{rating ? t.storeRating(rating, s.reviews) : <span className={styles.faint}>·</span>}</td>

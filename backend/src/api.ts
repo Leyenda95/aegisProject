@@ -10,7 +10,7 @@ import {
 } from './contract.js';
 import { generateInsights, insightsCache, insightsCacheKey } from './agent.js';
 import {
-  COUNTER_FIELDS, latestCounters, liveSnapshot, onContractAction, onLiveEvent, parseRange, readCrosses, readHistory, readPeriodStates, trackContractHistory,
+  COUNTER_FIELDS, campaignDates, latestCounters, liveSnapshot, onContractAction, onLiveEvent, parseRange, readCrosses, readHistory, readPeriodStates, trackContractHistory,
   txHashByIdentifier,
 } from './history.js';
 import {
@@ -498,7 +498,12 @@ async function handleRequest(
     // Las ofertas publicadas en el contrato, de la más nueva a la más antigua.
     if (method === 'GET' && url === '/campaigns') {
       if (!ctx.contractAddress) return json(res, 200, { campaigns: [] });
-      return json(res, 200, { campaigns: await readCampaigns(ctx.providers, ctx.contractAddress) });
+      // Con la fecha de publicación de cada una si el historial ya la sabe (ver campaignDates).
+      const campaigns = await readCampaigns(ctx.providers, ctx.contractAddress);
+      const dates = campaignDates(ctx.contractAddress, campaigns.reduce((max, c) => Math.max(max, Number(c.id) + 1), 0));
+      return json(res, 200, {
+        campaigns: campaigns.map((c) => (dates[Number(c.id)] ? { ...c, publishedAt: dates[Number(c.id)] } : c)),
+      });
     }
 
     // Una tienda de demo publica una oferta: la condición que debe cumplir

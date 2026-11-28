@@ -3,7 +3,8 @@ import type { CampaignJSON } from '../../contract/offer.ts';
 import type { ReceiptJSON } from '../../contract/receipt.ts';
 import { STORE_RULES, SUBCATEGORY_INDEX } from './api.ts';
 import type { Coupon } from './coupons.ts';
-import { coversAll, matchOffers, offersWithStatus, previousIfSameVault, type Matches } from './offerMatches.ts';
+import { coversAll, matchOffers, offerChecks, offersWithStatus, previousIfSameVault, type Matches } from './offerMatches.ts';
+import { clauseParts } from './offers.ts';
 import type { VaultEntry } from './vault.ts';
 
 const STORE_A = 'aa'.repeat(32);
@@ -68,6 +69,31 @@ describe('el estado de cada oferta para el cliente (offersWithStatus)', () => {
 
   it('sin cálculo aún, ninguna oferta se da por cumplida; el cupón de otra oferta no cuenta', () => {
     expect(offersWithStatus([forTrousers], undefined, [coupon('9')], 0)[0].status).toBe('notYet');
+  });
+});
+
+describe('qué requisitos de una oferta cumple el cliente (offerChecks)', () => {
+  const condition = { subcategory: sub('bottoms'), minAmount: '4000' };
+
+  it('sin tickets, ningún requisito, con la longitud de los requisitos de la oferta', async () => {
+    expect(await offerChecks(campaign('0', condition), [])).toEqual([false, false]);
+    expect(await offerChecks(campaign('0', {}), [])).toEqual([false]);
+    expect((await offerChecks(campaign('0', condition), [])).length).toBe(clauseParts(condition).length);
+  });
+
+  it('con tickets, usa la línea que más se acerca, publicada o no', async () => {
+    const trousers = receipt('01', 'bottoms');
+    const trainers = receipt('02', 'footwear');
+    expect(await offerChecks(campaign('0', condition), [entry(trainers, true), entry(trousers, false)])).toEqual([true, true]);
+  });
+
+  it('marca solo lo que cumple la mejor línea', async () => {
+    const cheap: ReceiptJSON = { ...receipt('01', 'bottoms'), lines: [{ ...receipt('01', 'bottoms').lines[0], amount: '1000' }] };
+    expect(await offerChecks(campaign('0', condition), [entry(cheap, true)])).toEqual([true, false]);
+  });
+
+  it('una oferta sin requisitos se cumple con cualquier ticket', async () => {
+    expect(await offerChecks(campaign('0', {}), [entry(receipt('01', 'footwear'), false)])).toEqual([true]);
   });
 });
 

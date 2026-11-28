@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Coupon } from './coupons.ts';
 import type { ReceiptJSON } from './lace.ts';
-import { offerStatus, sortOffers, type OfferStatus } from './offers.ts';
+import { clauseParts, offerStatus, sortOffers, type OfferStatus } from './offers.ts';
 import type { CampaignJSON } from './rewards.ts';
 import type { VaultEntry } from './vault.ts';
 
@@ -79,4 +79,54 @@ export function offersWithStatus(
       receipt: match?.published ?? null,
     };
   }));
+}
+
+/**
+ * Requisito a requisito (en el orden de clauseParts), si lo cumple la línea
+ * de compra del cliente que más se acerca a la oferta, publicada o no. Lo
+ * calcula el dispositivo con el circuito puro del contrato (proofs.ts).
+ */
+export async function offerChecks(campaign: CampaignJSON, entries: readonly VaultEntry[]): Promise<boolean[]> {
+  const conditions = clauseParts(campaign.condition).map(p => p.condition);
+  if (entries.length === 0) return conditions.map(() => false);
+  const { clauseChecks } = await import('./proofs.ts');
+  return clauseChecks(entries.map(e => e.receipt), campaign, conditions);
+}
+
+/** offerChecks de la oferta abierta, en una consulta que se recalcula al cambiar la oferta o los tickets. */
+export function useOfferChecks(campaign: CampaignJSON | null, entries: readonly VaultEntry[]) {
+  const vaultKey = entries.map(e => e.receipt.nonce).join(',');
+  return useQuery({
+    queryKey: ['offer-checks', campaign?.id ?? '', vaultKey],
+    queryFn: () => offerChecks(campaign!, entries),
+    enabled: campaign !== null,
+  });
+}
+
+/**
+ * Para cuántas ofertas sirve cada compra con la señal publicada (por el
+ * nonce de su recibo), sin contar aquellas a las que ya se aplicó. Lo
+ * calcula el dispositivo con el circuito puro del contrato.
+ */
+export async function purchaseFits(
+  campaigns: readonly CampaignJSON[],
+  entries: readonly VaultEntry[],
+  applied: readonly string[],
+): Promise<Record<string, number>> {
+  const published = entries.filter(e => e.publishedAt);
+  if (published.length === 0) return {};
+  const { firstMeeting } = await import('./proofs.ts');
+  const open = campaigns.filter(c => !applied.includes(c.id));
+  return Object.fromEntries(published.map(e => [e.receipt.nonce, open.filter(c => firstMeeting([e.receipt], c)).length]));
+}
+
+/** purchaseFits en una consulta: se recalcula al cambiar las ofertas, los tickets o los cupones. */
+export function usePurchaseFits(campaigns: readonly CampaignJSON[], entries: readonly VaultEntry[], applied: readonly string[]) {
+  return useQuery({
+    queryKey: [
+      'purchase-fits', campaigns.map(c => c.id).join(','),
+      entries.map(e => `${e.receipt.nonce}:${e.publishedAt ? 1 : 0}`).join(','), applied.join(','),
+    ],
+    queryFn: () => purchaseFits(campaigns, entries, applied),
+  });
 }

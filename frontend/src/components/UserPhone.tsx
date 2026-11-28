@@ -123,6 +123,7 @@ export default function UserPhone({
 
   // Lo mismo al llegar desde el catálogo de ofertas del Mercado, a aplicar o a enseñar un cupón.
   useDemoIntent('offers', () => chooseTab('offers'));
+  useDemoIntent('publish', () => chooseTab('tickets'));
 
   function chooseTab(next: Tab) {
     setTab(next);

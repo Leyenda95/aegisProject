@@ -8,10 +8,13 @@ import { API_BASE, type AegisState, type Change, type Counts } from './api.ts';
 export type LiveSnapshot = { contractAddress: string; height: number; timestamp: number; state: AegisState; recent: Change[] };
 /** Una transacción nueva que ha cambiado algún contador. */
 export type LiveChange = { contractAddress: string; height: number; timestamp: number; state: AegisState; delta: Counts };
+/** Una transacción nueva que cambia lo que lee el catálogo de ofertas: solicitudes, canjes, reseñas, ofertas (un backend anterior no la manda). */
+export type LiveAction = { contractAddress: string };
 
 type Handlers = {
   onSnapshot: (snapshot: LiveSnapshot) => void;
   onChange: (change: LiveChange) => void;
+  onAction?: (action: LiveAction) => void;
   /** true al recibir el estado; false si no hay directo (el backend no responde o aún carga su historial). */
   onLive: (live: boolean) => void;
 };
@@ -31,7 +34,7 @@ function parse<T>(event: Event): T {
 }
 
 /** Abre la conexión y la mantiene viva. Devuelve cómo cerrarla. */
-export function connectLive({ onSnapshot, onChange, onLive }: Handlers): () => void {
+export function connectLive({ onSnapshot, onChange, onAction, onLive }: Handlers): () => void {
   let source: EventSource | null = null;
   let silence: ReturnType<typeof setTimeout> | undefined;
   let grace: ReturnType<typeof setTimeout> | undefined;
@@ -78,6 +81,10 @@ export function connectLive({ onSnapshot, onChange, onLive }: Handlers): () => v
     source.addEventListener('change', event => {
       heard();
       onChange(parse<LiveChange>(event));
+    });
+    source.addEventListener('action', event => {
+      heard();
+      onAction?.(parse<LiveAction>(event));
     });
     source.addEventListener('ping', heard);
     source.onerror = () => {

@@ -53,10 +53,11 @@ export function monogram(name: string): string {
 
 /**
  * A qué va quien sale del catálogo hacia la demo: a la pestaña Ofertas del
- * móvil (aplicar, enseñar el cupón) o al formulario de crear una oferta. Va
- * en el estado de la navegación, no en la URL.
+ * móvil (aplicar, enseñar el cupón), a sus tickets (publicar la señal de una
+ * compra) o al formulario de crear una oferta. Va en el estado de la
+ * navegación, no en la URL.
  */
-export type DemoIntent = 'offers' | 'createOffer';
+export type DemoIntent = 'offers' | 'publish' | 'createOffer';
 
 export function intentState(intent: DemoIntent): { aegisIntent: DemoIntent } {
   return { aegisIntent: intent };
@@ -64,5 +65,5 @@ export function intentState(intent: DemoIntent): { aegisIntent: DemoIntent } {
 
 export function demoIntent(state: unknown): DemoIntent | null {
   const intent = (state as { aegisIntent?: unknown } | null)?.aegisIntent;
-  return intent === 'offers' || intent === 'createOffer' ? intent : null;
+  return intent === 'offers' || intent === 'publish' || intent === 'createOffer' ? intent : null;
 }

@@ -67,6 +67,7 @@ describe('a qué se va del catálogo a la demo (demoIntent)', () => {
   it('lee lo que dejó intentState', () => {
     expect(demoIntent(intentState('offers'))).toBe('offers');
     expect(demoIntent(intentState('createOffer'))).toBe('createOffer');
+    expect(demoIntent(intentState('publish'))).toBe('publish');
   });
 
   it('sin estado, o con uno que no es suyo, no hay nada que hacer', () => {

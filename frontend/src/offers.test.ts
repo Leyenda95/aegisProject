@@ -3,7 +3,7 @@ import type { CampaignJSON } from '../../contract/offer.ts';
 import { COLORS, SIZE_SCALES, STORE_RULES, SUBCATEGORY_INDEX, type Counts } from './api.ts';
 import type { Coupon } from './coupons.ts';
 import {
-  averageStars, conditionFromForm, describeCondition, describeReward, EMPTY_OFFER_FORM, latestSignalSubcategory, offerFormFromMarket,
+  averageStars, clauseParts, conditionClauses, conditionFromForm, describeCondition, describeReward, EMPTY_OFFER_FORM, latestSignalSubcategory, offerFormFromMarket,
   offerDraftFromProposal, offerStatus, purchasedAfterFor, rewardFromForm, sortOffers, trendingSubcategories,
   storeName,
   subcategoryName, type OfferForm,
@@ -262,5 +262,64 @@ describe('la oferta que propone el agente, en el formulario', () => {
     ['un color sin subcategoría ofrecida', { condition: {}, reward: { color: COLORS.indexOf('black') }, discount: 10 }],
   ])('con %s devuelve null y el formulario no cambia', (_, proposal) => {
     expect(offerDraftFromProposal(proposal)).toBeNull();
+  });
+});
+
+describe('los requisitos de una condición, uno a uno (clauseParts y conditionClauses)', () => {
+  const full = {
+    subcategory: FOOTWEAR,
+    color: COLORS.indexOf('blue'),
+    size: { scale: SHOE, min: 41, max: 43 },
+    minAmount: '5000',
+    purchasedAfter: '1786708800000',
+    store: STORE_RULES.indexOf('other'),
+  };
+
+  it('cada requisito lleva su tipo y la condición que pide solo eso, en orden', () => {
+    expect(clauseParts(full)).toEqual([
+      { kind: 'subcategory', condition: { subcategory: FOOTWEAR } },
+      { kind: 'color', condition: { color: COLORS.indexOf('blue') } },
+      { kind: 'size', condition: { size: { scale: SHOE, min: 41, max: 43 } } },
+      { kind: 'amount', condition: { minAmount: '5000' } },
+      { kind: 'since', condition: { purchasedAfter: '1786708800000' } },
+      { kind: 'store', condition: { store: STORE_RULES.indexOf('other') } },
+    ]);
+  });
+
+  it('solo salen los requisitos que la condición pide', () => {
+    expect(clauseParts({ color: 3, minAmount: '100' }).map(p => p.kind)).toEqual(['color', 'amount']);
+  });
+
+  it('una subcategoría en la posición 0 sigue siendo un requisito', () => {
+    expect(clauseParts({ subcategory: 0 })).toEqual([{ kind: 'subcategory', condition: { subcategory: 0 } }]);
+  });
+
+  it('sin requisitos, uno solo de tipo any con la condición vacía', () => {
+    expect(clauseParts({})).toEqual([{ kind: 'any', condition: {} }]);
+  });
+
+  it('"en cualquier tienda" no genera requisito', () => {
+    expect(clauseParts({ store: STORE_RULES.indexOf('any') })).toEqual([{ kind: 'any', condition: {} }]);
+    expect(clauseParts({ subcategory: FOOTWEAR, store: STORE_RULES.indexOf('any') }).map(p => p.kind)).toEqual(['subcategory']);
+  });
+
+  it('"en esta tienda" sí lo genera', () => {
+    expect(clauseParts({ store: STORE_RULES.indexOf('same') })).toEqual([{ kind: 'store', condition: { store: STORE_RULES.indexOf('same') } }]);
+  });
+
+  it('conditionClauses añade la frase a cada requisito, con el mismo tipo y condición', () => {
+    const clauses = conditionClauses(full, 'es');
+    expect(clauses.map(({ kind, condition }) => ({ kind, condition }))).toEqual(clauseParts(full));
+    expect(clauses[0].text).toBe('Compraste Calzado (Deportes)');
+    expect(clauses[1].text).toBe('Color: azul');
+    expect(clauses[5].text).toBe('Comprado en otra tienda');
+  });
+
+  it('describeCondition sigue siendo las frases de conditionClauses', () => {
+    for (const condition of [{}, full, { color: 2 }, { store: STORE_RULES.indexOf('same') }]) {
+      for (const lang of ['es', 'en'] as const) {
+        expect(describeCondition(condition, lang)).toEqual(conditionClauses(condition, lang).map(c => c.text));
+      }
+    }
   });
 });
