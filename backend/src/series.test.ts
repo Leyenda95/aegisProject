@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COUNTER_FIELDS, DATE_WINDOW_DAYS, DAY_MS, ZERO_COUNTERS, dayUnitsFrom, deltaCounts, parseSnapshots, purchaseDates,
+  buildHistory, COUNTER_FIELDS, DATE_WINDOW_DAYS, DAY_MS, ZERO_COUNTERS, dayUnitsFrom, deltaCounts, parseSnapshots, purchaseDates,
   purchaseDayOf, purchaseDayStart, serializeSnapshots, toCounts, type Snapshot,
 } from './series.js';
 
@@ -68,11 +68,77 @@ describe('unidades por fecha de compra', () => {
       firstDay: TODAY - 6, lastDay: TODAY,
       units: { signalsCafes: '2', signalsFootwear: '5' }, total: '7',
       daily: [4, 0, 0, 0, 0, 0, 3],
+      dailyBySub: { signalsCafes: [0, 0, 0, 0, 0, 0, 2], signalsFootwear: [4, 0, 0, 0, 0, 0, 1] },
     });
     expect(dates.previous).toEqual({
       firstDay: TODAY - 13, lastDay: TODAY - 7,
       units: { signalsFootwear: '8', signalsOther: '16' }, total: '24',
       daily: [16, 0, 0, 0, 0, 0, 8],
+      dailyBySub: { signalsFootwear: [0, 0, 0, 0, 0, 0, 8], signalsOther: [16, 0, 0, 0, 0, 0, 0] },
     });
+  });
+
+  it('el desglose por subcategoría suma lo mismo que los días y que las unidades', () => {
+    const days = dayUnitsFrom([
+      [key(TODAY, 18), 1n], [key(TODAY, 13), 2n], [key(TODAY - 6, 18), 4n], [key(TODAY - 3, 13), 5n],
+    ], TODAY);
+    const period = purchaseDates(days, '7d', NOW).current;
+    const fields = Object.keys(period.dailyBySub) as (keyof typeof period.dailyBySub)[];
+    expect([...fields].sort()).toEqual(['signalsCafes', 'signalsFootwear']);
+    period.daily.forEach((d, i) => {
+      expect(fields.reduce((acc, f) => acc + period.dailyBySub[f]![i]!, 0)).toBe(d);
+    });
+    for (const f of fields) {
+      expect(period.dailyBySub[f]!.length).toBe(period.daily.length);
+      expect(period.dailyBySub[f]!.reduce((a, b) => a + b, 0)).toBe(Number(period.units[f]));
+    }
+  });
+});
+
+describe('buildHistory: series por contador', () => {
+  const NOW_MS = Date.UTC(2026, 10, 24, 12);
+  const at = (ts: number, change: Partial<typeof ZERO_COUNTERS>): Snapshot => ({
+    height: ts, timestamp: ts, state: { ...ZERO_COUNTERS, ...change }, seeded: ZERO_COUNTERS, exact: true,
+  });
+  // Contrato anterior al periodo anterior de 7 días, con señales en los dos.
+  const old = [
+    at(NOW_MS - 30 * DAY_MS, {}),
+    at(NOW_MS - 10 * DAY_MS, { totalSignals: 1n, signalsShoes: 1n }),
+    at(NOW_MS - 3 * DAY_MS, { totalSignals: 3n, signalsShoes: 3n }),
+  ];
+
+  it('da una serie por contador con un punto por instante, de cero al total del periodo', () => {
+    const h = buildHistory(old, '7d', NOW_MS);
+    const shoes = h.counters.current.signalsShoes!;
+    expect(shoes.length).toBe(h.current.length);
+    expect(shoes[0]).toBe(0);
+    expect(shoes.at(-1)).toBe(Number(h.totals.current.signalsShoes));
+    expect(shoes.at(-1)).toBe(2);
+    expect(shoes).toEqual([...shoes].sort((a, b) => a - b));
+  });
+
+  it('omite los contadores que se quedan a cero', () => {
+    const h = buildHistory(old, '7d', NOW_MS);
+    expect(Object.keys(h.counters.current)).toEqual(['signalsShoes']);
+    expect(h.counters.current.signalsCafes).toBeUndefined();
+  });
+
+  it('el periodo anterior tiene la misma longitud cuando el contrato es más antiguo', () => {
+    const h = buildHistory(old, '7d', NOW_MS);
+    expect(h.counters.previous).not.toBeNull();
+    expect(h.counters.previous!.signalsShoes!.length).toBe(h.current.length);
+    expect(h.counters.previous!.signalsShoes!.at(-1)).toBe(Number(h.totals.previous!.signalsShoes));
+  });
+
+  it('sin periodo anterior si el contrato es más nuevo', () => {
+    const h = buildHistory([at(NOW_MS - 3 * DAY_MS, { totalSignals: 2n, signalsShoes: 2n })], '7d', NOW_MS);
+    expect(h.counters.previous).toBeNull();
+    expect(h.counters.current.signalsShoes?.length ?? h.current.length).toBe(h.current.length);
+  });
+
+  it('sin historial no hay series', () => {
+    const h = buildHistory([], '7d', NOW_MS);
+    expect(h.counters.current).toEqual({});
+    expect(h.counters.previous).toBeNull();
   });
 });

@@ -7,7 +7,8 @@ import { parsePosition } from './position.ts';
  * cesta, el recibo cobrado y el sello de tienda registrada; las demás no se
  * anidan, salvo el informe del agente (report) y crear oferta (campaign), que
  * van dentro de las herramientas de tienda, la pestaña de ofertas (offers),
- * dentro del móvil, y el catálogo de ofertas (board), al final del mercado.
+ * dentro del móvil, y el catálogo de ofertas (board), una de las dos partes
+ * del mercado.
  * La wallet está en la cabecera, fuera de la demo.
  */
 export type TourTarget =

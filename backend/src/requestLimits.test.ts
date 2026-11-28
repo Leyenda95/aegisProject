@@ -30,6 +30,7 @@ describe('bodyLimitFor', () => {
 
   it('las rutas con transacción probada tienen el límite grande', () => {
     expect(bodyLimitFor('/sponsor-signal', limits)).toBe(1000);
+    expect(bodyLimitFor('/submit-tx', limits)).toBe(1000);
   });
 
   it('el resto, el general', () => {

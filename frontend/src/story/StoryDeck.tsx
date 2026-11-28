@@ -77,8 +77,8 @@ function DeckView({ deck, index }: { deck: DeckId; index: number }) {
 
 /**
  * Cabecera: a la izquierda, volver (al principio de la intro o a la demo
- * desde el resumen); a la derecha, saltar la intro o volver a ella, el
- * repositorio y el idioma.
+ * desde el resumen); a la derecha, saltar la intro (lleva al laboratorio de
+ * datos, la portada de la web) o volver a ella, el repositorio y el idioma.
  */
 function DeckTop({ deck, index }: { deck: DeckId; index: number }) {
   const { t, lang, chooseLang } = usePreferences();
@@ -91,7 +91,7 @@ function DeckTop({ deck, index }: { deck: DeckId; index: number }) {
         {intro && index > 1 && <Link className={styles.pill} to="/intro/1">{ui.backToStart}</Link>}
       </div>
       <div className={styles.topGroup}>
-        <Link className={styles.pill} to={intro ? '/tour/1' : '/intro/1'}>{intro ? ui.skipIntro : ui.resetToIntro}</Link>
+        <Link className={styles.pill} to={intro ? '/market' : '/intro/1'}>{intro ? ui.skipIntro : ui.resetToIntro}</Link>
         <a className={`${styles.pill} ${styles.wideOnly}`} href={REPO_URL} target="_blank" rel="noreferrer">{ui.repository}</a>
         <div className={styles.langs} role="group" aria-label={t.landingLanguage}>
           {LANGS.map(l => (

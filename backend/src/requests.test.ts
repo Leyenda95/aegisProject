@@ -4,9 +4,10 @@ import { buildCondition, buildReward } from '../../contract/offer.js';
 import { buildReceipt, MAX_LINE_QTY, MAX_RECEIPT_QTY, receiptToJSON, type ReceiptJSON } from '../../contract/receipt.js';
 import { NOTHING_SHARED } from '../../contract/signal.js';
 import {
-  RequestError, MAX_RECEIPT_TIMESTAMP, MAX_STORE_PROFILE,
-  parseApplyRequest, parseAttestRequest, parseCampaignRequest, parseCouponStatusQuery, parseInsightsQuery, parseRedeemRequest,
-  parseOfferProposal, parseReceiptStatusQuery, parseRegisterStoreRequest, parseReviewRequest, parseSeedRequest, parseSignalRequest,
+  RequestError, MAX_RECEIPT_TIMESTAMP, MAX_SETUP_OFFERS, MAX_STORE_PROFILE, MAX_TX_HEX_CHARS,
+  parseApplyRequest, parseAttestRequest, parseCampaignRequest, parseCouponStatusQuery, parseCrossesQuery, parseInsightsQuery, parseRedeemRequest,
+  parseOfferProposal, parseReceiptStatusQuery, parseRegisterStoreRequest, parseRegisterStoresRequest, parseReviewRequest, parseSeedRequest, parseSignalRequest,
+  parseSetupDataRequest, parseSubmitTxRequest,
 } from './requests.js';
 
 const HEX_A = 'ab'.repeat(32);
@@ -387,6 +388,43 @@ describe('parseCouponStatusQuery', () => {
   });
 });
 
+describe('parseSubmitTxRequest', () => {
+  it('lee la transacción en hexadecimal, en mayúsculas o minúsculas', () => {
+    expect(parseSubmitTxRequest({ tx: '00ff10' }).tx).toEqual(new Uint8Array([0, 255, 16]));
+    expect(parseSubmitTxRequest({ tx: 'AbCd' }).tx).toEqual(new Uint8Array([0xab, 0xcd]));
+  });
+
+  it('admite 0x delante', () => {
+    expect(parseSubmitTxRequest({ tx: '0x00ff' }).tx).toEqual(new Uint8Array([0, 255]));
+    expect(parseSubmitTxRequest({ tx: '0X00ff' }).tx).toEqual(new Uint8Array([0, 255]));
+  });
+
+  it('admite justo el tamaño máximo y rechaza un byte más', () => {
+    expect(parseSubmitTxRequest({ tx: 'ab'.repeat(MAX_TX_HEX_CHARS / 2) }).tx).toHaveLength(MAX_TX_HEX_CHARS / 2);
+    expect(() => parseSubmitTxRequest({ tx: 'ab'.repeat(MAX_TX_HEX_CHARS / 2 + 1) })).toThrow(RequestError);
+  });
+
+  it.each<[string, unknown]>([
+    ['sin cuerpo', undefined],
+    ['una lista', ['00ff']],
+    ['sin tx', {}],
+    ['tx que no es texto', { tx: 255 }],
+    ['tx vacía', { tx: '' }],
+    ['solo 0x', { tx: '0x' }],
+    ['un número impar de caracteres', { tx: 'abc' }],
+    ['caracteres que no son hexadecimales', { tx: 'zz00' }],
+    ['espacios', { tx: '00 ff' }],
+    ['un salto de línea al final', { tx: '00f\n' }],
+  ])('rechaza %s', (_, body) => {
+    expect(() => parseSubmitTxRequest(body)).toThrow(RequestError);
+  });
+
+  it('el error no repite lo recibido', () => {
+    const tx = 'secreto-que-no-es-hex';
+    expect(() => parseSubmitTxRequest({ tx })).toThrow(new RequestError('Invalid tx'));
+  });
+});
+
 describe('parseReviewRequest', () => {
   const body = { store: HEX_A, stars: 4, receipt: RECEIPT_JSON, customerSecret: HEX_B };
 
@@ -513,6 +551,106 @@ describe('parseSeedRequest', () => {
   });
 });
 
+describe('parseSetupDataRequest', () => {
+  const SEED = Object.fromEntries([
+    'mobile', 'tablet', 'computer', 'camera', 'audio', 'gaming',
+    'shoes', 'tops', 'bottoms', 'accessories', 'outerwear',
+    'groceries', 'restaurant', 'cafes', 'fastfood', 'localshops',
+    'equipment', 'clothing', 'footwear', 'supplements',
+    'furniture', 'appliances', 'decor', 'tools', 'other',
+    'ticketsUnder20', 'tickets20to50', 'tickets50to100', 'tickets100to300', 'ticketsOver300',
+    'buysSunday', 'buysMonday', 'buysTuesday', 'buysWednesday', 'buysThursday', 'buysFriday', 'buysSaturday',
+    'age18to24', 'age25to34', 'age35to44', 'age45to54', 'age55to64', 'age65plus',
+    'avgUnder20', 'avg20to50', 'avg50to100', 'avg100to300', 'avgOver300',
+  ].map((k) => [k, 3]));
+  const OFFER = { store: 'c', condition: { subcategory: Subcategory.footwear, store: StoreRule.other }, reward: {}, discount: 10 };
+  const message = (body: unknown) => {
+    try { parseSetupDataRequest(body); } catch (err) { return err instanceof RequestError ? err.message : 'otro error'; }
+    return 'sin error';
+  };
+
+  describe('parseRegisterStoresRequest', () => {
+    it.each([undefined, null, '', {}])('sin cuerpo o sin seed (%j), solo las altas', (body) => {
+      expect(parseRegisterStoresRequest(body)).toEqual({ seed: null });
+    });
+
+    it('con seed, los contadores validados como en POST /build-tx/seed', () => {
+      expect(parseRegisterStoresRequest({ seed: SEED })).toEqual({ seed: parseSeedRequest(SEED) });
+    });
+
+    it('un seed mal formado es un error que nombra el campo y no el valor', () => {
+      expect(() => parseRegisterStoresRequest({ seed: { ...SEED, cafes: 70_000 } })).toThrow(new RequestError('Invalid cafes'));
+      expect(() => parseRegisterStoresRequest({ seed: 'contadores' })).toThrow(new RequestError('Invalid seed'));
+      expect(() => parseRegisterStoresRequest({ seed: null })).toThrow(new RequestError('Invalid seed'));
+    });
+
+    it.each([[], 'altas', 5])('rechaza un cuerpo que no es un objeto (%j)', (body) => {
+      expect(() => parseRegisterStoresRequest(body)).toThrow(RequestError);
+    });
+  });
+
+  it('lee los contadores y las ofertas, en su orden y con la forma del contrato', () => {
+    const parsed = parseSetupDataRequest({
+      seed: SEED,
+      offers: [OFFER, { store: 'b', condition: {}, reward: { subcategory: Subcategory.decor }, discount: 15, expiry: '1800000000000' }],
+    });
+    expect(parsed.seed).toEqual(parseSeedRequest(SEED));
+    expect(parsed.offers).toEqual([
+      {
+        store: 'c', condition: buildCondition({ subcategory: Subcategory.footwear, store: StoreRule.other }),
+        reward: buildReward(), discount: 10n, expiry: 0n,
+      },
+      { store: 'b', condition: buildCondition(), reward: buildReward({ subcategory: Subcategory.decor }), discount: 15n, expiry: 1_800_000_000_000n },
+    ]);
+  });
+
+  it('sin ofertas, o con la lista vacía, solo van los contadores', () => {
+    expect(parseSetupDataRequest({ seed: SEED }).offers).toEqual([]);
+    expect(parseSetupDataRequest({ seed: SEED, offers: [] }).offers).toEqual([]);
+  });
+
+  it('el sponsor de una oferta no sale: esta transacción la paga la wallet', () => {
+    const [offer] = parseSetupDataRequest({ seed: SEED, offers: [{ ...OFFER, sponsor: true }] }).offers;
+    expect(offer).not.toHaveProperty('sponsor');
+  });
+
+  it('admite justo el máximo de ofertas y rechaza una más', () => {
+    expect(parseSetupDataRequest({ seed: SEED, offers: new Array(MAX_SETUP_OFFERS).fill(OFFER) }).offers).toHaveLength(MAX_SETUP_OFFERS);
+    expect(message({ seed: SEED, offers: new Array(MAX_SETUP_OFFERS + 1).fill(OFFER) })).toBe('Invalid offers');
+  });
+
+  it('valida los contadores como POST /build-tx/seed', () => {
+    expect(message({ offers: [OFFER] })).toBe('Invalid seed');
+    expect(message({ seed: [], offers: [OFFER] })).toBe('Invalid seed');
+    expect(message({ seed: { ...SEED, cafes: 1.5 } })).toBe('Invalid cafes');
+    expect(message({ seed: { ...SEED, shoes: 40_000, tops: 30_000 } })).toBe('Invalid fashion: total over 65535');
+  });
+
+  it('los contadores sueltos en el cuerpo, como en POST /build-tx/seed, no valen', () => {
+    expect(message({ ...SEED, offers: [OFFER] })).toBe('Invalid seed');
+  });
+
+  it.each<[string, unknown]>([
+    ['un objeto', { 0: OFFER }],
+    ['un texto', 'ofertas'],
+    ['un número', 6],
+  ])('rechaza unas ofertas que son %s y no una lista', (_name, offers) => {
+    expect(message({ seed: SEED, offers })).toBe('Invalid offers');
+  });
+
+  it('el error de una oferta dice cuál es y qué campo falla, nunca el valor', () => {
+    expect(message({ seed: SEED, offers: [OFFER, { ...OFFER, discount: 101 }] })).toBe('offers[1]: Invalid discount');
+    expect(message({ seed: SEED, offers: [{ ...OFFER, store: 'tienda-secreta' }] })).toBe('offers[0]: Invalid store');
+    expect(message({ seed: SEED, offers: [OFFER, OFFER, { ...OFFER, condition: { subcategory: 99 } }] }))
+      .toBe('offers[2]: Invalid condition: subcategory');
+    expect(message({ seed: SEED, offers: [OFFER, 7] })).toBe('offers[1]: Invalid offer');
+  });
+
+  it.each([null, [], 'datos', undefined])('rechaza un cuerpo que no es un objeto (%j)', (body) => {
+    expect(() => parseSetupDataRequest(body)).toThrow(RequestError);
+  });
+});
+
 describe('parseInsightsQuery', () => {
   const q = (query: string) => parseInsightsQuery(new URLSearchParams(query));
 
@@ -539,5 +677,38 @@ describe('parseInsightsQuery', () => {
     const shoe = '\u{1F45F}';
     const store = q(`store=${encodeURIComponent(shoe.repeat(MAX_STORE_PROFILE + 5))}`).store!;
     expect(store).toBe(shoe.repeat(MAX_STORE_PROFILE));
+  });
+});
+
+describe('parseCrossesQuery', () => {
+  const q = (query: string) => parseCrossesQuery(new URLSearchParams(query));
+
+  it('el periodo por defecto es 7d y b y cat son opcionales', () => {
+    expect(q('a=age')).toEqual({ range: '7d', a: 'age', b: null, category: null });
+  });
+
+  it('acepta un cruce, un periodo y una categoría', () => {
+    expect(q('range=90d&a=sub&b=age&cat=signalsFashion')).toEqual({ range: '90d', a: 'sub', b: 'age', category: 'signalsFashion' });
+    expect(q('a=cat&b=amount&cat=signalsFashion').category).toBe('signalsFashion');
+  });
+
+  it('rechaza a ausente o inválida, nombrando el campo sin repetir el valor', () => {
+    expect(() => q('')).toThrow(/^Invalid a$/);
+    expect(() => q('a=secreto')).toThrow(/^Invalid a$/);
+  });
+
+  it('rechaza un periodo inválido sin repetirlo', () => {
+    expect(() => q('a=age&range=1y')).toThrow(/^Invalid range$/);
+  });
+
+  it('rechaza b igual a a, b inválida y producto por producto', () => {
+    expect(() => q('a=age&b=age')).toThrow(/^Invalid b$/);
+    expect(() => q('a=age&b=secreto')).toThrow(/^Invalid b$/);
+    expect(() => q('a=cat&b=sub')).toThrow(/^Invalid b$/);
+    expect(() => q('a=sub&b=cat')).toThrow(/^Invalid b$/);
+  });
+
+  it('rechaza una categoría inválida sin repetirla', () => {
+    expect(() => q('a=age&cat=signalsMobile')).toThrow(/^Invalid cat$/);
   });
 });

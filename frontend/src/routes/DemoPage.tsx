@@ -20,6 +20,7 @@ import type { DeckId } from '../story/deck.ts';
 import { TourStepContext, useTourFocus, useTourStep } from '../story/tourFocus.ts';
 import { cartGoal, saleStart, type TourFacts } from '../story/tour.ts';
 import { useGuidedTour, useTourRoute, type GuidedTour } from '../story/useGuidedTour.ts';
+import { useDemoIntent } from '../hooks/useDemoIntent.ts';
 import styles from './DemoPage.module.css';
 
 type Tab = 'store' | 'user';
@@ -74,6 +75,13 @@ export default function DemoPage({ scene }: { scene: DemoScene }) {
     if (tour) setSoldInTour(true);
   }, [flow.sealedNonce]);
 
+  // Desde el catálogo de ofertas del Mercado se llega con un destino: la
+  // pestaña Ofertas del móvil (la abre UserPhone) o el formulario de crear
+  // una oferta (lo abre StoreView). Aquí, la columna que toca cuando la caja
+  // y el móvil no caben juntos, y el móvil a la vista.
+  useDemoIntent('offers', () => { setTab('user'); window.scrollTo({ top: 0 }); });
+  useDemoIntent('createOffer', () => setTab('store'));
+
   // En el último paso del tour ya salen las pestañas y la línea de progreso: desde ahí se sigue por libre.
   const tourDone = tour !== null && tour.index === tour.total;
 
@@ -93,13 +101,16 @@ export default function DemoPage({ scene }: { scene: DemoScene }) {
       <TourStepContext value={tour?.step ?? null}>
         <SceneLayer scene={scene} tour={tour} facts={facts} />
 
-        <StatsRibbon
-          state={state}
-          lang={lang}
-          breakdownOpen={breakdownOpen}
-          onToggleBreakdown={() => setBreakdownOpen(o => !o)}
-        />
-        {breakdownOpen && (
+        {/* La cinta de cifras va con la demo; el laboratorio ya tiene las suyas. */}
+        {!market && (
+          <StatsRibbon
+            state={state}
+            lang={lang}
+            breakdownOpen={breakdownOpen}
+            onToggleBreakdown={() => setBreakdownOpen(o => !o)}
+          />
+        )}
+        {!market && breakdownOpen && (
           <div className={styles.breakdown}>
             <div className={styles.breakdownInner}>
               <SignalsBreakdown state={state} lang={lang} />
@@ -168,7 +179,8 @@ function SceneContent({ scene, tour, facts }: { scene: DemoScene; tour: GuidedTo
 }
 
 /**
- * Pestañas de la demo libre. En escritorio, "Demo" enseña la caja y el móvil
+ * Pestañas de la demo libre: primero el Mercado (el laboratorio de datos),
+ * luego la demo. En escritorio, "Demo" enseña la caja y el móvil
  * a la vez; en tableta y móvil, cada uno tiene su pestaña (ver .wideOnly y
  * .narrowOnly). Al lado, la entrada al tour guiado.
  */
@@ -178,6 +190,9 @@ function DemoTabs({ market, tab, onTab }: { market: boolean; tab: Tab; onTab: (t
   return (
     <div className={styles.tabsWrap}>
       <div className={styles.tabs}>
+        <button className={styles.tab} onClick={() => navigate('/market')} aria-pressed={market}>
+          {t.tabMarket}
+        </button>
         <button className={cx(styles.tab, styles.wideOnly)} onClick={() => onTab(tab)} aria-pressed={!market}>
           {t.tabDemo}
         </button>
@@ -186,9 +201,6 @@ function DemoTabs({ market, tab, onTab }: { market: boolean; tab: Tab; onTab: (t
             {id === 'store' ? t.tabStore : t.tabUser}
           </button>
         ))}
-        <button className={styles.tab} onClick={() => navigate('/market')} aria-pressed={market}>
-          {t.tabMarket}
-        </button>
       </div>
       <Link className={styles.tourLink} to="/tour/1">{t.story.ui.switchToTour}</Link>
     </div>

@@ -8,6 +8,7 @@ import type { ReceiptJSON } from '../lace.ts';
 import type { VaultEntry } from '../vault.ts';
 import { T } from '../i18n.ts';
 import { cx } from '../cx.ts';
+import { useDemoIntent } from '../hooks/useDemoIntent.ts';
 import { useTourFocus } from '../story/tourFocus.ts';
 import styles from './UserPhone.module.css';
 import VerifiedMark from './VerifiedMark.tsx';
@@ -119,6 +120,9 @@ export default function UserPhone({
   useEffect(() => {
     if (showOffers) chooseTab('offers');
   }, [showOffers]);
+
+  // Lo mismo al llegar desde el catálogo de ofertas del Mercado, a aplicar o a enseñar un cupón.
+  useDemoIntent('offers', () => chooseTab('offers'));
 
   function chooseTab(next: Tab) {
     setTab(next);

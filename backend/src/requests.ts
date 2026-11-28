@@ -16,7 +16,7 @@ import {
 } from '../../contract/offer.js';
 import { MAX_LINE_QTY, MAX_RECEIPT_LINES, MAX_RECEIPT_QTY, receiptFromJSON, type ReceiptLineInput } from '../../contract/receipt.js';
 import { NOTHING_SHARED, signalArgsFromJSON, type SignalArgs } from '../../contract/signal.js';
-import { isStoreId, type SeedData, type StoreId } from './contract.js';
+import { isStoreId, type SeedData, type SetupOffer, type StoreId } from './contract.js';
 
 /** Petición mal formada: la API responde 400 con este mensaje. */
 export class RequestError extends Error {}
@@ -284,6 +284,28 @@ export function parseCouponStatusQuery(params: URLSearchParams): { campaignId: b
   };
 }
 
+/**
+ * Lo más largo que puede ser, en hexadecimal, la transacción de POST
+ * /submit-tx: 1 MiB de texto, o sea 512 KiB de transacción. Una llamada al
+ * contrato ronda los 16 KB en hexadecimal y el despliegue no llega a 100.
+ */
+export const MAX_TX_HEX_CHARS = 1024 * 1024;
+
+/**
+ * POST /submit-tx: la transacción que la wallet ya pagó y selló, en
+ * hexadecimal (con o sin 0x delante). Devuelve sus bytes; que sea de verdad
+ * una transacción lo comprueba quien la envía (ver submitTx.ts).
+ */
+export function parseSubmitTxRequest(body: unknown): { tx: Uint8Array } {
+  const raw = objectOf(body, 'body')['tx'];
+  if (typeof raw !== 'string') return fail('Invalid tx');
+  const hex = /^0x/i.test(raw) ? raw.slice(2) : raw;
+  // El tamaño se mira antes que el contenido, para no recorrer un texto enorme.
+  if (hex.length === 0 || hex.length > MAX_TX_HEX_CHARS || hex.length % 2 !== 0) return fail('Invalid tx');
+  if (!/^[0-9a-f]+$/i.test(hex)) return fail('Invalid tx');
+  return { tx: new Uint8Array(Buffer.from(hex, 'hex')) };
+}
+
 /** Caracteres del perfil de la tienda que llegan al agente: lo que pasa de ahí se corta. */
 export const MAX_STORE_PROFILE = 200;
 
@@ -298,6 +320,35 @@ export function parseInsightsQuery(params: URLSearchParams): { lang: 'en' | 'es'
   // Por puntos de código, para no partir un emoji o un carácter fuera del plano básico.
   const store = Array.from((params.get('store') ?? '').trim()).slice(0, MAX_STORE_PROFILE).join('').trim();
   return { lang, store: store || undefined };
+}
+
+const CROSS_DIMENSIONS = ['cat', 'sub', 'amount', 'weekday', 'age', 'avg'] as const;
+const CROSS_RANGES = ['7d', '30d', '90d', '365d'] as const;
+const CROSS_CATEGORIES = ['signalsElectronics', 'signalsFashion', 'signalsFood', 'signalsSports', 'signalsHome', 'signalsOther'] as const;
+
+/**
+ * GET /crosses?range=&a=&b=&cat=: periodo (por defecto 7d), dimensión de
+ * las filas (obligatoria), la de las columnas (opcional, distinta y que no
+ * sea otro producto: categoría y subcategoría no se cruzan) y la categoría
+ * del filtro, por el nombre de su contador (opcional).
+ */
+export function parseCrossesQuery(params: URLSearchParams): {
+  range: typeof CROSS_RANGES[number];
+  a: typeof CROSS_DIMENSIONS[number];
+  b: typeof CROSS_DIMENSIONS[number] | null;
+  category: typeof CROSS_CATEGORIES[number] | null;
+} {
+  const oneOf = <T extends string>(list: readonly T[], value: string | null, name: string): T => {
+    if (value === null || !(list as readonly string[]).includes(value)) fail(`Invalid ${name}`);
+    return value as T;
+  };
+  const range = oneOf(CROSS_RANGES, params.get('range') ?? '7d', 'range');
+  const a = oneOf(CROSS_DIMENSIONS, params.get('a'), 'a');
+  const b = params.get('b') ? oneOf(CROSS_DIMENSIONS, params.get('b'), 'b') : null;
+  const product = (d: string) => d === 'cat' || d === 'sub';
+  if (b !== null && (b === a || (product(a) && product(b)))) fail('Invalid b');
+  const category = params.get('cat') ? oneOf(CROSS_CATEGORIES, params.get('cat'), 'cat') : null;
+  return { range, a, b, category };
 }
 
 /** POST /build-tx/review: reseña de una tienda (por su clave pública) con el crédito de una compra en ella. */
@@ -357,6 +408,48 @@ export function parseSeedRequest(body: unknown): SeedData {
   if (total > MAX_UINT16) fail(`Invalid total: over ${MAX_UINT16}`);
   for (const name of SEED_SHARED) data[name] = integer(fields[name], 0, MAX_UINT16, name);
   return data;
+}
+
+/**
+ * POST /register-stores: el cuerpo puede faltar o venir vacío. Con `seed`
+ * (los campos de POST /build-tx/seed), los contadores de partida van en la
+ * misma transacción que las altas (ver buildRegisterStoresTx).
+ */
+export function parseRegisterStoresRequest(body: unknown): { seed: SeedData | null } {
+  if (body === undefined || body === null || body === '') return { seed: null };
+  const raw = objectOf(body, 'body')['seed'];
+  return { seed: raw === undefined ? null : parseSeedRequest(objectOf(raw, 'seed')) };
+}
+
+/**
+ * Ofertas que caben en POST /build-tx/setup-data. Cada una es una prueba más
+ * en la misma petición y una llamada más en la misma transacción; las de
+ * muestra son 6.
+ */
+export const MAX_SETUP_OFFERS = 10;
+
+/**
+ * POST /build-tx/setup-data: los datos de partida de la demo, que van en una
+ * sola transacción. `seed` son los campos de POST /build-tx/seed y `offers`,
+ * una lista (puede faltar o venir vacía) de ofertas como las de POST
+ * /campaigns; su `sponsor` no cuenta, esta transacción la paga la wallet.
+ * El error de una oferta dice cuál es por su posición.
+ */
+export function parseSetupDataRequest(body: unknown): { seed: SeedData; offers: SetupOffer[] } {
+  const fields = objectOf(body, 'body');
+  const seed = parseSeedRequest(objectOf(fields['seed'], 'seed'));
+  const rawOffers = fields['offers'] ?? [];
+  if (!Array.isArray(rawOffers) || rawOffers.length > MAX_SETUP_OFFERS) return fail('Invalid offers');
+  const offers = rawOffers.map((raw, i): SetupOffer => {
+    try {
+      const { sponsor: _sponsor, ...offer } = parseCampaignRequest(objectOf(raw, 'offer'));
+      return offer;
+    } catch (err) {
+      if (err instanceof RequestError) return fail(`offers[${i}]: ${err.message}`);
+      throw err;
+    }
+  });
+  return { seed, offers };
 }
 
 /** Descuento que puede proponer el agente: ni simbólico ni ruinoso para una tienda pequeña. */

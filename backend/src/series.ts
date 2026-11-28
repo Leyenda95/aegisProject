@@ -156,7 +156,31 @@ export type History = {
    * comparación saldría falseada.
    */
   demo: { current: string; previous: string | null };
+  /**
+   * Unidades acumuladas de cada contador de categoría y subcategoría desde
+   * `from`, en los mismos instantes que `current` (y en el periodo anterior,
+   * en los de `previous`): la serie en el tiempo de cada fila del mercado.
+   */
+  counters: { current: Partial<Record<ProductField, number[]>>; previous: Partial<Record<ProductField, number[]>> | null };
 };
+
+/** Contadores de categoría y de subcategoría: los que tienen serie propia en History.counters. */
+export const PRODUCT_FIELDS = COUNTER_FIELDS.filter((f) => f.startsWith('signals')) as ProductField[];
+export type ProductField = Extract<CounterField, `signals${string}`>;
+
+/**
+ * La serie acumulada de cada contador de producto, punto a punto, desde la
+ * base `start`. Solo los que suben en algún momento: los que se quedan a
+ * cero no viajan.
+ */
+function counterSeries(states: readonly AegisState[], start: AegisState): Partial<Record<ProductField, number[]>> {
+  const out: Partial<Record<ProductField, number[]>> = {};
+  for (const f of PRODUCT_FIELDS) {
+    const values = states.map((st) => Number(st[f] - start[f]));
+    if (values.some((v) => v !== 0)) out[f] = values;
+  }
+  return out;
+}
 
 /**
  * Serie de un periodo para las gráficas: las señales acumuladas desde que
@@ -180,6 +204,7 @@ export function buildHistory(snapshots: readonly Snapshot[], range: TimeRange, n
   const total = (t: number) => stateAt(snapshots, t).totalSignals;
   const base = total(from);
   const current = times.map((t): [number, number] => [t, Number(total(t) - base)]);
+  const statesNow = times.map((t) => stateAt(snapshots, t));
 
   // El periodo anterior acaba donde empieza este. El último punto de este (ahora)
   // cae un poco más allá de un periodo entero, y ahí el anterior ya no sube.
@@ -191,6 +216,7 @@ export function buildHistory(snapshots: readonly Snapshot[], range: TimeRange, n
     : null;
 
   const atFrom = stateAt(snapshots, from);
+  const statesBefore = hasPrevious ? times.map((t) => stateAt(snapshots, Math.min(t - span, from))) : null;
   return {
     range,
     from,
@@ -206,6 +232,10 @@ export function buildHistory(snapshots: readonly Snapshot[], range: TimeRange, n
     demo: {
       current: seededBetween(snapshots, from, now),
       previous: hasPrevious ? seededBetween(snapshots, prevFrom, from) : null,
+    },
+    counters: {
+      current: counterSeries(statesNow, atFrom),
+      previous: statesBefore ? counterSeries(statesBefore, stateAt(snapshots, prevFrom)) : null,
     },
   };
 }
@@ -379,6 +409,8 @@ export type DatePeriod = {
   total: string;
   /** Unidades de cada día, de firstDay a lastDay, todas las subcategorías juntas. */
   daily: number[];
+  /** Lo mismo por subcategoría, con el nombre de su contador; solo las que tienen alguna. */
+  dailyBySub: Partial<Record<SubcategoryField, number[]>>;
 };
 
 export type PurchaseDates = {
@@ -392,20 +424,28 @@ export type PurchaseDates = {
 /** Suma las unidades de los días de compra de `firstDay` a `lastDay`, ambos incluidos. */
 export function sumDays(days: DayUnits, firstDay: number, lastDay: number): DatePeriod {
   const bySub = SUBCATEGORY_FIELDS.map(() => 0n);
+  const perDay = SUBCATEGORY_FIELDS.map((): number[] => []);
   const daily: number[] = [];
   for (let d = firstDay; d <= lastDay; d++) {
     const row = days.get(d);
     let dayTotal = 0n;
-    row?.forEach((u, i) => { bySub[i]! += u; dayTotal += u; });
+    SUBCATEGORY_FIELDS.forEach((_, i) => {
+      const u = row?.[i] ?? 0n;
+      bySub[i]! += u;
+      dayTotal += u;
+      perDay[i]!.push(Number(u));
+    });
     daily.push(Number(dayTotal));
   }
+  const dailyBySub: Partial<Record<SubcategoryField, number[]>> = {};
+  perDay.forEach((values, i) => { if (bySub[i] !== 0n) dailyBySub[SUBCATEGORY_FIELDS[i]!] = values; });
   const units: Partial<Record<SubcategoryField, string>> = {};
   let total = 0n;
   bySub.forEach((u, i) => {
     if (u !== 0n) units[SUBCATEGORY_FIELDS[i]!] = u.toString();
     total += u;
   });
-  return { firstDay, lastDay, units, total: total.toString(), daily };
+  return { firstDay, lastDay, units, total: total.toString(), daily, dailyBySub };
 }
 
 /**

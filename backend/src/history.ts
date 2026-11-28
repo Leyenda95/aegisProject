@@ -25,7 +25,7 @@ import { createClient } from 'graphql-ws';
 import WebSocket from 'ws';
 import { ContractState, type ContractAddress } from '@midnight-ntwrk/compact-runtime';
 import { ledger } from '../../contract/managed/aegis/contract/index.js';
-import { unitsByDayEntries, type AegisState } from './contract.js';
+import { ledgerCounts, unitsByDayEntries, type AegisState, type LedgerCounts } from './contract.js';
 import type { NetworkConfig } from './config.js';
 import {
   COUNTER_FIELDS, DAY_MS, HOUR_MS, RANGE_DAYS,
@@ -33,6 +33,7 @@ import {
   recentChanges, seededAfter, serializeSnapshots, toCounts,
   type Change, type Counts, type DayUnits, type History, type PurchaseDates, type Snapshot, type TimeRange,
 } from './series.js';
+import { crossTable, mergeRecords, parseRecords, serializeRecords, signalRecordOf, type CrossQuery, type CrossTable, type SignalRecord } from './crosses.js';
 
 export { COUNTER_FIELDS };
 export type { PurchaseDates, TimeRange };
@@ -48,6 +49,8 @@ const RECENT_LIMIT = 20;
 // /data, ver el Dockerfile), como la dirección del contrato.
 // Rama experimental: su propio historial, separado del de main.
 const HISTORY_FILE = `.history-${process.env['MIDNIGHT_NETWORK'] ?? 'local'}-experimental.json`;
+// Los cruces señal a señal (ver crosses.ts), en su propio fichero.
+const CROSSES_FILE = `.crosses-${process.env['MIDNIGHT_NETWORK'] ?? 'local'}-experimental.json`;
 const SAVE_EVERY_MS = 60_000;
 // Lo de hace más de dos días se guarda compactado por horas (ver compactSnapshots).
 const KEEP_EXACT_MS = 2 * DAY_MS;
@@ -57,6 +60,9 @@ export function parseRange(value: string | null): TimeRange {
 }
 
 let snapshots: Snapshot[] = [];
+// Lo que se sabe de cada señal (ver crosses.ts), apuntado al llegar su transacción.
+let records: SignalRecord[] = [];
+let newRecords: SignalRecord[] = [];
 // Al reconectar, graphql-ws vuelve a pedir la suscripción con la misma
 // variable de inicio, así que pueden repetirse transacciones ya recibidas.
 let seen = new Set<string>();
@@ -70,7 +76,7 @@ let trackedAddress: string | null = null;
 let lastStateHex: string | null = null;
 // days null: ese estado no se pudo leer. Se recuerda también, para no volver
 // a deshacerlo (ni a avisar en el log) con cada GET /history.
-let dayUnitsCache: { stateHex: string; today: number; days: DayUnits | null } | null = null;
+let dayUnitsCache: { stateHex: string; today: number; days: DayUnits | null; counts: LedgerCounts | null } | null = null;
 // La lectura en curso del estado actual al indexer (ver ensureLastState).
 let lastStateFetch: Promise<void> | null = null;
 let disposeClient: (() => void) | null = null;
@@ -208,6 +214,30 @@ function saveSnapshots(contractAddress: string): void {
   } catch (err) {
     console.error(`[history] cannot save ${HISTORY_FILE}:`, err);
   }
+  flushRecords();
+  try {
+    writeFileSync(`${CROSSES_FILE}.tmp`, serializeRecords(contractAddress, records));
+    renameSync(`${CROSSES_FILE}.tmp`, CROSSES_FILE);
+  } catch (err) {
+    console.error(`[history] cannot save ${CROSSES_FILE}:`, err);
+  }
+}
+
+/** Junta las señales apuntadas desde la última vez (sin repetidas) con las de antes. */
+function flushRecords(): void {
+  if (newRecords.length === 0) return;
+  records = mergeRecords(records, newRecords, Date.now());
+  newRecords = [];
+}
+
+/** Las señales apuntadas de este contrato que se guardaron; vacío si no hay fichero o es de otro. */
+function loadRecords(contractAddress: string): SignalRecord[] {
+  try {
+    return parseRecords(readFileSync(CROSSES_FILE, 'utf8'), contractAddress);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') console.error(`[history] cannot read ${CROSSES_FILE}:`, err);
+    return [];
+  }
 }
 
 /** Guarda como mucho una vez por minuto, también mientras se carga el historial. */
@@ -334,6 +364,8 @@ export function trackContractHistory(
   saveTimer = null;
   trackedAddress = contractAddress;
   snapshots = loadSnapshots(contractAddress);
+  records = loadRecords(contractAddress);
+  newRecords = [];
   lastStateHex = null;
   dayUnitsCache = null;
   lastStateFetch = null;
@@ -358,6 +390,14 @@ export function trackContractHistory(
       const { state, transaction: { block } } = pending;
       const counters = readCounters(state);
       lastStateHex = state;
+      // Si se sabe qué hizo esta transacción sola (la anterior es la justo
+      // anterior en la cadena), se apunta la señal para los cruces.
+      const prev = snapshots.at(-1);
+      if (!dropped && prev) {
+        const id = `${block.height}:${createHash('sha256').update(state).digest('hex').slice(0, 16)}`;
+        const record = signalRecordOf(id, block.timestamp, counters, prev.state);
+        if (record) newRecords.push(record);
+      }
       const snapshot: Snapshot = {
         height: block.height,
         timestamp: block.timestamp,
@@ -397,8 +437,14 @@ export function trackContractHistory(
     // pide desde el bloque siguiente al último recibido, para no duplicar.
     const client = createClient({ url: indexer.indexerWS, webSocketImpl: WebSocket, retryAttempts: Infinity, lazy: false });
     disposeClient = () => { void client.dispose(); };
+    let resubscribing = false;
     const subscribe = () => {
       if (trackedAddress !== contractAddress) return;
+      // Al volver a suscribirse se sigue desde el bloque siguiente al último
+      // guardado: si ese bloque tenía más transacciones, la siguiente ya no es
+      // la justo posterior (no se apunta como señal sola para los cruces).
+      if (resubscribing && snapshots.length > 0) dropped = true;
+      resubscribing = true;
       const last = snapshots.at(-1);
       client.subscribe<ActionMessage>(
         { query: SUBSCRIPTION, variables: { address: contractAddress, offset: { height: last ? last.height + 1 : 0 } } },
@@ -468,24 +514,31 @@ export function latestCounters(contractAddress: string): AegisState | null {
  * solo cuando cambia el estado o el día, no con cada transacción: deshacer
  * el estado entero para cada una frenaría la carga del historial.
  */
-function currentDayUnits(now: number): DayUnits | null {
-  if (!lastStateHex) return null;
+function currentDayUnits(now: number): { days: DayUnits | null; counts: LedgerCounts | null } {
+  if (!lastStateHex) return { days: null, counts: null };
   const today = purchaseDayOf(now);
-  if (dayUnitsCache?.stateHex === lastStateHex && (dayUnitsCache.today === today || !dayUnitsCache.days)) return dayUnitsCache.days;
+  if (dayUnitsCache?.stateHex === lastStateHex && (dayUnitsCache.today === today || !dayUnitsCache.days)) return dayUnitsCache;
   const toFree: unknown[] = [];
   try {
     const contractState = ContractState.deserialize(new Uint8Array(Buffer.from(lastStateHex, 'hex')));
     toFree.push(contractState);
     const data = contractState.data;
     toFree.push(data);
+    // Los recuentos (señales publicadas, cupones...) salen del mismo estado ya deshecho.
+    let counts: LedgerCounts | null = null;
+    try {
+      counts = ledgerCounts(ledger(data));
+    } catch (err) {
+      console.error('[history] cannot read the ledger counts:', err instanceof Error ? err.message : err);
+    }
     const days = dayUnitsFrom(unitsByDayEntries(data), today);
-    dayUnitsCache = { stateHex: lastStateHex, today, days };
-    return days;
+    dayUnitsCache = { stateHex: lastStateHex, today, days, counts };
+    return dayUnitsCache;
   } catch (err) {
     // Un contrato recompilado con otro orden de campos: mejor sin fechas que sin historial.
     console.error('[history] cannot read unitsByDay:', err instanceof Error ? err.message : err);
-    dayUnitsCache = { stateHex: lastStateHex, today, days: null };
-    return null;
+    dayUnitsCache = { stateHex: lastStateHex, today, days: null, counts: null };
+    return dayUnitsCache;
   } finally {
     for (const o of toFree) (o as { free?: () => void }).free?.();
   }
@@ -546,8 +599,13 @@ export async function readPeriodStates(
   };
 }
 
-/** GET /history: la serie del periodo y, aparte, lo comprado por fecha de compra. */
-export type HistoryResponse = History & { dates: PurchaseDates | null };
+/**
+ * GET /history: la serie del periodo y, aparte, lo comprado por fecha de
+ * compra y los recuentos del estado actual (null si no se pudieron leer).
+ * Los recuentos van aquí y no en /state porque el directo (/events)
+ * sustituye el estado del navegador con solo los contadores.
+ */
+export type HistoryResponse = History & { dates: PurchaseDates | null; ledger: LedgerCounts | null };
 
 /**
  * Serie del periodo para las gráficas (ver buildHistory) y las unidades por
@@ -563,6 +621,26 @@ export async function readHistory(
   if (!await waitForHistory(indexer, contractAddress, waitMs)) return null;
   await ensureLastState(indexer.indexer, contractAddress);
   const now = Date.now();
-  const days = currentDayUnits(now);
-  return { ...buildHistory(snapshots, range, now), dates: days ? purchaseDates(days, range, now) : null };
+  const { days, counts } = currentDayUnits(now);
+  return { ...buildHistory(snapshots, range, now), dates: days ? purchaseDates(days, range, now) : null, ledger: counts };
+}
+
+/**
+ * GET /crosses: el cruce de dos dimensiones (o el reparto de una) en el
+ * periodo, contado señal a señal (ver crosses.ts), o null si el historial
+ * aún se carga.
+ */
+export async function readCrosses(
+  indexer: Pick<NetworkConfig, 'indexer' | 'indexerWS'>,
+  contractAddress: ContractAddress,
+  query: CrossQuery,
+  waitMs: number,
+): Promise<CrossTable | null> {
+  if (!await waitForHistory(indexer, contractAddress, waitMs)) return null;
+  flushRecords();
+  const now = Date.now();
+  // El principio, en un día entero (UTC): así una señal no entra ni sale del
+  // periodo en un instante exacto que permita aislarla comparando respuestas.
+  const from = Math.floor((now - RANGE_DAYS[query.range] * DAY_MS) / DAY_MS) * DAY_MS;
+  return crossTable(records, query, from, now);
 }

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { deployViaLace, registerStoreViaLace, seedViaLace } from '../lace.ts';
+import { deployViaLace, loadDataViaLace, registerStoreViaLace } from '../lace.ts';
 import { missingSampleOffers, sampleOffers } from '../sampleOffers.ts';
 import { setupTokenFromHash } from '../setupToken.ts';
-import { createCampaign, getCampaigns, getStores } from '../rewards.ts';
+import { getCampaigns, getStores } from '../rewards.ts';
 import { cx } from '../cx.ts';
 import { usePreferences } from '../app/PreferencesProvider.tsx';
 import { useWallet } from '../app/WalletProvider.tsx';
@@ -30,7 +30,8 @@ function briefError(label: string, e: unknown): string {
  * Alta de la demo cuando se ejecuta en local con un contrato propio: conectar
  * la wallet, desplegar el contrato, registrar las tiendas de demo y cargar
  * datos de partida: los contadores y unas ofertas de muestra. Cada paso es
- * una o varias transacciones que firma la wallet.
+ * una sola transacción que firma la wallet (hay wallets que solo admiten una
+ * pendiente a la vez).
  */
 export default function SetupPage() {
   const { t, lang } = usePreferences();
@@ -43,7 +44,10 @@ export default function SetupPage() {
   const [seeded, setSeeded] = useState(false);
   // Token de configuración del backend: llega en /setup#token=..., se queda
   // en memoria y se quita de la barra de direcciones (ver setupToken.ts).
-  const [setupToken] = useState(() => setupTokenFromHash(window.location.hash));
+  // En local (`npm run dev`) también vale el de frontend/.env.local
+  // (VITE_SETUP_TOKEN, el mismo que backend/.env): así basta con abrir /setup.
+  const [setupToken] = useState(() => setupTokenFromHash(window.location.hash)
+    ?? (import.meta.env.DEV ? import.meta.env.VITE_SETUP_TOKEN ?? null : null));
   useEffect(() => {
     if (window.location.hash) history.replaceState(history.state, '', window.location.pathname + window.location.search);
   }, []);
@@ -102,14 +106,17 @@ export default function SetupPage() {
       key: 'data', title: t.setupData, hint: t.setupDataHint, ready: done.wallet && done.contract && done.store,
       label: running === 'data' ? t.seeding : t.seedData,
       onClick: () => void run('data', async () => {
-        // seed suma a los contadores: al retomar una carga a medias no se repite.
-        if (!countersSeeded) await seedViaLace(wallet!, contractAddress!, lang, setupToken, () => setConfirming(t.confirmSeeding));
-        // Si una carga anterior se quedó a medias, publica solo las ofertas que faltan.
-        // Con el token: las tiendas c, d y e lo piden, y con él a y b no gastan el cupo por IP.
+        // Todo en una transacción: las ofertas de muestra que falten (si una
+        // carga anterior se quedó a medias, solo esas) y los contadores, que
+        // el backend añade si el contrato aún no los tiene (seed suma: no se
+        // repite; normalmente ya entraron con el alta de las tiendas).
+        const offers = sampleOffers(Date.now());
         const [published, storeList] = await Promise.all([getCampaigns(), getStores()]);
-        for (const offer of missingSampleOffers(sampleOffers(Date.now()), published, storeList)) {
-          await createCampaign(wallet!, offer, lang, () => setConfirming(t.confirmSeeding), setupToken);
-        }
+        await loadDataViaLace(
+          wallet!, contractAddress!, missingSampleOffers(offers, published, storeList), lang, setupToken,
+          async () => missingSampleOffers(offers, await getCampaigns(), storeList).length === 0,
+          () => setConfirming(t.confirmSeeding),
+        );
         setSeeded(true);
       }),
     },

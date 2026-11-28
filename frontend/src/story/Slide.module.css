@@ -112,7 +112,23 @@
 
 .art { width: 100%; }
 
-.ctaRow { margin-top: 28px; }
+.ctaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-top: 28px;
+}
+
+/* Ir por libre al laboratorio de datos: al lado del botón, como un enlace. */
+.ctaSecondary {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--l-ink-soft);
+  text-underline-offset: 3px;
+}
+
+.ctaSecondary:hover { color: var(--l-ink); }
 
 .cta {
   display: inline-flex;

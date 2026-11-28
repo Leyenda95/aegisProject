@@ -1,6 +1,6 @@
 // Hash de una transacción ya sellada (firmada, probada y con binding), la
-// que devuelve la wallet en balanceUnsealedTransaction y luego envía tal
-// cual con submitTransaction. Es el hash que guarda el indexer y que busca
+// que devuelve la wallet en balanceUnsealedTransaction y luego se envía tal
+// cual (ver laceBalanceAndSubmit en lace.ts). Es el hash que guarda el indexer y que busca
 // el explorador (32 bytes, 64 hex); no confundir con identifiers(), que son
 // de 33 bytes y el explorador no los encuentra.
 //

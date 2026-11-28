@@ -24,10 +24,11 @@ export function sealedPart(receipt: ReceiptJSON): SealedReceipt {
   return { store, lines, timestamp, nonce };
 }
 
+// Lo que se usa de la wallet. Su submitTransaction no: envía por el nodo que
+// trae configurado, y el oficial de preprod ya no existe (ver submitViaBackend).
 export type ConnectedAPI = {
   getUnshieldedAddress: () => Promise<{ unshieldedAddress: string }>;
   balanceUnsealedTransaction: (txHex: string) => Promise<{ tx: string }>;
-  submitTransaction: (txHex: string) => Promise<void>;
 };
 
 // PermissionRejected/Rejected son decisiones reales del usuario en el popup
@@ -96,12 +97,6 @@ export async function connectWallet(walletKey: string, networkId: string): Promi
   return withWalletUnavailableRetry(() => api.connect(networkId));
 }
 
-/**
- * La wallet paga, firma y sella la transacción y la envía tal cual.
- * Devuelve la transacción sellada (hex), la misma que se envió: de ahí sale
- * su hash para el explorador (ver txHash.ts), porque submitTransaction no
- * devuelve nada.
- */
 /** La wallet aún tiene otra transacción sin confirmar y no acepta una nueva (no ha enviado nada). */
 export function isWalletBusy(e: unknown): boolean {
   return /already pending|transaction is pending|pending transaction/i.test((e as any)?.message ?? String(e));
@@ -129,12 +124,40 @@ async function whenWalletFree<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * Envía a la red una transacción que la wallet ya pagó y selló. La envía el
+ * backend por su nodo (POST /submit-tx) y no la wallet: Lace y 1AM envían
+ * por el nodo oficial de preprod, que ya no existe, y su submitTransaction
+ * falla siempre ("WebSocket connection failed"). No se reintenta sola: si la
+ * respuesta se perdió por el camino, la transacción puede haber llegado.
+ */
+async function submitViaBackend(balancedHex: string): Promise<void> {
+  let r: Response;
+  try {
+    r = await fetch(`${API_BASE}/submit-tx`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tx: balancedHex }),
+    });
+  } catch {
+    throw new Error('The wallet signed the transaction, but the Aegis backend could not be reached to send it. Try again');
+  }
+  // Un backend arrancado con el código de antes de esta ruta.
+  if (r.status === 404) throw new Error('This backend cannot send transactions yet (no POST /submit-tx): restart it with the current code');
+  if (!r.ok) throw await requestError(r, `Failed to send the transaction (${r.status})`);
+}
+
+/**
+ * La wallet paga, firma y sella la transacción, y el backend la envía tal
+ * cual a la red. Devuelve la transacción sellada (hex), la misma que se
+ * envió: de ahí sale su hash para el explorador (ver txHash.ts).
+ */
 export async function laceBalanceAndSubmit(
   lace: ConnectedAPI,
   txHex: string,
 ): Promise<string> {
   const { tx: balancedHex } = await whenWalletFree(() => withWalletUnavailableRetry(() => lace.balanceUnsealedTransaction(txHex)));
-  await withWalletUnavailableRetry(() => lace.submitTransaction(balancedHex));
+  await submitViaBackend(balancedHex);
   return balancedHex;
 }
 
@@ -188,21 +211,51 @@ const DEFAULT_SEED = {
   avgUnder20: 230, avg20to50: 390, avg50to100: 260, avg100to300: 140, avgOver300: 30,
 };
 
-/** `setupToken`: el token de configuración del backend (ver setupToken.ts). */
-export async function seedViaLace(
-  lace: ConnectedAPI, contractAddress: string, lang: Lang, setupToken: string | null, onWaiting?: () => void,
-): Promise<void> {
-  const r = await fetch(`${API_BASE}/build-tx/seed`, {
+/**
+ * Pide al backend una transacción de /setup que junta varias llamadas al
+ * contrato (así la wallet firma una sola vez), con el token de
+ * configuración (ver setupToken.ts). null: no quedaba nada por hacer.
+ */
+async function buildSetupTx(path: string, body: unknown, setupToken: string | null): Promise<string | null> {
+  const r = await fetch(`${API_BASE}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...setupAuthHeader(setupToken) },
-    body: JSON.stringify(DEFAULT_SEED),
+    body: JSON.stringify(body),
   });
-  if (!r.ok) throw await requestError(r, 'Failed to build seed tx');
-  const { tx } = await r.json();
-  await laceBalanceAndSubmit(lace, tx);
+  // Un backend arrancado con el código de antes de estas rutas.
+  if (r.status === 404) throw new Error(`This backend cannot build this transaction yet (no POST ${path}): restart it with the current code`);
+  if (!r.ok) throw await requestError(r, `Failed to build the transaction (${path})`);
+  const { tx } = await r.json() as { tx?: string | null };
+  return tx || null;
+}
+
+/** Una oferta de muestra tal y como la espera el backend (la forma de POST /campaigns). */
+type SetupOffer = { store: string; condition: unknown; reward: unknown; discount: number };
+
+/**
+ * Los datos de partida de la demo en UNA transacción: las ofertas de
+ * `offers` (las de muestra que falten) y, si el contrato aún no los tiene,
+ * los contadores (lo decide el backend leyendo el contrato: repetirlos los
+ * duplicaría). No resuelve hasta que los contadores están cargados y
+ * `offersPublished` ve las ofertas en el contrato.
+ */
+export async function loadDataViaLace(
+  lace: ConnectedAPI,
+  contractAddress: string,
+  offers: readonly SetupOffer[],
+  lang: Lang,
+  setupToken: string | null,
+  offersPublished: () => Promise<boolean>,
+  onWaiting?: () => void,
+): Promise<void> {
+  const tx = await buildSetupTx('/build-tx/setup-data', { seed: DEFAULT_SEED, offers }, setupToken);
+  if (tx) await laceBalanceAndSubmit(lace, tx);
   onWaiting?.();
   const { readChainState } = await import('./chainState.ts');
-  await pollUntil(async () => Number((await readChainState(contractAddress)).isSeeded ?? 0) > 0, lang);
+  await pollUntil(
+    async () => Number((await readChainState(contractAddress)).isSeeded ?? 0) > 0 && await offersPublished(),
+    lang,
+  );
 }
 
 // Asserts del contrato que casi siempre significan "la transacción anterior
@@ -283,40 +336,33 @@ export async function pollUntil(check: () => Promise<boolean>, lang: Lang, { int
 
 /**
  * Alta única de las tiendas de demo en el árbol de tiendas registradas.
- * El backend prueba; la wallet conectada balancea, firma y envía.
+ * El backend prueba; la wallet conectada balancea y firma.
  *
- * No resuelve hasta que `store-registered` confirma el alta (ver pollUntil),
- * para que quien llama no pueda lanzar la siguiente transacción contra un
- * estado que el indexer todavía no ha puesto al día. `onWaiting` se llama
- * justo al empezar esa espera, para que la UI pueda avisar de que ya se
- * envió y solo falta la confirmación.
+ * No resuelve hasta que el backend ve todas las tiendas dadas de alta (ver
+ * pollUntil), para que quien llama no pueda lanzar la siguiente transacción
+ * contra un estado que el indexer todavía no ha puesto al día. `onWaiting`
+ * se llama justo al empezar esa espera, para que la UI pueda avisar de que
+ * ya se envió y solo falta la confirmación.
  */
 export async function registerStoreViaLace(
   lace: ConnectedAPI, lang: Lang, setupToken: string | null, onWaiting?: () => void,
 ): Promise<void> {
   // La demo tiene cinco tiendas: la de la caja y cuatro que publican ofertas.
-  // La lista la da el backend, que es quien guarda sus claves. Se dan de alta
-  // una detrás de otra, saltando la que ya esté en el árbol.
-  const readStores = async () => {
-    const r = await fetch(`${API_BASE}/stores`);
-    if (!r.ok) throw new Error(`Request failed (${r.status})`);
-    const { stores } = await r.json() as { stores: { id: string; registered: boolean }[] };
-    return stores;
-  };
-  for (const { id: store, registered: already } of await readStores()) {
-    if (already) continue;
-    const registered = async () => (await readStores().catch(() => [])).some(s => s.id === store && s.registered);
-    const r = await fetch(`${API_BASE}/register-store`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...setupAuthHeader(setupToken) },
-      body: JSON.stringify({ store }),
-    });
-    if (!r.ok) throw await requestError(r, 'Failed to build register-store tx');
-    const { tx } = await r.json();
-    await laceBalanceAndSubmit(lace, tx);
-    onWaiting?.();
-    await pollUntil(registered, lang);
-  }
+  // Sus claves las guarda el backend, que da de alta en UNA transacción todas
+  // las que falten en el árbol: la wallet firma una sola vez. Con ellas van
+  // los contadores de partida, si el contrato aún no los tiene: las altas
+  // solas no caben en el tiempo de validación que el nodo da a una
+  // transacción (ver buildRegisterStoresTx en el backend).
+  const tx = await buildSetupTx('/register-stores', { seed: DEFAULT_SEED }, setupToken);
+  // Sin transacción, ya estaban todas: se comprueba igual abajo.
+  if (tx) await laceBalanceAndSubmit(lace, tx);
+  onWaiting?.();
+  await pollUntil(async () => {
+    const r = await fetch(`${API_BASE}/stores`).catch(() => null);
+    if (!r?.ok) return false;
+    const { stores } = await r.json() as { stores: { registered: boolean }[] };
+    return stores.length > 0 && stores.every(s => s.registered);
+  }, lang);
 }
 
 /**
@@ -342,7 +388,7 @@ export async function getSponsorAvailable(): Promise<boolean> {
  * patrocinio no está disponible, sin pagar (`tx`), y entonces no se puede.
  * Devuelve true si la pagó el patrocinio. `onSigning` avisa justo antes de
  * pedir la firma a la wallet; `onSubmitted` recibe la transacción sellada
- * que envió la wallet.
+ * por la wallet, ya enviada.
  */
 export async function payIfNotSponsored(
   lace: ConnectedAPI | null,

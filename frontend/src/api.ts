@@ -178,6 +178,13 @@ export type History = {
    * leerlas. Falta en lo guardado por una versión anterior (ver useHistory).
    */
   dates?: PurchaseDates | null;
+  /**
+   * Unidades acumuladas de cada contador de categoría y subcategoría desde el
+   * principio del periodo, en los mismos instantes que `current` (y lo mismo
+   * en el anterior). Falta con un backend anterior.
+   */
+  ledger?: LedgerCounts | null;
+  counters?: { current: Partial<Record<keyof AegisState, number[]>>; previous: Partial<Record<keyof AegisState, number[]>> | null };
 };
 
 /** Unidades de un tramo de días de compra (ver DatePeriod en backend/src/series.ts). */
@@ -190,7 +197,16 @@ export type DatePeriod = {
   total: string;
   /** Unidades de cada día, de firstDay a lastDay. */
   daily: number[];
+  /** Lo mismo por subcategoría, con el nombre de su contador. Falta con un backend anterior. */
+  dailyBySub?: Partial<Record<keyof AegisState, number[]>>;
 };
+
+/**
+ * Recuentos del estado actual que no son contadores (GET /history, `ledger`):
+ * señales publicadas, recibos sellados, tiendas registradas y cupones
+ * emitidos y canjeados, en texto.
+ */
+export type LedgerCounts = { published: string; sealed: string; stores: string; couponsIssued: string; couponsRedeemed: string };
 
 export type PurchaseDates = {
   /** Hoy, como día de compra: el último del periodo actual. */
@@ -208,4 +224,28 @@ export async function getInsights(storeProfile?: string, lang: Lang = 'en', rang
   const params = new URLSearchParams({ lang, range });
   if (storeProfile) params.set('store', storeProfile);
   return handleJson<Insights>(await fetch(`${API_BASE}/insights?${params}`));
+}
+
+/**
+ * Un cruce contado señal a señal (GET /crosses, ver backend/src/crosses.ts):
+ * filas y columnas por clave (nombre de contador para productos, posición
+ * del tramo para el resto) y las celdas, null las de menos de `min` señales.
+ */
+export type CrossTable = {
+  a: string;
+  b: string | null;
+  rows: string[];
+  cols: string[] | null;
+  cells: (number | null)[][];
+  unit: 'units' | 'signals';
+  signals: number | null;
+  sharing: Record<'amount' | 'weekday' | 'age' | 'avg', number | null> | null;
+  min: number;
+};
+
+export async function getCrosses(range: TimeRange, a: string, b: string | null, category: string | null): Promise<CrossTable> {
+  const params = new URLSearchParams({ range, a });
+  if (b) params.set('b', b);
+  if (category) params.set('cat', category);
+  return handleJson<CrossTable>(await fetch(`${API_BASE}/crosses?${params}`));
 }

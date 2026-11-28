@@ -50,6 +50,35 @@
      del actual): un gris claro que no compite con él. */
   --chart-context: #C4CCD5;
 
+  /* Datos del laboratorio de mercado (components/lab), por función: tres
+     series para comparar (identidad, siempre en este orden), una rampa de un
+     solo tono para la magnitud (más oscuro es más) y un par cálido/frío con
+     gris en medio para la variación (baja, igual, sube). Validadas sobre las
+     superficies de los dos temas, también con daltonismo. */
+  --series-1: #2F6FA8;
+  --series-2: #D9772B;
+  --series-3: #1A9C86;
+  --seq-0: #EDF1F4;
+  --seq-1: #D0DBE8;
+  --seq-2: #9DB3CC;
+  --seq-3: #7F99B8;
+  --seq-4: #5B7290;
+  --seq-5: #3F5672;
+  --seq-6: #2A3E57;
+  --seq-ink-lo: #182531;
+  --seq-ink-hi: #FFFFFF;
+  --seq-ink-3: #182531;
+  --div-0: #C4573A;
+  --div-1: #E9B8A8;
+  --div-2: #E1E6EB;
+  --div-3: #A9C3DE;
+  --div-4: #2F6FA8;
+  --div-ink-0: #FFFFFF;
+  --div-ink-1: #182531;
+  --div-ink-2: #182531;
+  --div-ink-3: #182531;
+  --div-ink-4: #FFFFFF;
+
   /* Papel del ticket impreso: igual en los dos temas, como un papel real.
      Blanco frío con la tinta del logo y un lavado pizarra, como la portada. */
   --paper: #FAFBFC;
@@ -132,6 +161,29 @@
   --info: #8DB8E8;
   --price: #AABBD1;
   --chart-context: #384553;
+  --series-1: #6C8FE6;
+  --series-2: #D97F3C;
+  --series-3: #1FA587;
+  --seq-0: #151D26;
+  --seq-1: #26384A;
+  --seq-2: #3B516A;
+  --seq-3: #4F6B88;
+  --seq-4: #6C88A6;
+  --seq-5: #91A6C0;
+  --seq-6: #BDCBDB;
+  --seq-ink-lo: #E6ECF2;
+  --seq-ink-hi: #0B1018;
+  --seq-ink-3: #E6ECF2;
+  --div-0: #D0694D;
+  --div-1: #7A4636;
+  --div-2: #24303C;
+  --div-3: #33557D;
+  --div-4: #6C9BD6;
+  --div-ink-0: #0B1018;
+  --div-ink-1: #E6ECF2;
+  --div-ink-2: #E6ECF2;
+  --div-ink-3: #E6ECF2;
+  --div-ink-4: #0B1018;
   --shadow-accent: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 

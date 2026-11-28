@@ -3,21 +3,23 @@ import { writeFileSync } from 'node:fs';
 import type { ContractAddress } from '@midnight-ntwrk/compact-runtime';
 import { receiptToJSON } from '../../contract/receipt.js';
 import {
-  readState, buildDeployTx, buildSignalTx, buildSeedTx,
-  buildRegisterStoreTx, buildAttestReceiptTx, areStoresRegistered, newReceipt, readStores,
+  readState, buildDeployTx, buildSignalTx, buildSeedTx, buildSetupDataTx,
+  buildRegisterStoreTx, buildRegisterStoresTx, buildAttestReceiptTx, areStoresRegistered, newReceipt, readStores,
   buildCreateCampaignTx, buildApplyOfferTx, buildRedeemCouponTx, buildReviewTx, campaignStore, readCampaigns,
   getCouponStatus, getReceiptStatus, getContractStatesHex, invalidateLedgerCache, isCustomerTx, OPEN_STORE_IDS,
 } from './contract.js';
 import { generateInsights, insightsCache, insightsCacheKey } from './agent.js';
 import {
-  COUNTER_FIELDS, latestCounters, liveSnapshot, onContractAction, onLiveEvent, parseRange, readHistory, readPeriodStates, trackContractHistory,
+  COUNTER_FIELDS, latestCounters, liveSnapshot, onContractAction, onLiveEvent, parseRange, readCrosses, readHistory, readPeriodStates, trackContractHistory,
   txHashByIdentifier,
 } from './history.js';
 import {
   RequestError,
-  parseApplyRequest, parseAttestRequest, parseCampaignRequest, parseCouponStatusQuery, parseInsightsQuery, parseRedeemRequest,
-  parseReceiptStatusQuery, parseRegisterStoreRequest, parseReviewRequest, parseSeedRequest, parseSignalRequest,
+  parseApplyRequest, parseAttestRequest, parseCrossesQuery, parseCampaignRequest, parseCouponStatusQuery, parseInsightsQuery, parseRedeemRequest,
+  parseReceiptStatusQuery, parseRegisterStoreRequest, parseRegisterStoresRequest, parseReviewRequest, parseSeedRequest, parseSetupDataRequest, parseSignalRequest,
+  parseSubmitTxRequest,
 } from './requests.js';
+import { SubmitTxError, finalizedTx, submitFinalizedTx, type SubmitFailure } from './submitTx.js';
 import { checkSetupToken, type SetupAccess } from './setupToken.js';
 import { isSubmissionRejected, sponsorAvailable, sponsorConfigured, sponsorTx, takeSponsorQuota } from './sponsor.js';
 import { clientIp, perIpLimit, type Reservation } from './rateLimit.js';
@@ -48,6 +50,15 @@ const TOO_MANY_SPONSORED = {
 const TOO_MANY_CAMPAIGNS = { error: 'Too many offers from this connection, try again later', code: 'TOO_MANY_CAMPAIGNS' };
 const TOO_MANY_INSIGHTS = { error: 'Too many reports from this connection, try again later', code: 'TOO_MANY_INSIGHTS' };
 const INSIGHTS_FAILED = { error: 'The report could not be generated, try again later', code: 'INSIGHTS_FAILED' };
+const TOO_MANY_SUBMITS = { error: 'Too many transactions from this connection, try again later', code: 'TOO_MANY_SUBMITS' };
+// POST /submit-tx: el código HTTP y el código fijo de cada forma de no enviar
+// una transacción (ver SubmitFailure en submitTx.ts). El mensaje lo da el error.
+const SUBMIT_FAILURES: Record<SubmitFailure, { status: number; code: string }> = {
+  unreachable: { status: 502, code: 'NODE_UNREACHABLE' },
+  timeout: { status: 504, code: 'NODE_TIMEOUT' },
+  rejected: { status: 422, code: 'TX_REJECTED' },
+  failed: { status: 500, code: 'SUBMIT_FAILED' },
+};
 // La red rechazó una llamada probada en el navegador porque otra cambió antes
 // el estado que leyó (ver isSubmissionRejected): hay que volver a probarla.
 const RETRY_SIGNAL = {
@@ -67,6 +78,9 @@ const campaignsPerIp = perIpLimit('RATE_LIMIT_CAMPAIGNS_PER_HOUR', HOUR_MS);
 // Informes del agente por IP y hora. Solo cuentan los que llaman al modelo:
 // uno servido de la caché (ver insightsCache en agent.ts) no cuesta nada.
 const insightsPerIp = perIpLimit('RATE_LIMIT_INSIGHTS_PER_HOUR', HOUR_MS);
+// Transacciones firmadas por una wallet que el backend envía al nodo, por IP
+// y hora: cada una gasta una llamada al RPC del backend (Blockfrost en preprod).
+const submitsPerIp = perIpLimit('RATE_LIMIT_SUBMIT_PER_HOUR', HOUR_MS);
 
 type AppContext = {
   providers: AegisProviders;
@@ -304,6 +318,22 @@ async function handleRequest(
       return json(res, 200, { tx });
     }
 
+    // Los datos de partida de /setup en UNA transacción: las ofertas de
+    // muestra que falten (las manda la web) y seed, si el contrato aún no
+    // tiene contadores (lo decide el backend leyendo el contrato: repetir
+    // seed los duplicaría). Una sola firma en la wallet, que con su
+    // patrocinio de DUST solo admite una transacción pendiente. `tx` es
+    // null si no queda nada por hacer. Prueba con las claves del admin y de
+    // las tiendas: solo con el token.
+    if (method === 'POST' && url === '/build-tx/setup-data') {
+      if (rejectWithoutSetupToken(req, res)) return;
+      if (MOCK_CHAIN) return json(res, 501, { error: NOT_WITH_MOCK_CHAIN });
+      if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
+      const { seed, offers } = parseSetupDataRequest(await parseBody(req));
+      const tx = await buildSetupDataTx(ctx.providers, ctx.contractAddress, seed, offers);
+      return json(res, 200, { tx });
+    }
+
     // Las tiendas de demo (a y b) con lo que el contrato sabe de cada una:
     // si está dada de alta, cuántas reseñas tiene y cuántas estrellas suman.
     if (method === 'GET' && url === '/stores') {
@@ -328,6 +358,19 @@ async function handleRequest(
       if (!ctx.contractAddress && !MOCK_CHAIN) return json(res, 400, { error: NOT_DEPLOYED });
       const { store } = parseRegisterStoreRequest(await parseBody(req));
       const tx = await buildRegisterStoreTx(ctx.providers, ctx.contractAddress as ContractAddress, store);
+      return json(res, 200, { tx });
+    }
+
+    // Como /register-store, pero todas las tiendas de demo que falten en UNA
+    // transacción (una sola firma en la wallet). `tx` es null si ya están
+    // todas: qué tiendas faltan lo dice el contrato. Si el cuerpo trae
+    // `seed` y el contrato aún no tiene contadores, van en esa misma
+    // transacción (el porqué, en buildRegisterStoresTx).
+    if (method === 'POST' && url === '/register-stores') {
+      if (rejectWithoutSetupToken(req, res)) return;
+      if (!ctx.contractAddress && !MOCK_CHAIN) return json(res, 400, { error: NOT_DEPLOYED });
+      const { seed } = parseRegisterStoresRequest(await parseBody(req));
+      const tx = await buildRegisterStoresTx(ctx.providers, ctx.contractAddress as ContractAddress, seed);
       return json(res, 200, { tx });
     }
 
@@ -406,6 +449,32 @@ async function handleRequest(
         console.warn('[api] /sponsor-signal: the network rejected the transaction, asking to prove it again');
         return json(res, 409, RETRY_SIGNAL);
       }
+    }
+
+    // La wallet conectada paga, firma y sella la transacción, y a la red la
+    // envía este backend por su nodo (ver submitTx.ts): el nodo que traen
+    // las wallets para preprod ya no existe y su envío falla. No pide
+    // contrato desplegado: por aquí pasa también la de despliegue. El backend
+    // no paga nada, así que vale cualquier transacción sellada.
+    if (method === 'POST' && url === '/submit-tx') {
+      const { tx: bytes } = parseSubmitTxRequest(await parseBody(req));
+      const tx = finalizedTx(bytes);
+      if (!tx) return json(res, 400, { error: 'Not a finalized transaction' });
+      // Su identificador (el último, el que devuelve la wallet del SDK al
+      // enviar) y su hash, el que guarda el indexer y busca el explorador.
+      const sent = { txId: tx.identifiers().at(-1) ?? null, txHash: tx.transactionHash() };
+      if (!submitsPerIp.take(clientIp(req))) return json(res, 429, TOO_MANY_SUBMITS);
+      try {
+        await submitFinalizedTx(ctx.config.relayURL, bytes);
+      } catch (err) {
+        // Solo los errores ya limpios de submitTx.ts: los del SDK llevan la
+        // URL del nodo (con el token de Blockfrost) y no deben llegar al log.
+        if (!(err instanceof SubmitTxError)) throw new Error('Could not send the transaction');
+        console.warn(`[api] /submit-tx ${err.kind}: ${err.message}`);
+        const { status, code } = SUBMIT_FAILURES[err.kind];
+        return json(res, status, { error: err.message, code });
+      }
+      return json(res, 200, sent);
     }
 
     // ¿Puede el backend pagar las transacciones del usuario? (ver sponsor.ts)
@@ -552,6 +621,16 @@ async function handleRequest(
       // Tras un reinicio el historial tarda en cargarse: la web vuelve a pedirlo.
       if (!history) return json(res, 503, { error: 'Contract history is still loading' });
       return json(res, 200, history);
+    }
+
+    // Cruces contados señal a señal (ver crosses.ts): solo agregados, con
+    // las celdas de menos de 5 señales ocultas ya aquí.
+    if (method === 'GET' && url?.startsWith('/crosses')) {
+      if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
+      const query = parseCrossesQuery(new URL(url, 'http://localhost').searchParams);
+      const table = await readCrosses(ctx.config, ctx.contractAddress, query, 5_000);
+      if (!table) return json(res, 503, { error: 'Contract history is still loading' });
+      return json(res, 200, table);
     }
 
     // Informe del agente. Llamar al modelo cuesta dinero: el mismo informe

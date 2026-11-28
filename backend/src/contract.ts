@@ -3,14 +3,15 @@ import { fileURLToPath } from 'node:url';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  createUnprovenCallTx, createUnprovenDeployTx, type Ledger9CallTxOptionsWithPrivateStateId,
+  createUnprovenCallTx, createUnprovenCallTxFromInitialStates, createUnprovenDeployTx,
+  type Ledger9CallOptionsWithPrivateState, type Ledger9CallTxOptionsWithPrivateStateId,
 } from '@midnight-ntwrk/midnight-js-contracts';
 import { CompiledContract, type Contract as CompactContract } from '@midnight-ntwrk/compact-js';
-import { CompactTypeUnsignedInteger, ContractState, sampleSigningKey, type ChargedState } from '@midnight-ntwrk/compact-runtime';
+import { ChargedState, CompactTypeUnsignedInteger, ContractState, sampleSigningKey, type StateValue } from '@midnight-ntwrk/compact-runtime';
 import type { ContractAddress, SigningKey } from '@midnight-ntwrk/compact-runtime';
-import type { SerializedContractState } from '@midnight-ntwrk/midnight-js-types';
+import { LedgerTransaction, SerializedContractState, type PublicStatesRead } from '@midnight-ntwrk/midnight-js-types';
 import { isValidSigningKey } from '@midnight-ntwrk/midnight-js-utils';
-import { ContractCall, Transaction } from '@midnightntwrk/ledger-v9';
+import { ContractCall, LedgerParameters, Transaction, type UnprovenIntent, type UnprovenTransaction } from '@midnightntwrk/ledger-v9';
 import {
   Contract, ledger, pureCircuits,
   type Condition, type Ledger, type Receipt, type Reward,
@@ -52,6 +53,32 @@ export const CompiledAegisContract = CompiledContract.make<AegisContract>('aegis
 /** Estado público del contrato, tipado, a partir de lo que devuelve el indexer. */
 export function decodeAegisState(contractState: SerializedContractState): Ledger {
   return ledger(contractState.deserialize({ v9: ContractState }).data);
+}
+
+/**
+ * Recuentos públicos del estado que no son contadores: señales publicadas
+ * (un anulador por recibo publicado), recibos sellados, tiendas registradas
+ * y cupones emitidos y canjeados. Los da el ledger compilado (size() y
+ * firstFree()), sin tocar el contrato.
+ */
+export type LedgerCounts = {
+  published: string;
+  sealed: string;
+  stores: string;
+  couponsIssued: string;
+  couponsRedeemed: string;
+};
+
+export function ledgerCounts(
+  l: Pick<Ledger, 'usedReceipts' | 'sealedReceipts' | 'registeredStores' | 'coupons' | 'redeemedCoupons'>,
+): LedgerCounts {
+  return {
+    published: l.usedReceipts.size().toString(),
+    sealed: l.sealedReceipts.firstFree().toString(),
+    stores: l.registeredStores.firstFree().toString(),
+    couponsIssued: l.coupons.size().toString(),
+    couponsRedeemed: l.redeemedCoupons.size().toString(),
+  };
 }
 
 const UINT64 = new CompactTypeUnsignedInteger(2n ** 64n - 1n, 8);
@@ -310,6 +337,147 @@ async function proveCall<K extends CircuitId>(
   }
 }
 
+/** Una llamada de un lote: el circuito, con qué papel se prueba y sus argumentos. */
+export type BatchCall = {
+  [K in CircuitId]: { circuitId: K; actingAs: AegisPrivateState; args: CircuitArgs<K> };
+}[CircuitId];
+
+/** El estado público sobre el que se construye un lote: contrato, zswap y parámetros del ledger de un mismo bloque. */
+async function readPublicStates(providers: AegisProviders, contractAddress: ContractAddress): Promise<PublicStatesRead> {
+  const states = await providers.publicDataProvider.queryZSwapAndContractState(contractAddress);
+  if (!states) throw new Error('Contract state not found');
+  return states;
+}
+
+/** El mismo estado del contrato con los datos que deja una llamada, para construir sobre ellos la siguiente del lote. */
+function withContractData(contractState: SerializedContractState, data: StateValue): SerializedContractState {
+  const next = contractState.deserialize({ v9: ContractState });
+  try {
+    next.data = new ChargedState(data);
+    return SerializedContractState.fromBytes('v9', next.serialize());
+  } finally {
+    // Vive en WebAssembly: se libera a mano (ver readCounters en history.ts).
+    (next as { free?: () => void }).free?.();
+  }
+}
+
+/** La única llamada al contrato de una transacción recién construida, que no debe mover monedas. */
+function onlyIntent(tx: UnprovenTransaction): UnprovenIntent {
+  const intents = [...(tx.intents?.values() ?? [])];
+  if (intents.length !== 1 || tx.guaranteedOffer || tx.fallibleOffer?.size) {
+    throw new Error('A batched call must be a single contract call that moves no coins');
+  }
+  return intents[0]!;
+}
+
+/**
+ * El ledger ejecuta primero la parte garantizada de todas las llamadas, en
+ * orden, y después las partes falibles. Por eso no admite una llamada con
+ * parte garantizada detrás de otra con parte falible ("causality
+ * violation"): se comprueba aquí, antes de gastar las pruebas. De las
+ * llamadas de la demo solo `seed` es tan larga que se parte en dos.
+ */
+function assertBatchOrder(intents: readonly UnprovenIntent[]): void {
+  let fallibleSeen = false;
+  for (const intent of intents) {
+    for (const action of intent.actions) {
+      if (!(action instanceof ContractCall)) continue;
+      if (fallibleSeen && action.guaranteedTranscript) {
+        throw new Error('Batch order not allowed: a call with a fallible part must go after every call with a guaranteed part');
+      }
+      if (action.fallibleTranscript) fallibleSeen = true;
+    }
+  }
+}
+
+/**
+ * Varias llamadas al contrato en UNA transacción sin probar: así la wallet
+ * firma una sola vez (algunas solo admiten una transacción pendiente).
+ *
+ * Cada llamada se ejecuta con su propio estado privado (el secreto de quien
+ * la prueba) sobre el estado público que dejó la anterior: la segunda oferta
+ * ve el contador de campañas ya incrementado por la primera. Cada una sale
+ * de midnight-js como una transacción de una sola llamada, y aquí se juntan
+ * con sus segmentos numerados 1, 2, 3... en el orden del lote, que es el
+ * orden en que el ledger las ejecuta. Si otra transacción cambia antes lo
+ * que leyó alguna, la red rechaza el lote entero.
+ *
+ * No se usa withContractScopedTransaction de midnight-js: prueba, paga y
+ * envía por su cuenta, solo admite un estado privado para todas las llamadas
+ * y las junta con segmentos al azar, o sea, en un orden cualquiera (con
+ * llamadas que dependen unas de otras, la red la rechaza).
+ */
+export async function unprovenBatch(
+  providers: AegisProviders,
+  contractAddress: ContractAddress,
+  states: PublicStatesRead,
+  calls: readonly BatchCall[],
+): Promise<UnprovenTransaction> {
+  if (calls.length === 0) throw new Error('Empty batch');
+  let contractState: SerializedContractState = states.contractState;
+  const intents: UnprovenIntent[] = [];
+  for (const call of calls) {
+    // Mismo cast que en proveCall: `args` solo va en los circuitos que tienen argumentos.
+    const options = {
+      compiledContract: CompiledAegisContract,
+      contractAddress,
+      circuitId: call.circuitId,
+      ...(call.args.length > 0 ? { args: call.args } : {}),
+      coinPublicKey: providers.walletProvider.getCoinPublicKey(),
+      initialContractState: contractState,
+      initialZswapChainState: states.zswapChainState,
+      ledgerParameters: states.ledgerParameters,
+      initialPrivateState: call.actingAs,
+      config: providers.config,
+    } as unknown as Ledger9CallOptionsWithPrivateState<AegisContract, CircuitId>;
+    const built = await createUnprovenCallTxFromInitialStates(
+      providers.zkConfigProvider, options, providers.walletProvider.getEncryptionPublicKey(),
+    );
+    intents.push(onlyIntent(built.private.unprovenTx.deserialize({ v9: Transaction })));
+    contractState = withContractData(contractState, built.public.nextContractState);
+  }
+  assertBatchOrder(intents);
+  const batch = Transaction.fromParts(providers.config.networkId);
+  // Al asignar los intents, el ledger recalcula el binding de la transacción.
+  batch.intents = new Map(intents.map((intent, i) => [i + 1, intent]));
+  return batch;
+}
+
+/**
+ * ¿Cabe la transacción en el tiempo de validación que el nodo le da por su
+ * tamaño (2 µs por byte, mínimo 15 ms)? Si no, la rechaza con "Custom error:
+ * 231" (OutsideTimeToDismiss). Lo calcula el propio ledger, con los
+ * parámetros de la cadena. Aquí la transacción aún no lleva el pago de la
+ * comisión, que añade la wallet: cada gasto de DUST suma más margen del que
+ * consume, así que una que cabe aquí cabe después.
+ */
+export function fitsDismissTime(tx: UnprovenTransaction, states: PublicStatesRead): boolean {
+  try {
+    tx.cost(states.ledgerParameters.deserialize({ v9: LedgerParameters }), true);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Como proveCall, pero con varias llamadas en una transacción (ver unprovenBatch). Devuelve la transacción probada, en hex, sin pagar. */
+async function proveBatch(
+  providers: AegisProviders,
+  contractAddress: ContractAddress,
+  states: PublicStatesRead,
+  calls: readonly BatchCall[],
+): Promise<string> {
+  const batch = await unprovenBatch(providers, contractAddress, states, calls);
+  if (!fitsDismissTime(batch, states)) {
+    // No se corta aquí: con el pago de la comisión puede caber (ver fitsDismissTime).
+    console.warn(
+      `[batch] ${calls.length} calls (${calls.map((c) => c.circuitId).join(', ')}): over the node's time to dismiss before the fee payment; `
+      + 'if the network rejects it with "Custom error: 231", send fewer calls per transaction',
+    );
+  }
+  return txToHex(await providers.proofProvider.proveTx(LedgerTransaction.seal('v9', 'Unproven', batch)));
+}
+
 /**
  * Construye y prueba la transacción de despliegue, sin firmarla: la wallet
  * conectada la firma y la envía. El constructor deja como admin a quien
@@ -336,11 +504,8 @@ export type SeedData = {
   other: number;
 } & SharedCounters<number>;
 
-export async function buildSeedTx(
-  providers: AegisProviders,
-  contractAddress: ContractAddress,
-  data: SeedData,
-): Promise<string> {
+/** Los argumentos de `seed`, en el orden del circuito: cada contador, y los totales de categoría que se calculan aquí. */
+function seedArgs(data: SeedData): CircuitArgs<'seed'> {
   const b = (n: number) => BigInt(n);
   const totalElectronics = b(data.mobile + data.tablet + data.computer + data.camera + data.audio + data.gaming);
   const totalFashion = b(data.shoes + data.tops + data.bottoms + data.accessories + data.outerwear);
@@ -349,9 +514,7 @@ export async function buildSeedTx(
   const totalHome = b(data.furniture + data.appliances + data.decor + data.tools);
   const grandTotal = totalElectronics + totalFashion + totalFood + totalSports + totalHome + b(data.other);
 
-  return proveCall(
-    // El circuito exige la clave del admin (como registerStore).
-    providers, contractAddress, 'seed', { as: 'admin', secretKey: getAdminKey() },
+  return [
     b(data.mobile), b(data.tablet), b(data.computer), b(data.camera), b(data.audio), b(data.gaming),
     b(data.shoes), b(data.tops), b(data.bottoms), b(data.accessories), b(data.outerwear),
     b(data.groceries), b(data.restaurant), b(data.cafes), b(data.fastfood), b(data.localshops),
@@ -366,7 +529,16 @@ export async function buildSeedTx(
     b(data.buysThursday), b(data.buysFriday), b(data.buysSaturday),
     b(data.age18to24), b(data.age25to34), b(data.age35to44), b(data.age45to54), b(data.age55to64), b(data.age65plus),
     b(data.avgUnder20), b(data.avg20to50), b(data.avg50to100), b(data.avg100to300), b(data.avgOver300),
-  );
+  ];
+}
+
+export async function buildSeedTx(
+  providers: AegisProviders,
+  contractAddress: ContractAddress,
+  data: SeedData,
+): Promise<string> {
+  // El circuito exige la clave del admin (como registerStore).
+  return proveCall(providers, contractAddress, 'seed', { as: 'admin', secretKey: getAdminKey() }, ...seedArgs(data));
 }
 
 export type StoreInfo = {
@@ -452,6 +624,49 @@ export async function buildRegisterStoreTx(
   );
 }
 
+/** Las tiendas de demo que aún no están en el árbol de tiendas registradas. */
+export function unregisteredStores(l: Ledger): StoreId[] {
+  return STORE_IDS.filter((id) => l.registeredStores.findPathForLeaf(getStorePublicKey(id)) === undefined);
+}
+
+/**
+ * El alta de todas las tiendas de demo que falten, en una sola transacción
+ * (ver unprovenBatch), o null si ya están todas. Como en
+ * buildRegisterStoreTx, prueba el backend con el secreto de admin y la paga
+ * la wallet conectada.
+ *
+ * Con `seed`, y si el contrato aún no tiene contadores, seed va en la misma
+ * transacción: es la otra llamada del admin, y hace falta. registerStore es
+ * cara de validar para lo que ocupa (11,2 ms y 5,7 KB, cuando el nodo da
+ * 2 µs por byte): cinco altas solas se pasan del tiempo que el nodo permite
+ * (56,3 ms de 53,3) y, pagadas con una sola moneda de DUST, también (60,1 de
+ * 59,6). La parte de seed que cuenta ahí es barata (4,4 ms y 6,9 KB), y con
+ * ella la transacción cabe con margen (60,5 ms de 66,8) pague como pague la
+ * wallet. Ver fitsDismissTime y batch.test.ts.
+ */
+export async function buildRegisterStoresTx(
+  providers: AegisProviders,
+  contractAddress: ContractAddress,
+  seed: SeedData | null = null,
+): Promise<string | null> {
+  if (MOCK_CHAIN) {
+    for (const store of STORE_IDS) mockRegistered.add(store);
+    return null;
+  }
+  // Una sola lectura: de ella sale qué falta y sobre ella se construye.
+  const states = await readPublicStates(providers, contractAddress);
+  const l = decodeAegisState(states.contractState);
+  const calls = unregisteredStores(l).map((store): BatchCall => ({
+    circuitId: 'registerStore', actingAs: { as: 'admin', secretKey: getAdminKey() }, args: [getStorePublicKey(store)],
+  }));
+  if (calls.length === 0) return null;
+  // seed, la última (ver buildSetupDataTx).
+  if (seed && l.isSeeded === 0n) {
+    calls.push({ circuitId: 'seed', actingAs: { as: 'admin', secretKey: getAdminKey() }, args: seedArgs(seed) });
+  }
+  return proveBatch(providers, contractAddress, states, calls);
+}
+
 /**
  * La tienda sella el compromiso de un recibo suyo (ver newReceipt) y se
  * devuelve la transacción probada: el llamador (Lace, en el navegador) es
@@ -510,6 +725,37 @@ export async function buildCreateCampaignTx(
     providers, contractAddress, 'createCampaign', { as: 'store', secretKey: getStoreKey(store), receipt: null },
     condition, reward, discount, expiry,
   );
+}
+
+/** Una oferta de una tienda de demo, con la forma que espera createCampaign. */
+export type SetupOffer = { store: StoreId; condition: Condition; reward: Reward; discount: bigint; expiry: bigint };
+
+/**
+ * Los datos de partida de la demo en una sola transacción (ver
+ * unprovenBatch): las ofertas de `offers`, cada una probada con el secreto
+ * de su tienda, y los contadores de `seed` si el contrato aún no los tiene
+ * (seed suma: repetirlo los duplicaría). null si no queda nada por hacer.
+ *
+ * seed va la última: es la única llamada con parte falible, y detrás de ella
+ * el ledger no admite las ofertas (ver assertBatchOrder). No lee nada de lo
+ * que cambian las ofertas, así que ir detrás no le afecta.
+ */
+export async function buildSetupDataTx(
+  providers: AegisProviders,
+  contractAddress: ContractAddress,
+  seed: SeedData,
+  offers: readonly SetupOffer[],
+): Promise<string | null> {
+  const states = await readPublicStates(providers, contractAddress);
+  const calls = offers.map((offer): BatchCall => ({
+    circuitId: 'createCampaign',
+    actingAs: { as: 'store', secretKey: getStoreKey(offer.store), receipt: null },
+    args: [offer.condition, offer.reward, offer.discount, offer.expiry],
+  }));
+  if (decodeAegisState(states.contractState).isSeeded === 0n) {
+    calls.push({ circuitId: 'seed', actingAs: { as: 'admin', secretKey: getAdminKey() }, args: seedArgs(seed) });
+  }
+  return calls.length > 0 ? proveBatch(providers, contractAddress, states, calls) : null;
 }
 
 /**

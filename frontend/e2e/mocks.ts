@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page, type Route } from '@playwright/test';
+// Solo el tipo: api.ts lee import.meta.env de Vite, que en Playwright (Node) no existe.
+import type { CrossTable } from '../src/api.ts';
 import { CONTRACT_ADDRESS } from '../src/chainConfig.ts';
+
+// Las categorías, como en api.ts (no se importa: ver arriba).
+const CATEGORIES = ['electronics', 'fashion', 'food', 'sports', 'home', 'other'] as const;
 
 // Backend simulado con datos fijos y reloj congelado, para las capturas
 // (screens.spec.ts): dos pasadas sobre el mismo código dan exactamente la
@@ -121,8 +126,20 @@ export const SHARES_BEFORE: Record<string, number> = { Fashion: 0.26, Food: 0.27
 // Qué parte de las señales comparte cada cosa, en el periodo y en el anterior.
 export const SHARING_NOW: Record<string, number> = { amount: 0.62, weekday: 0.48, age: 0.36, avg: 0.3 };
 export const SHARING_BEFORE: Record<string, number> = { amount: 0.58, weekday: 0.5, age: 0.32, avg: 0.31 };
-export const split = (n: number, shares: Record<string, number>, sharing: Record<string, number>) => ({
+// Reparte las unidades de una categoría entre sus subcategorías según su peso
+// (redondeo; el resto va a la primera para que la suma cuadre). En el periodo
+// anterior los pesos varían un poco, para que haya subcategorías que suben y bajan.
+function splitSubs(category: string, count: number, previous: boolean) {
+  const subs = Object.entries(SUBCATEGORIES[category.toLowerCase()]);
+  const weights = subs.map(([, w], i) => (previous ? w * (1 + 0.15 * Math.sin(i)) : w));
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const units = weights.map(w => Math.round((count * w) / sum));
+  units[0] += count - units.reduce((a, b) => a + b, 0);
+  return subs.map(([sub], i) => [`signals${cap(sub)}`, String(units[i])] as const);
+}
+export const split = (n: number, shares: Record<string, number>, sharing: Record<string, number>, previous = false) => ({
   ...Object.fromEntries(Object.entries(shares).map(([category, share]) => [`signals${category}`, String(Math.round(n * share))])),
+  ...Object.fromEntries(Object.entries(shares).flatMap(([category, share]) => splitSubs(category, Math.round(n * share), previous))),
   totalSignals: String(n),
   // Cada familia, repartida como la línea base.
   ...Object.fromEntries(Object.entries(SHARED).flatMap(([family, fields]) => {
@@ -135,11 +152,22 @@ export const split = (n: number, shares: Record<string, number>, sharing: Record
 // 1-1-1970 en hora fija UTC+1, como el contrato. Más los viernes y sábados.
 export const purchaseDayOf = (ms: number) => Math.floor((ms + HOUR) / DAY);
 const unitsOnDay = (day: number) => 40 + ((day * 7) % 23) + ([5, 6].includes((day + 4) % 7) ? 25 : 0);
+// Subcategorías (de categorías distintas) entre las que se reparten las
+// unidades de cada día, con pesos fijos.
+const DAILY_SPLIT: [string, number][] = [['signalsTops', 0.3], ['signalsGroceries', 0.25], ['signalsMobile', 0.2], ['signalsFootwear', 0.15], ['signalsDecor', 0.1]];
 function datePeriod(firstDay: number, lastDay: number) {
   const daily: number[] = [];
   for (let d = firstDay; d <= lastDay; d++) daily.push(unitsOnDay(d));
   const sum = daily.reduce((a, b) => a + b, 0);
-  return { firstDay, lastDay, units: { signalsTops: String(sum) }, total: String(sum), daily };
+  // Cada día se reparte con redondeo y el resto va a la primera, para que la suma del día cuadre.
+  const dailyBySub: Record<string, number[]> = Object.fromEntries(DAILY_SPLIT.map(([field]) => [field, [] as number[]]));
+  for (const n of daily) {
+    const parts = DAILY_SPLIT.map(([, w]) => Math.round(n * w));
+    parts[0] += n - parts.reduce((a, b) => a + b, 0);
+    DAILY_SPLIT.forEach(([field], i) => dailyBySub[field].push(parts[i]));
+  }
+  const units = Object.fromEntries(Object.entries(dailyBySub).map(([field, values]) => [field, String(values.reduce((a, b) => a + b, 0))]));
+  return { firstDay, lastDay, units, total: String(sum), daily, dailyBySub };
 }
 export function datesFor(days: number) {
   const today = purchaseDayOf(NOW.getTime());
@@ -161,12 +189,24 @@ export function historyFor(range: string) {
   const previous = DEPLOYED <= from - span
     ? times.map(t => [t, activityAt(Math.min(t - span, from)) - activityAt(from - span)])
     : null;
+  const totalsNow = split(current[current.length - 1][1], SHARES_NOW, SHARING_NOW);
+  const totalsBefore = previous ? split(previous[previous.length - 1][1], SHARES_BEFORE, SHARING_BEFORE, true) : null;
+  // Cada contador de señales, acumulado en los mismos instantes: la serie
+  // total escalada por la parte del contador, con el último valor igual a su total.
+  const scaled = (series: number[][], totals: Record<string, string>) => {
+    const last = series[series.length - 1][1];
+    return Object.fromEntries(Object.entries(totals).filter(([field]) => field.startsWith('signals')).map(([field, value]) => {
+      const t = Number(value);
+      const values = series.map(([, v]) => (last > 0 ? Math.round((v * t) / last) : 0));
+      values[values.length - 1] = t;
+      return [field, values];
+    }));
+  };
   return {
     range, from, to: now, span, since: DEPLOYED, current, previous,
-    totals: {
-      current: split(current[current.length - 1][1], SHARES_NOW, SHARING_NOW),
-      previous: previous ? split(previous[previous.length - 1][1], SHARES_BEFORE, SHARING_BEFORE) : null,
-    },
+    totals: { current: totalsNow, previous: totalsBefore },
+    counters: { current: scaled(current, totalsNow), previous: previous && totalsBefore ? scaled(previous, totalsBefore) : null },
+    ledger: { published: '1824', sealed: '2310', stores: '5', couponsIssued: '640', couponsRedeemed: '391' },
     demo: {
       current: String(demoAt(now) - demoAt(from)),
       previous: previous ? String(demoAt(from) - demoAt(from - span)) : null,
@@ -191,6 +231,34 @@ export const CORS = {
   'Access-Control-Allow-Methods': '*',
   'Access-Control-Allow-Headers': '*',
 };
+
+const BAND_SIZE: Record<string, number> = { amount: 5, weekday: 7, age: 6, avg: 5 };
+
+/** Claves de filas o columnas de una dimensión de GET /crosses: contadores para productos, posición para tramos. */
+function crossKeys(dim: string, category: string | null): string[] {
+  if (dim === 'cat') return CATEGORIES.map(c => `signals${cap(c)}`);
+  if (dim === 'sub') {
+    const cats = Object.keys(SUBCATEGORIES).filter(c => category === null || c === category);
+    return cats.flatMap(c => Object.keys(SUBCATEGORIES[c])).map(s => `signals${cap(s)}`);
+  }
+  return Array.from({ length: BAND_SIZE[dim] ?? 0 }, (_, i) => String(i));
+}
+
+/** Tabla determinista para GET /crosses; algunas celdas van a null para enseñar la supresión. */
+function crossesFor(a: string, b: string | null, category: string | null): CrossTable {
+  const rows = crossKeys(a, category);
+  const cols = b ? crossKeys(b, category) : null;
+  const width = cols ? cols.length : 1;
+  const cells = rows.map((_, i) => Array.from({ length: width }, (_, j) => ((i * 7 + j * 13) % 11 === 0 ? null : 12 + ((i * 37 + j * 19 + 5) % 90))));
+  const isProduct = (d: string | null) => d === 'cat' || d === 'sub';
+  return {
+    a, b, rows, cols, cells,
+    unit: isProduct(a) || isProduct(b) ? 'units' : 'signals',
+    signals: 1824,
+    sharing: { amount: 1130, weekday: 1295, age: 748, avg: 602 },
+    min: 5,
+  };
+}
 
 /** Con `fresh`, un contrato recién desplegado: sin tienda registrada ni datos de demo. */
 export async function mockBackend(page: Page, { fresh = false } = {}) {
@@ -217,10 +285,13 @@ export async function mockBackend(page: Page, { fresh = false } = {}) {
       case '/receipt-status': return url.searchParams.has('nullifier') ? json({ used: false }) : json({ sealed: true });
       case '/attest-receipt': return json({ receipt: RECEIPT, commitmentHex: 'ab'.repeat(32), sponsored: true });
       case '/build-tx/signal': return json({ sponsored: true, nullifierHex: 'cd'.repeat(32) });
+      // Lo que firma la wallet lo envía a la red el backend.
+      case '/submit-tx': return json({ txId: null, txHash: null });
       case '/stores': return json({ stores: STORES });
       case '/campaigns': return json({ campaigns: CAMPAIGNS });
       // Ningún cupón pedido todavía: el Mercado solo lo consulta si el dispositivo guarda alguno.
       case '/coupon-status': return json({ issued: false, redeemed: false });
+      case '/crosses': return json(crossesFor(url.searchParams.get('a') ?? 'cat', url.searchParams.get('b'), url.searchParams.get('cat')));
       case '/insights': return json(INSIGHTS);
       default: return json({ error: 'Not found' }, 404);
     }
@@ -286,7 +357,6 @@ export async function mockWallets(page: Page) {
     const api = {
       getUnshieldedAddress: async () => ({ unshieldedAddress: 'mn_addr_preprod1demo00000000000000000000000000000a1b2c3' }),
       balanceUnsealedTransaction: async (tx: string) => ({ tx }),
-      submitTransaction: async () => {},
     };
     const wallet = (name: string) => ({ name, icon: '', rdns: `io.${name}`, apiVersion: '4.0.0', connect: async () => api });
     (window as unknown as { midnight: unknown }).midnight = { lace: wallet('lace'), '1am': wallet('1am') };
@@ -298,7 +368,7 @@ export async function skipIntro(page: Page) {
   await expect(page).toHaveURL(/\/intro\/1$/);
   await expect(page.getByText('1 de 6')).toBeVisible();
   await page.getByRole('link', { name: 'Saltar intro' }).click();
-  await expect(page).toHaveURL(/\/demo$/);
+  await expect(page).toHaveURL(/\/market$/);
 }
 
 /**
@@ -311,6 +381,9 @@ export async function enter(page: Page) {
   await explore.first().click();
   await skipIntro(page);
   await expect(explore).toHaveCount(0);
+  // La intro lleva al Mercado: a la demo se pasa por su pestaña (Demo en
+  // pantallas anchas, Tienda en estrechas; solo una de las dos se ve).
+  await page.getByRole('button', { name: 'Demo', exact: true }).or(page.getByRole('button', { name: 'Tienda', exact: true })).first().click();
   await expect(page.getByText(STATE.totalSignals, { exact: true }).first()).toBeVisible();
 }
 

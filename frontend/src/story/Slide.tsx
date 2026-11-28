@@ -99,7 +99,7 @@ function Numbered({ steps }: { steps: readonly string[] }) {
   );
 }
 
-/** El botón de empezar el tour. */
+/** El botón de empezar el tour y, al lado, el de ir por libre al laboratorio de datos. */
 function TourStart({ tour }: { tour: TourId }) {
   const { t } = usePreferences();
   return (
@@ -107,6 +107,7 @@ function TourStart({ tour }: { tour: TourId }) {
       <Link to={`/${tour}/1`} className={styles.cta}>
         {t.story.ui.startJourney} <span aria-hidden="true">→</span>
       </Link>
+      <Link to="/market" className={styles.ctaSecondary}>{t.story.ui.exploreFreely}</Link>
     </div>
   );
 }

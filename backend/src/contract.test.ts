@@ -10,7 +10,7 @@ import { toHex } from '../../contract/receipt.js';
 import { ageBand, dayKey, purchaseDay } from '../../contract/signal.js';
 import { AegisSimulator } from '../../contract/simulator.js';
 import {
-  campaignsOf, couponStatusOf, getAdminKey, getStoreKey, getStorePublicKey, newReceipt, receiptStatusOf, STORE_IDS, storesOf,
+  campaignsOf, couponStatusOf, getAdminKey, ledgerCounts, getStoreKey, getStorePublicKey, newReceipt, receiptStatusOf, STORE_IDS, storesOf,
   unitsByDayEntries,
   type StoreId,
 } from './contract.js';
@@ -201,5 +201,22 @@ describe('unidades por día de compra', () => {
       [dayKey(day, Subcategory.cafes), 2n],
     ]));
     for (const [key, units] of entries) expect(sim.ledger.unitsByDay.lookup(key).read()).toBe(units);
+  });
+});
+
+describe('ledgerCounts', () => {
+  it('cuenta tiendas, recibos sellados y publicados, y cupones emitidos y canjeados', async () => {
+    const sim = await withStores();
+    expect(ledgerCounts(sim.ledger)).toEqual({ published: '0', sealed: '0', stores: '2', couponsIssued: '0', couponsRedeemed: '0' });
+
+    const receipt = await purchase(sim, 'a');
+    await purchase(sim, 'b');
+    expect(ledgerCounts(sim.ledger)).toMatchObject({ published: '2', sealed: '2', stores: '2' });
+
+    const id = await sim.asStore(getStoreKey('a')).createCampaign(buildCondition(), 15n, 0n);
+    await sim.asHolder(receipt, ANA).applyOffer(id);
+    expect(ledgerCounts(sim.ledger)).toMatchObject({ couponsIssued: '1', couponsRedeemed: '0' });
+    await sim.asStore(getStoreKey('a')).redeemCoupon(id, pureCircuits.couponKey(ANA, id));
+    expect(ledgerCounts(sim.ledger)).toEqual({ published: '2', sealed: '2', stores: '2', couponsIssued: '1', couponsRedeemed: '1' });
   });
 });

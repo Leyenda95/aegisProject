@@ -30,10 +30,10 @@ for (const theme of ['light', 'dark'] as const) {
       await expect.soft(page).toHaveScreenshot(`${theme}-como-funciona.png`, { threshold: 0.2 });
 
       // El botón del final abre la intro (encima de la demo); al saltarla se
-      // llega a la demo y la página vuelve a desplazarse.
+      // llega al Mercado y la página vuelve a desplazarse.
       await page.getByRole('button', { name: 'Explorar' }).last().click();
       await skipIntro(page);
-      await expect(page.getByText('Punto de venta', { exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Unidades verificadas' })).toBeVisible();
       await expect(page.locator('html')).not.toHaveClass(/landing-open/);
     });
 
@@ -168,7 +168,8 @@ for (const theme of ['light', 'dark'] as const) {
       await enter(page);
       await page.getByRole('button', { name: 'Mercado', exact: true }).click();
       await expect(page).toHaveURL(/\/market$/);
-      await expect(page.getByText('señales en la última semana')).toBeVisible();
+      // El Mercado abre la inteligencia de mercado; el catálogo de ofertas es la otra parte.
+      await expect(page.getByRole('heading', { name: 'Unidades verificadas' })).toBeVisible();
       await expect(page.getByText('hace 4 s')).toBeVisible();
       await shot(page, `${theme}-mercado`);
 
@@ -182,10 +183,16 @@ for (const theme of ['light', 'dark'] as const) {
       // Un periodo más largo que el contrato: empieza en su despliegue.
       await page.mouse.move(0, 0);
       await page.getByRole('button', { name: '3M', exact: true }).click();
-      await expect(page.getByText('señales en los últimos 3 meses')).toBeVisible();
-      await expect(page.getByText(/cuando se desplegó el contrato/)).toBeVisible();
+      await expect(page).toHaveURL(/range=90d/);
       await expect(page.getByText('incluye las 7253 señales de la carga de datos de demo')).toBeVisible();
       await shot(page, `${theme}-mercado-3m`);
+
+      // El catálogo de ofertas, con su botón.
+      await page.getByRole('button', { name: /Catálogo de ofertas/ }).click();
+      await expect(page).toHaveURL(/\/market\?view=offers$/);
+      await expect(page.getByRole('heading', { name: 'Las ofertas te encuentran a ti' })).toBeVisible();
+      await expect(page.getByText('La Percha').first()).toBeVisible();
+      await shot(page, `${theme}-mercado-ofertas`);
     });
   });
 }

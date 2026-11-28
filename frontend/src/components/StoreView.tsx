@@ -25,6 +25,8 @@ import { useWallet } from '../app/WalletProvider.tsx';
 import { useChain } from '../app/ChainProvider.tsx';
 import { useTx } from '../app/TxProvider.tsx';
 import { useReportFlow } from '../routes/demoFlow.ts';
+import { useDemoIntent } from '../hooks/useDemoIntent.ts';
+import { revealScroll } from '../story/tour.ts';
 import { useTourFocus, useTourStep } from '../story/tourFocus.ts';
 import styles from './StoreView.module.css';
 
@@ -68,6 +70,22 @@ export default function StoreView({ lang, onGoToUser, onNewSale }: Props) {
   useEffect(() => {
     if (toolsFocus === 'selected' || reportFocus === 'selected' || campaignFocus === 'selected') setStoreToolsOpen(true);
   }, [toolsFocus, reportFocus, campaignFocus]);
+
+  // Desde el catálogo de ofertas del Mercado se llega a crear una oferta: las
+  // herramientas se abren y, ya abiertas, el formulario se pone a la vista
+  // bajo la cabecera (que es fija).
+  const campaignRef = useRef<HTMLDivElement>(null);
+  const [revealCampaign, setRevealCampaign] = useState(false);
+  useDemoIntent('createOffer', () => { setStoreToolsOpen(true); setRevealCampaign(true); });
+  useEffect(() => {
+    const form = campaignRef.current;
+    if (!revealCampaign || !form) return;
+    setRevealCampaign(false);
+    const header = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
+    const delta = revealScroll(form.getBoundingClientRect(), { top: Math.max(0, header), bottom: window.innerHeight }, 16);
+    const behavior: ScrollBehavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    if (delta !== null) window.scrollTo({ top: window.scrollY + delta, behavior });
+  }, [revealCampaign, storeToolsOpen]);
 
   const [browseCat, setBrowseCat] = useState<Category>('fashion');
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -365,7 +383,7 @@ export default function StoreView({ lang, onGoToUser, onNewSale }: Props) {
           <div className={styles.toolsBody}>
             <InsightsReport lang={lang} onUseOffer={draft => setProposal(p => ({ draft, id: (p?.id ?? 0) + 1 }))} />
 
-            <CampaignTool lang={lang} proposal={proposal} />
+            <div ref={campaignRef}><CampaignTool lang={lang} proposal={proposal} /></div>
           </div>
         )}
       </div>

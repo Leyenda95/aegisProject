@@ -13,6 +13,8 @@ vi.mock('./contract.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('./contract.js')>(),
   buildDeployTx: vi.fn(async () => ({ tx: 'deploy-tx', contractAddress: 'ab'.repeat(32) })),
   buildSeedTx: vi.fn(async () => 'seed-tx'),
+  buildSetupDataTx: vi.fn(async () => 'setup-data-tx'),
+  buildRegisterStoresTx: vi.fn(async () => 'register-stores-tx'),
   buildCreateCampaignTx: vi.fn(async () => 'campaign-tx'),
 }));
 
@@ -94,7 +96,9 @@ describe('rutas de /setup', () => {
     { method: 'GET', route: '/build-tx/deploy', passed: { status: 200, contains: 'deploy-tx' } },
     { method: 'POST', route: '/contract-address', passed: { status: 400, contains: 'Missing address' } },
     { method: 'POST', route: '/register-store', passed: { status: 400, contains: 'Contract not deployed yet' } },
+    { method: 'POST', route: '/register-stores', passed: { status: 400, contains: 'Contract not deployed yet' } },
     { method: 'POST', route: '/build-tx/seed', passed: { status: 400, contains: 'Contract not deployed yet' } },
+    { method: 'POST', route: '/build-tx/setup-data', passed: { status: 400, contains: 'Contract not deployed yet' } },
   ];
 
   describe.each(routes)('$method $route', ({ method, route, passed }) => {
@@ -191,6 +195,57 @@ describe('rutas de /setup', () => {
       process.env['SETUP_TOKEN'] = TOKEN;
       ctx.contractAddress = 'cd'.repeat(32) as typeof ctx.contractAddress;
       expect((await call('POST', '/build-tx/seed', `Bearer ${TOKEN}`, '{')).status).toBe(400);
+    });
+  });
+
+  describe('POST /register-stores', () => {
+    const registerStores = (body?: unknown) => {
+      process.env['SETUP_TOKEN'] = TOKEN;
+      ctx.contractAddress = 'cd'.repeat(32) as typeof ctx.contractAddress;
+      return call('POST', '/register-stores', `Bearer ${TOKEN}`, body === undefined ? '' : JSON.stringify(body));
+    };
+
+    it('devuelve una sola transacción, con o sin los contadores de partida', async () => {
+      for (const body of [undefined, {}, { seed: SEED }]) {
+        const r = await registerStores(body);
+        expect(r.status).toBe(200);
+        expect(JSON.parse(r.body)).toEqual({ tx: 'register-stores-tx' });
+      }
+    });
+
+    it('unos contadores mal formados son un 400 que nombra el campo y no el valor', async () => {
+      const r = await registerStores({ seed: { ...SEED, tools: 70_000 } });
+      expect(r.status).toBe(400);
+      expect(r.body).toContain('tools');
+      expect(r.body).not.toContain('70000');
+    });
+  });
+
+  describe('POST /build-tx/setup-data valida el cuerpo', () => {
+    const offer = { store: 'd', condition: {}, discount: 15 };
+    const setupData = (body: unknown) => {
+      process.env['SETUP_TOKEN'] = TOKEN;
+      ctx.contractAddress = 'cd'.repeat(32) as typeof ctx.contractAddress;
+      return call('POST', '/build-tx/setup-data', `Bearer ${TOKEN}`, JSON.stringify(body));
+    };
+
+    it('con contadores y ofertas válidos construye una sola transacción', async () => {
+      const r = await setupData({ seed: SEED, offers: [offer, { ...offer, store: 'a' }] });
+      expect(r.status).toBe(200);
+      expect(JSON.parse(r.body)).toEqual({ tx: 'setup-data-tx' });
+    });
+
+    it('sin contadores es un 400', async () => {
+      const r = await setupData({ offers: [offer] });
+      expect(r.status).toBe(400);
+      expect(r.body).toContain('Invalid seed');
+    });
+
+    it('una oferta mal formada es un 400 que dice cuál y no repite el valor', async () => {
+      const r = await setupData({ seed: SEED, offers: [offer, { ...offer, discount: 250 }] });
+      expect(r.status).toBe(400);
+      expect(r.body).toContain('offers[1]: Invalid discount');
+      expect(r.body).not.toContain('250');
     });
   });
 

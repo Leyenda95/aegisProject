@@ -36,7 +36,7 @@ function saveProfile(value: string): void {
  * periodo y propone recomendaciones para su perfil. Encima, las cifras del
  * mismo periodo frente al anterior, las mismas que enseña el mercado.
  */
-export default function InsightsReport({ lang, onUseOffer }: { lang: Lang; onUseOffer?: (draft: OfferDraft) => void }) {
+export default function InsightsReport({ lang, onUseOffer, heading }: { lang: Lang; onUseOffer?: (draft: OfferDraft) => void; heading?: string }) {
   const t = T[lang];
   const tourFocus = useTourFocus('report');
   const [profile, setProfile] = useState(readProfile);
@@ -85,7 +85,7 @@ export default function InsightsReport({ lang, onUseOffer }: { lang: Lang; onUse
   return (
     <div className={styles.tool} data-tour={tourFocus}>
       <div className={styles.header}>
-        <h3 className={styles.title}>{t.insightsTitle}</h3>
+        <h3 className={styles.title}>{heading ?? t.insightsTitle}</h3>
         <div className={styles.ranges} role="group" aria-label={t.marketPeriod}>
           {TIME_RANGES.map(r => (
             <button key={r} className={styles.range} disabled={pending} onClick={() => setRange(r)} aria-pressed={range === r}>

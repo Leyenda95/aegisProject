@@ -22,7 +22,7 @@ export function intFromEnv(name: string, fallback: number, value = process.env[n
 // /build-tx/review), que no pasa de 2-3 KB: 64 KiB deja margen de sobra.
 export const DEFAULT_MAX_BODY_BYTES = 64 * 1024;
 // POST /sponsor-signal trae una transacción ya probada en el navegador, en
-// hexadecimal. Una llamada a contrato de coste medio ronda los 7-8 KB (el nodo
+// hexadecimal, y POST /submit-tx, una ya pagada y sellada por la wallet. Una llamada a contrato de coste medio ronda los 7-8 KB (el nodo
 // le da 2 µs por byte y un mínimo de 15 ms, y la señal queda justo por encima,
 // ver aegis-signal-bot/src/dustWallet.ts), unos 16 KB en hexadecimal. 1 MiB
 // cubre de sobra una transacción mucho mayor y queda por debajo de los 2 MiB
@@ -39,7 +39,7 @@ export function bodyLimitsFromEnv(env: NodeJS.ProcessEnv = process.env): BodyLim
 }
 
 /** Rutas que reciben una transacción ya probada: las únicas con el límite grande. */
-const TX_ROUTES = new Set(['/sponsor-signal']);
+const TX_ROUTES = new Set(['/sponsor-signal', '/submit-tx']);
 
 /** Bytes que admite el cuerpo de una petición a `path` (sin la query). 0: sin límite. */
 export function bodyLimitFor(path: string, limits: BodyLimits): number {

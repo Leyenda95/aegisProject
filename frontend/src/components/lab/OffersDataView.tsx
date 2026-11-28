@@ -1,0 +1,158 @@
+import type { CSSProperties } from 'react';
+import { useNavigate } from 'react-router';
+import { CATEGORY_LABELS, SUBCATEGORY_LABELS, type Lang } from '../../api.ts';
+import { cx } from '../../cx.ts';
+import { demandGap, offersBySubcategory, storeRows, topOffers, worthAnOffer } from '../../demand.ts';
+import { T } from '../../i18n.ts';
+import type { LabState } from '../../lab.ts';
+import { intentState, monogram } from '../../marketPillars.ts';
+import { averageStars, describeReward, storeName } from '../../offers.ts';
+import { sectorRows } from '../../sectors.ts';
+import { useTourStep } from '../../story/tourFocus.ts';
+import { Change, Source } from './parts.tsx';
+import type { LabData } from './useLabData.ts';
+import styles from './Lab.module.css';
+
+/**
+ * Ofertas, como dato (no es el catálogo): lo que sube y nadie premia
+ * todavía, con el atajo a crear una oferta; las ofertas con más solicitudes;
+ * y cada tienda con sus ofertas, solicitudes y reseñas. Una señal nunca dice
+ * en qué tienda se compró: de cada tienda solo se ven sus ofertas y reseñas.
+ */
+export default function OffersDataView({ lang, lab, data: labData }: { lang: Lang; lab: LabState; data: LabData }) {
+  const t = T[lang];
+  const navigate = useNavigate();
+  // En el tour no se sale hacia la demo: lo lleva el paso.
+  const inTour = useTourStep() !== null;
+  const number = new Intl.NumberFormat(t.locale);
+  const { data, campaigns, stores } = labData;
+  const now = Date.now();
+  const offers = offersBySubcategory(campaigns, now);
+  const rows = data ? sectorRows(data) : [];
+  const gap = demandGap(lab.category ? rows.filter(r => r.category === lab.category) : rows, offers);
+  const top = topOffers(campaigns);
+  const maxApps = Math.max(1, ...top.map(c => c.applications));
+  const shops = storeRows(campaigns, stores);
+
+  // De la compra al cupón: señales publicadas, solicitudes (cada una emite
+  // un cupón) y cupones canjeados, cada paso con su proporción sobre el anterior.
+  const ledger = data?.ledger ?? null;
+  const applications = campaigns.reduce((s, c) => s + c.applications, 0);
+  const percent = new Intl.NumberFormat(t.locale, { style: 'percent', maximumFractionDigits: 0 });
+  const steps = ledger ? [
+    { label: t.lab.stats.signals, value: Number(ledger.published), of: Number(ledger.sealed) },
+    { label: t.lab.stats.applications, value: applications, of: null },
+    { label: t.lab.stats.redeemed, value: Number(ledger.couponsRedeemed), of: Number(ledger.couponsIssued) },
+  ] : [];
+
+  return (
+    <>
+      {ledger && (
+        <section className={styles.card}>
+          <div className={styles.cardHead}><h2 className={styles.cardTitle}>{t.lab.funnel}</h2></div>
+          <div className={styles.steps} style={{ '--n': steps.length } as CSSProperties}>
+            {steps.map(step => (
+              <div key={step.label} className={styles.step}>
+                <div className={styles.stepLabel}>{step.label}</div>
+                <div className={styles.stepValue}>{number.format(step.value)}</div>
+                <div className={styles.stepRatio}>{step.of ? percent.format(step.value / step.of) : ''}</div>
+              </div>
+            ))}
+          </div>
+          <Source lang={lang} fields={['sealedReceipts', 'usedReceipts', 'applications', 'coupons', 'redeemedCoupons']} />
+        </section>
+      )}
+      <div className={cx(styles.grid, styles.grid2)}>
+        <section className={styles.card}>
+          <div className={styles.cardHead}><h3 className={styles.cardTitle}>{t.lab.demandGap}</h3></div>
+          <p className={styles.cardSub}>{t.lab.demandGapHint}</p>
+          {gap.length > 0 && (
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th>{t.shareSubcategory}</th>
+                    <th>{t.lab.stats.units}</th>
+                    <th>{t.marketPeriod}</th>
+                    <th>{t.lab.tabs.offers}</th>
+                    <th aria-hidden="true" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {gap.map(row => (
+                    <tr key={row.subcategory}>
+                      <td>{SUBCATEGORY_LABELS[lang][row.subcategory]} <span className={styles.faint}>{CATEGORY_LABELS[lang][row.category]}</span></td>
+                      <td>{number.format(row.units)}</td>
+                      <td><Change change={row.change} locale={t.locale} /></td>
+                      <td>{row.offers}</td>
+                      <td>
+                        {!inTour && worthAnOffer(row) && (
+                          <button type="button" className={styles.btnSmall} onClick={() => navigate('/demo', { state: intentState('createOffer') })}>
+                            {t.campaignTitle}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <Source lang={lang} fields={['signals*', 'campaigns']} />
+        </section>
+
+        <section className={styles.card}>
+          <div className={styles.cardHead}><h3 className={styles.cardTitle}>{t.lab.topOffers}</h3></div>
+          {top.length === 0 ? <p className={styles.empty}>{t.offersEmpty}</p> : (
+            <ul className={styles.bars}>
+              {top.map(c => (
+                <li key={c.id} className={cx(styles.barRow, styles.barRowPlain)}>
+                  <span className={styles.barLabel}>
+                    {storeName(c.store, stores, lang)}
+                    <small>{t.offerDiscount(c.discount)} · {describeReward(c.reward, lang)}</small>
+                  </span>
+                  <span className={styles.barTrack}><span className={styles.barFill} style={{ width: `${(c.applications / maxApps) * 100}%` }} /></span>
+                  <span className={styles.barValue}>{number.format(c.applications)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Source lang={lang} fields={['campaigns', 'applications']} />
+        </section>
+
+        <section className={cx(styles.card, styles.span2)}>
+          <div className={styles.cardHead}><h3 className={styles.cardTitle}>{t.lab.stats.stores}</h3></div>
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>{t.tabStore}</th>
+                  <th>{t.lab.tabs.offers}</th>
+                  <th>{t.lab.stats.applications}</th>
+                  <th className={styles.optional} aria-label="★">★</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shops.map(s => {
+                  const name = storeName(s.store, stores, lang);
+                  const info = stores.find(x => x.publicKey === s.store);
+                  const rating = averageStars(info, lang);
+                  return (
+                    <tr key={s.store}>
+                      <td><span className={styles.monogram} aria-hidden="true">{monogram(name)}</span>{name}</td>
+                      <td>{s.offers}</td>
+                      <td>{number.format(s.applications)}</td>
+                      <td className={styles.optional}>{rating ? t.storeRating(rating, s.reviews) : <span className={styles.faint}>·</span>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <Source lang={lang} fields={['storeReviews', 'storeStars']} />
+        </section>
+      </div>
+    </>
+  );
+}
+

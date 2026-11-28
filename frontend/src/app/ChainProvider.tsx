@@ -64,7 +64,10 @@ const ChainContext = createContext<Chain | null>(null);
  */
 export function ChainProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [contractAddress, setContractAddress] = useState<string | null>(CONTRACT_ADDRESS);
+  // En local la dirección la da solo el backend: si se partiera de la fija y
+  // el backend no contestara (por ejemplo, mientras se reinicia), /setup daría
+  // por desplegado un contrato que no es el suyo.
+  const [contractAddress, setContractAddress] = useState<string | null>(import.meta.env.DEV ? null : CONTRACT_ADDRESS);
   const [storeRegistered, setStoreRegistered] = useState(false);
   const [storeChecked, setStoreChecked] = useState(false);
   const [live, setLive] = useState(false);
@@ -73,8 +76,8 @@ export function ChainProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Dirección de contrato y red: datos públicos y fijos (ver chainConfig.ts),
     // no hace falta pedírselos al backend. En local (`npm run dev`) se
-    // pregunta además al backend, por si quien clona el repo despliega el suyo:
-    // solo si responde que no tiene ninguno se ofrece desplegar.
+    // pregunta al backend, por si quien clona el repo despliega el suyo: solo
+    // si responde que no tiene ninguno se ofrece desplegar.
     if (import.meta.env.DEV) {
       getLocalContractAddress().then(address => {
         if (address !== undefined) setContractAddress(address);

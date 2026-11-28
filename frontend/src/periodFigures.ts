@@ -1,4 +1,4 @@
-import { CATEGORIES, CATEGORY_STATE_KEY, type AegisState, type Category, type History } from './api.ts';
+import { CATEGORIES, CATEGORY_STATE_KEY, SUBCATEGORIES, type AegisState, type Category, type DatePeriod, type History, type PurchaseDates, type TimeRange } from './api.ts';
 
 export type PeriodFigures = {
   /** Señales del periodo, todas, como los contadores del contrato. */
@@ -74,4 +74,82 @@ export function dateFigures(data: History): DateFigures | null {
     change: before > 0 ? (total - before) / before : null,
     daily: dates.current.daily.map((units, i): [number, number] => [(dates.current.firstDay + i) * DAY_MS, units]),
   };
+}
+
+/** Tramo de las gráficas «por día»: de día en día, y de semana en semana a partir de 3 meses. */
+export function bucketDays(range: TimeRange): 1 | 7 {
+  return range === '90d' || range === '365d' ? 7 : 1;
+}
+
+/**
+ * Lo que sube una serie acumulada (puntos [instante, total]) en cada tramo
+ * de `bucketMs`, contando desde el primer punto: un punto por tramo, en su
+ * principio. Lo que sube entre dos puntos cuenta en el tramo del segundo.
+ */
+export function perBucket(points: readonly [number, number][], bucketMs: number): [number, number][] {
+  if (points.length === 0) return [];
+  const t0 = points[0][0];
+  const last = Math.max(0, Math.floor((points[points.length - 1][0] - t0 - 1) / bucketMs));
+  const sums = new Array<number>(last + 1).fill(0);
+  for (let i = 1; i < points.length; i++) {
+    const k = Math.min(last, Math.floor((points[i][0] - t0 - 1) / bucketMs));
+    sums[Math.max(0, k)] += points[i][1] - points[i - 1][1];
+  }
+  return sums.map((v, k): [number, number] => [t0 + k * bucketMs, v]);
+}
+
+/** Día de la semana de un día de compra (días desde el 1-1-1970, que fue jueves): 0 lunes ... 6 domingo. */
+export function mondayIndex(day: number): number {
+  return (((day + 3) % 7) + 7) % 7;
+}
+
+/**
+ * Nivel de cada valor para teñir un calendario o un mapa de calor: 0 si es
+ * cero y, si no, de 1 a `levels` según sus cuantiles entre los que no son
+ * cero (así unos pocos días muy altos no dejan todo lo demás en blanco).
+ */
+export function quantileLevels(values: readonly number[], levels = 5): number[] {
+  const sorted = values.filter(v => v > 0).sort((a, b) => a - b);
+  if (sorted.length === 0) return values.map(() => 0);
+  const cuts = Array.from({ length: levels - 1 }, (_, i) => sorted[Math.floor(((i + 1) / levels) * (sorted.length - 1))]);
+  return values.map(v => (v <= 0 ? 0 : 1 + cuts.filter(c => v > c).length));
+}
+
+/** Nombre del contador de una subcategoría (shoes es signalsShoes). */
+function subField(sub: string): keyof AegisState {
+  return ('signals' + sub[0].toUpperCase() + sub.slice(1)) as keyof AegisState;
+}
+
+/**
+ * Las unidades por fecha de compra de una sola categoría, sumando sus
+ * subcategorías (dailyBySub). null si el backend no las sirve por
+ * subcategoría: entonces no se puede filtrar.
+ */
+export function datesForCategory(dates: PurchaseDates, category: Category): PurchaseDates | null {
+  const one = (p: DatePeriod): DatePeriod | null => {
+    if (!p.dailyBySub) return null;
+    const daily = p.daily.map(() => 0);
+    const units: DatePeriod['units'] = {};
+    let total = 0;
+    for (const sub of SUBCATEGORIES[category]) {
+      const field = subField(sub);
+      const values = p.dailyBySub[field];
+      if (!values) continue;
+      values.forEach((v, i) => { daily[i] += v; });
+      const sum = values.reduce((a, b) => a + b, 0);
+      units[field] = String(sum);
+      total += sum;
+    }
+    return { firstDay: p.firstDay, lastDay: p.lastDay, units, total: String(total), daily };
+  };
+  const current = one(dates.current);
+  const previous = one(dates.previous);
+  return current && previous ? { today: dates.today, current, previous } : null;
+}
+
+/** Unidades por día de la semana de compra (0 lunes ... 6 domingo) de una serie diaria que empieza en `firstDay`. */
+export function weekdayUnits(firstDay: number, daily: readonly number[]): number[] {
+  const out = [0, 0, 0, 0, 0, 0, 0];
+  daily.forEach((v, i) => { out[mondayIndex(firstDay + i)] += v; });
+  return out;
 }
