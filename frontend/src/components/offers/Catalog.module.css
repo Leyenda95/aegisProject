@@ -342,89 +342,11 @@
 .gridCards .card,
 .storeGrid .card { width: auto; }
 
-/* La oferta destacada: el texto a la izquierda y la foto a la derecha, sobre
-   la misma superficie que las tarjetas */
-.hero {
-  position: relative;
-  overflow: hidden;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-
-.heroFace {
-  height: 420px;
-  aspect-ratio: auto;
-  border: none;
-  border-radius: 0;
-}
-
-.heroFace .photos { right: 6cqw; width: 36cqw; }
-.heroFace .mosaic { width: 40cqw; }
-.heroFace .tag { top: 16px; right: 16px; padding: 4px 10px; font-size: var(--text-2xs); }
-.heroFace .mark { left: auto; right: 20px; bottom: 16px; gap: 8px; font-size: var(--text-sm); }
-.heroFace .mark i { width: 22px; height: 22px; font-size: var(--text-2xs); border-radius: 5px; }
-
-.heroTxt {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 12px;
-  width: min(560px, 54%);
-  padding: 36px 40px;
-  color: var(--ink);
-}
-
-.heroEyebrow {
-  font-size: var(--text-xs);
-  font-weight: 650;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent-strong);
-}
-
-.heroDisc {
-  font-size: 80px;
-  font-weight: 750;
-  line-height: 0.9;
-  letter-spacing: -0.045em;
-  color: var(--ink-bright);
-}
-
-.heroWhat {
-  font-size: var(--text-2xl);
-  font-weight: 600;
-  line-height: 1.2;
-  color: var(--ink-bright);
-}
-
-.heroTxt .primary { flex: 0 1 auto; min-width: 200px; }
-
-@container hub (max-width: 900px) {
-  .heroDisc { font-size: 64px; }
-}
-
 /* Estrecho: la imagen arriba y el texto debajo */
 @container hub (max-width: 640px) {
   .shelves { gap: 24px; }
   .shelfHead h3 { font-size: var(--text-lg); }
   .track { gap: 8px; }
-  .heroFace { height: auto; aspect-ratio: 16 / 9; border-bottom: 1px solid var(--line-soft); }
-  .heroFace .photos { right: 25cqw; width: 50cqw; }
-  .heroFace .mosaic { right: 22cqw; width: 56cqw; }
-  .heroFace .mark { left: 6cqw; right: auto; }
-  .heroTxt {
-    position: static;
-    width: auto;
-    padding: 16px;
-  }
-  .heroTxt .primary { flex: 1; min-width: 0; }
-  .heroDisc { font-size: 56px; }
-  .heroWhat { font-size: var(--text-lg); }
 }
 
 /* Panel que se despliega al pasar el ratón (CatalogPop): flota en su capa;

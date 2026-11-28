@@ -9,7 +9,7 @@ import { Color, SizeScale, Subcategory } from '../../contract/managed/aegis/cont
 import { AegisSimulator } from '../../contract/simulator.js';
 import { getAdminKey, getStoreKey, getStorePublicKey, newReceipt } from './contract.js';
 import { campaignDates, onLiveEvent, readHistory, trackContractHistory, type LiveEvent } from './history.js';
-import { COUNTER_FIELDS, serializeSnapshots, type Snapshot } from './series.js';
+import { COUNTER_FIELDS, purchaseDayOf, serializeSnapshots, type Snapshot } from './series.js';
 import type { AegisState } from './contract.js';
 
 // Lo que la suscripción del indexer emite a quien se suscriba desde un bloque.
@@ -98,28 +98,37 @@ describe('fechas de compra tras un reinicio', () => {
     expect(http.stateReads).toBe(0);
   });
 
-  it('sin ninguna transacción recibida, lee el estado actual del indexer una sola vez', async () => {
+  it('sin ninguna transacción recibida, las fechas salen de lo guardado y el estado actual se lee una sola vez', async () => {
     const state = await stateWithDatedPurchase();
+    // Lo guardado ya tiene la compra con fecha (3 pares de zapatos hoy).
+    const bought = { ...ZERO, signalsFootwear: 3n, signalsSports: 3n, totalSignals: 3n, buysSunday: 1n };
+    const today = purchaseDayOf(Date.now());
+    const snapshots: Snapshot[] = [
+      { height: 1, timestamp: Date.now() - 120_000, state: ZERO, seeded: ZERO, exact: true, receipts: 0n },
+      { height: 2, timestamp: Date.now() - 60_000, state: bought, seeded: ZERO, exact: true, receipts: 1n, dated: [[today, Subcategory.footwear, 3]] },
+      { height: 3, timestamp: Date.now() - 30_000, state: bought, seeded: ZERO, exact: true, receipts: 1n },
+    ];
+    writeFileSync(HISTORY_FILE, serializeSnapshots('c2', snapshots));
     // El indexer va por detrás del fichero: se da por cargado sin recibir nada.
-    saveHistory('c2', [1, 2, 3]);
     const http = stubIndexerHttp(2, state);
 
     const history = await readHistory(INDEXER, 'c2', '7d', 5_000);
     expect(history?.dates?.current.total).toBe('3');
-    expect((await readHistory(INDEXER, 'c2', '7d', 5_000))?.dates?.current.total).toBe('3');
+    expect(history?.dates?.current.daily.at(-1)).toBe(3);
+    expect((await readHistory(INDEXER, 'c2', '7d', 5_000))?.totals.current.totalSignals).toBe('3');
     expect(http.stateReads).toBe(1);
   });
 
   it('un estado que no se puede leer se recuerda: ni se vuelve a deshacer ni a avisar', async () => {
     saveHistory('c3', [1, 2, 3]);
-    // Un estado sin los campos de Aegis: unitsByDay no está.
+    // Un estado sin los campos de Aegis.
     const empty = Buffer.from(new ContractState().serialize()).toString('hex');
     stubIndexerHttp(2, empty);
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    expect((await readHistory(INDEXER, 'c3', '7d', 5_000))?.dates).toBeNull();
-    expect((await readHistory(INDEXER, 'c3', '7d', 5_000))?.dates).toBeNull();
-    expect(log.mock.calls.filter(([m]) => String(m).includes('unitsByDay'))).toHaveLength(1);
+    expect((await readHistory(INDEXER, 'c3', '7d', 5_000))?.ledger).toBeNull();
+    expect((await readHistory(INDEXER, 'c3', '7d', 5_000))?.ledger).toBeNull();
+    expect(log.mock.calls.filter(([m]) => String(m).includes('ledger counts'))).toHaveLength(1);
   });
 });
 

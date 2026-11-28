@@ -7,12 +7,16 @@
 //
 // No es un contador verificado por prueba ZK: es un cálculo sobre datos
 // públicos que cualquiera puede repetir leyendo la cadena. Las cargas de
-// datos de demo (seed) no cuentan: suben todos los contadores de golpe. Una
+// datos de demo (seed) no cuentan: suben todos los contadores de golpe.
+// Aquí el periodo sí va por la hora de publicación de cada señal (no por su
+// día de compra, como las cifras de /history): las celdas cuentan señales
+// enteras para poder ocultar las de menos de MIN_SIGNALS, y una señal sin
+// fecha repartida en séptimos no cabe en esa cuenta. Una
 // celda con menos de MIN_SIGNALS señales no se sirve, para que el
 // laboratorio no permita mirar señales casi una a una, ni deducirlas
 // restando lo que sirven otras consultas (ver suppressedTables). Puro.
 import type { AegisState } from './contract.js';
-import { SUBCATEGORY_FIELDS, type TimeRange } from './series.js';
+import { CATEGORY_RANGES, SUBCATEGORY_FIELDS, type TimeRange } from './series.js';
 
 /** Señales mínimas para servir una celda. */
 export const MIN_SIGNALS = 5;
@@ -22,7 +26,7 @@ export const MIN_SIGNALS = 5;
  * el periodo anterior), más unos días porque su principio se redondea hacia
  * atrás (ver readCrosses en history.ts).
  */
-export const KEEP_DAYS = 365;
+export const KEEP_DAYS = 364;
 const KEEP_MARGIN_DAYS = 7;
 
 const AMOUNT = ['ticketsUnder20', 'tickets20to50', 'tickets50to100', 'tickets100to300', 'ticketsOver300'] as const;
@@ -34,11 +38,8 @@ const AVG = ['avgUnder20', 'avg20to50', 'avg50to100', 'avg100to300', 'avgOver300
 /** Los contadores de cada familia, por la posición de su tramo (la de SignalRecord). */
 export const BAND_FIELDS = { amount: AMOUNT, weekday: WEEKDAY, age: AGE, avg: AVG } as const;
 
-/** Categorías y la primera y última subcategoría de cada una, por su índice en SUBCATEGORY_FIELDS (el del enum del contrato). */
-export const CATEGORY_RANGES = [
-  ['signalsElectronics', 0, 5], ['signalsFashion', 6, 10], ['signalsFood', 11, 15],
-  ['signalsSports', 16, 19], ['signalsHome', 20, 23], ['signalsOther', 24, 24],
-] as const;
+/** Categorías y su primera y última subcategoría (ver series.ts). */
+export { CATEGORY_RANGES };
 
 export const DIMENSIONS = ['cat', 'sub', 'amount', 'weekday', 'age', 'avg'] as const;
 export type Dimension = typeof DIMENSIONS[number];

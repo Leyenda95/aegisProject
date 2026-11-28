@@ -2,7 +2,7 @@
  * Token de configuración: protege las rutas que solo debe usar quien monta
  * la demo desde /setup: GET /build-tx/deploy, POST /contract-address,
  * POST /register-store, POST /register-stores, POST /build-tx/seed, POST
- * /build-tx/setup-data y POST /campaigns con las tiendas c, d y e (ver api.ts).
+ * /build-tx/setup-data y POST /campaigns con las tiendas de la c a la j (ver api.ts).
  *
  * El token llega en la cabecera `Authorization: Bearer <token>` y se compara
  * con SETUP_TOKEN. Sin SETUP_TOKEN configurado esas rutas quedan deshabilitadas.

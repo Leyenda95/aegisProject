@@ -33,11 +33,11 @@ describe('parseRegisterStoreRequest', () => {
     expect(parseRegisterStoreRequest(body)).toEqual({ store: 'a' });
   });
 
-  it.each(['b', 'c', 'd', 'e'])('acepta la tienda %s', (store) => {
+  it.each(['b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'])('acepta la tienda %s', (store) => {
     expect(parseRegisterStoreRequest({ store })).toEqual({ store });
   });
 
-  it.each(['f', 'A', 0, null, ['a']])('rechaza la tienda %j', (store) => {
+  it.each(['k', 'A', 0, null, ['a']])('rechaza la tienda %j', (store) => {
     expect(() => parseRegisterStoreRequest({ store })).toThrow(RequestError);
   });
 });
@@ -571,11 +571,18 @@ describe('parseSetupDataRequest', () => {
 
   describe('parseRegisterStoresRequest', () => {
     it.each([undefined, null, '', {}])('sin cuerpo o sin seed (%j), solo las altas', (body) => {
-      expect(parseRegisterStoresRequest(body)).toEqual({ seed: null });
+      expect(parseRegisterStoresRequest(body)).toEqual({ seed: null, offers: [] });
     });
 
     it('con seed, los contadores validados como en POST /build-tx/seed', () => {
-      expect(parseRegisterStoresRequest({ seed: SEED })).toEqual({ seed: parseSeedRequest(SEED) });
+      expect(parseRegisterStoresRequest({ seed: SEED })).toEqual({ seed: parseSeedRequest(SEED), offers: [] });
+    });
+
+    it('con ofertas, leídas como en POST /build-tx/setup-data y con el mismo máximo', () => {
+      const { offers } = parseRegisterStoresRequest({ offers: [OFFER] });
+      expect(offers).toEqual(parseSetupDataRequest({ seed: SEED, offers: [OFFER] }).offers);
+      expect(() => parseRegisterStoresRequest({ offers: new Array(MAX_SETUP_OFFERS + 1).fill(OFFER) })).toThrow(new RequestError('Invalid offers'));
+      expect(() => parseRegisterStoresRequest({ offers: [{ ...OFFER, store: 'z' }] })).toThrow(RequestError);
     });
 
     it('un seed mal formado es un error que nombra el campo y no el valor', () => {

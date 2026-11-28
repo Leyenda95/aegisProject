@@ -59,13 +59,3 @@ export function squarify<T extends { value: number }>(items: readonly T[], box: 
   }
   return out;
 }
-
-/** Tono del mapa según la variación: 0 baja mucho, 2 igual (o sin comparación), 4 sube mucho. */
-export function changeStep(change: number | null): 0 | 1 | 2 | 3 | 4 {
-  if (change === null || !Number.isFinite(change)) return 2;
-  if (change <= -0.1) return 0;
-  if (change <= -0.02) return 1;
-  if (change < 0.02) return 2;
-  if (change < 0.1) return 3;
-  return 4;
-}

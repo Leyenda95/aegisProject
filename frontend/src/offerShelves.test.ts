@@ -3,7 +3,7 @@ import { SUBCATEGORY_INDEX } from './api.ts';
 import type { CatalogCampaign, CatalogOffer } from './offerCatalog.ts';
 import type { OfferStatus } from './offers.ts';
 import {
-  catalogShelves, chosenShelf, cornerTag, featuredOffer, inLastDays, missingClauses, newestIds, topOffers, visibleShelves,
+  catalogShelves, chosenShelf, cornerTag, inLastDays, missingClauses, newestIds, topOffers, visibleShelves,
 } from './offerShelves.ts';
 
 const DAY = 86_400_000;
@@ -93,38 +93,6 @@ describe('la fila de cada pastilla (chosenShelf, visibleShelves)', () => {
   });
 });
 
-describe('la oferta de arriba (featuredOffer)', () => {
-  const now = 1000;
-
-  it('sin ofertas, ninguna', () => {
-    expect(featuredOffer([], true, now)).toBeNull();
-  });
-
-  it('con el dispositivo al día, la primera para este cliente', () => {
-    const list = [offer('1', 'notYet', { discount: 50 }), offer('2', 'eligible', { discount: 5 }), offer('3', 'coupon')];
-    expect(featuredOffer(list, true, now)).toEqual({ offer: list[2], forYou: true });
-  });
-
-  it('sin nada para él, la de mayor descuento entre las vigentes', () => {
-    const list = [offer('1', 'notYet', { discount: 20 }), offer('2', 'expired', { discount: 60, expiry: '500' }), offer('3', 'notYet', { discount: 30, expiry: '2000' })];
-    expect(featuredOffer(list, true, now)).toEqual({ offer: list[2], forYou: false });
-  });
-
-  it('a igual descuento, la más nueva', () => {
-    const list = [offer('7', 'notYet', { discount: 20 }), offer('9', 'notYet', { discount: 20 }), offer('8', 'notYet', { discount: 20 })];
-    expect(featuredOffer(list, false, now)?.offer.campaign.id).toBe('9');
-  });
-
-  it('sin el dispositivo al día no mira el estado: aún no se sabe', () => {
-    const list = [offer('1', 'eligible', { discount: 5 }), offer('2', 'notYet', { discount: 40 })];
-    expect(featuredOffer(list, false, now)).toEqual({ offer: list[1], forYou: false });
-  });
-
-  it('todas caducadas, ninguna', () => {
-    expect(featuredOffer([offer('1', 'expired', { expiry: '500' })], true, now)).toBeNull();
-  });
-});
-
 describe('las más nuevas y los últimos días (newestIds, inLastDays)', () => {
   it('los tres ids más altos, por número y no por texto', () => {
     expect(newestIds([offer('9'), offer('10'), offer('2'), offer('11')])).toEqual(new Set(['11', '10', '9']));
@@ -156,11 +124,10 @@ describe('la etiqueta de la esquina (cornerTag)', () => {
     expect(cornerTag(offer('1'), 'top', facts)).toBe('new');
   });
 
-  it('«Para ti» salvo en su fila y en la destacada', () => {
+  it('«Para ti» salvo en su fila', () => {
     const mine = offer('5', 'eligible');
     expect(cornerTag(mine, 'whole', facts)).toBe('forYou');
     expect(cornerTag(mine, 'forYou', facts)).toBeNull();
-    expect(cornerTag(mine, 'hero', facts)).toBeNull();
   });
 
   it('sin el dispositivo al día, nada que dependa del estado', () => {

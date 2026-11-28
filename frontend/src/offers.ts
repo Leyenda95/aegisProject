@@ -3,6 +3,7 @@
 // cliente. Lo que el cliente lee aquí es exactamente lo que demostrará al
 // aplicar, y nada más.
 import type { CampaignJSON, ConditionJSON, RewardJSON } from '../../contract/offer.ts';
+import { DAY_MS, TIME_OFFSET_MS } from '../../contract/signal.ts';
 import {
   CATEGORY_LABELS, COLORS, COLOR_LABELS, SIZE_SCALES, STORE_RULES, SUBCATEGORY_INDEX, SUBCATEGORY_LABELS,
   type AegisState, type ColorName, type Counts, type History, type Lang, type OfferProposal, type StoreRuleName,
@@ -18,6 +19,62 @@ export function subcategoryName(index: number, lang: Lang): string {
   return sub === 'other' ? CATEGORY_LABELS[lang].other : `${SUBCATEGORY_LABELS[lang][sub]} (${CATEGORY_LABELS[lang][category]})`;
 }
 
+/**
+ * Lo que compró el cliente, para el requisito «Compraste ...»: la
+ * subcategoría sola. Solo si otra subcategoría se llama igual en ese idioma
+ * («Calzado» de Moda y de Deportes) lleva la categoría, para no confundirlas.
+ */
+export function boughtName(index: number, lang: Lang): string {
+  const sub = SUBCATEGORY_INDEX[index] ?? 'other';
+  const label = SUBCATEGORY_LABELS[lang][sub] ?? CATEGORY_LABELS[lang].other;
+  const shared = SUBCATEGORY_INDEX.some(other => other !== sub && SUBCATEGORY_LABELS[lang][other] === label);
+  return shared ? subcategoryName(index, lang) : label;
+}
+
+// El contrato cuenta los días en hora fija UTC+1 (ver contract/signal.ts):
+// las ventanas de las ofertas, también.
+const DAY = Number(DAY_MS);
+const OFFSET = Number(TIME_OFFSET_MS);
+
+/** Una ventana de tiempo de una oferta: desde cuándo vale la compra y cuándo caduca la oferta (ms). */
+export type OfferWindow = { purchasedAfter: string; expiry: string };
+
+/** El día de `now` en UTC+1: sus 00:00 en ms y una fecha UTC con su año, mes, día y día de la semana. */
+function dayOf(now: number): { start: number; date: Date } {
+  const day = Math.floor((now + OFFSET) / DAY);
+  return { start: day * DAY - OFFSET, date: new Date(day * DAY) };
+}
+
+/** «Este mes»: desde las 00:00 del día 1 hasta el último instante del mes, en UTC+1. */
+export function monthWindow(now: number): OfferWindow {
+  const { date } = dayOf(now);
+  const [year, month] = [date.getUTCFullYear(), date.getUTCMonth()];
+  const start = Date.UTC(year, month, 1) - OFFSET;
+  const next = Date.UTC(year, month + 1, 1) - OFFSET;
+  return { purchasedAfter: String(start), expiry: String(next - 1) };
+}
+
+/** «Esta semana»: desde el lunes a las 00:00 hasta el domingo a las 23:59:59, en UTC+1. */
+export function weekWindow(now: number): OfferWindow {
+  const { start, date } = dayOf(now);
+  const monday = start - ((date.getUTCDay() + 6) % 7) * DAY;
+  return { purchasedAfter: String(monday), expiry: String(monday + 7 * DAY - 1) };
+}
+
+/**
+ * El requisito de fecha en palabras: «Comprado esta semana» o «Comprado este
+ * mes» si empieza justo cuando empieza la semana o el mes de `now`; si no,
+ * la fecha, sin el año cuando es el de `now`.
+ */
+function sinceText(purchasedAfter: string, now: number, lang: Lang): string {
+  const t = T[lang];
+  if (purchasedAfter === weekWindow(now).purchasedAfter) return t.offerClauseThisWeek;
+  if (purchasedAfter === monthWindow(now).purchasedAfter) return t.offerClauseThisMonth;
+  const date = new Date(Number(purchasedAfter));
+  const sameYear = date.getFullYear() === new Date(now).getFullYear();
+  return t.offerClauseSince(date.toLocaleDateString(t.locale, { day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) }));
+}
+
 /** Qué pide un requisito de una condición; `any` es la condición vacía (vale cualquier compra verificada). */
 export type ClauseKind = 'subcategory' | 'color' | 'size' | 'amount' | 'since' | 'store' | 'any';
 
@@ -29,8 +86,8 @@ export type Clause = ClausePart & { text: string };
 
 /**
  * Los requisitos de una condición, en el orden en que se piensan: qué,
- * cómo, cuánto, cuándo y dónde. Sin requisitos, uno solo: vale cualquier
- * compra verificada.
+ * cómo, cuánto, cuándo y dónde. Dónde sale siempre, también «en cualquier
+ * tienda». Sin requisitos, uno solo: vale cualquier compra verificada.
  */
 export function clauseParts(c: ConditionJSON): ClausePart[] {
   const parts: ClausePart[] = [];
@@ -39,35 +96,38 @@ export function clauseParts(c: ConditionJSON): ClausePart[] {
   if (c.size) parts.push({ kind: 'size', condition: { size: c.size } });
   if (c.minAmount !== undefined) parts.push({ kind: 'amount', condition: { minAmount: c.minAmount } });
   if (c.purchasedAfter !== undefined) parts.push({ kind: 'since', condition: { purchasedAfter: c.purchasedAfter } });
-  if (STORE_RULES[c.store ?? 0] && STORE_RULES[c.store ?? 0] !== 'any') parts.push({ kind: 'store', condition: { store: c.store } });
-  return parts.length > 0 ? parts : [{ kind: 'any', condition: {} }];
+  const rule = STORE_RULES[c.store ?? 0];
+  if (rule && rule !== 'any') parts.push({ kind: 'store', condition: { store: c.store } });
+  if (parts.length === 0) return [{ kind: 'any', condition: {} }];
+  if (rule === 'any') parts.push({ kind: 'store', condition: { store: STORE_RULES.indexOf('any') } });
+  return parts;
 }
 
-/** La frase de un requisito. */
-function clauseText({ condition: c, kind }: ClausePart, lang: Lang): string {
+/** La frase de un requisito; la fecha se dice respecto a `now` («este mes», «esta semana»). */
+function clauseText({ condition: c, kind }: ClausePart, lang: Lang, now: number): string {
   const t = T[lang];
   switch (kind) {
-    case 'subcategory': return t.offerClauseBought(subcategoryName(c.subcategory!, lang));
+    case 'subcategory': return t.offerClauseBought(boughtName(c.subcategory!, lang));
     case 'color': return t.offerClauseColor(COLOR_LABELS[lang][COLORS[c.color!] ?? 'none']);
     case 'size': return sizeClause(c.size!, lang);
     case 'amount': return t.offerClauseAmount(formatEUR(Number(c.minAmount), lang));
-    case 'since': {
-      const since = new Date(Number(c.purchasedAfter)).toLocaleDateString(t.locale, { day: 'numeric', month: 'long', year: 'numeric' });
-      return t.offerClauseSince(since);
+    case 'since': return sinceText(c.purchasedAfter!, now, lang);
+    case 'store': {
+      const rule = STORE_RULES[c.store ?? 0];
+      return rule === 'same' ? t.offerClauseSameStore : rule === 'other' ? t.offerClauseOtherStore : t.offerClauseAnyStore;
     }
-    case 'store': return STORE_RULES[c.store ?? 0] === 'same' ? t.offerClauseSameStore : t.offerClauseOtherStore;
     case 'any': return t.offerClauseAny;
   }
 }
 
 /** Los requisitos de una condición, cada uno con su frase (ver clauseParts). */
-export function conditionClauses(c: ConditionJSON, lang: Lang): Clause[] {
-  return clauseParts(c).map(part => ({ ...part, text: clauseText(part, lang) }));
+export function conditionClauses(c: ConditionJSON, lang: Lang, now = Date.now()): Clause[] {
+  return clauseParts(c).map(part => ({ ...part, text: clauseText(part, lang, now) }));
 }
 
 /** Los requisitos de una condición, uno por frase (ver conditionClauses). */
-export function describeCondition(c: ConditionJSON, lang: Lang): string[] {
-  return conditionClauses(c, lang).map(clause => clause.text);
+export function describeCondition(c: ConditionJSON, lang: Lang, now = Date.now()): string[] {
+  return conditionClauses(c, lang, now).map(clause => clause.text);
 }
 
 /** El rango de tallas en palabras; un rango de una sola talla se dice como una talla. */
@@ -131,7 +191,10 @@ export function storeName(
   const t = T[lang];
   const known = stores.find(s => s.publicKey === publicKey);
   if (!known) return t.storeNameOther(publicKey.slice(0, 6).toUpperCase());
-  const names = { a: t.storeNameA, b: t.storeNameB, c: t.storeNameC, d: t.storeNameD, e: t.storeNameE };
+  const names = {
+    a: t.storeNameA, b: t.storeNameB, c: t.storeNameC, d: t.storeNameD, e: t.storeNameE,
+    f: t.storeNameF, g: t.storeNameG, h: t.storeNameH, i: t.storeNameI, j: t.storeNameJ,
+  };
   return names[known.id];
 }
 

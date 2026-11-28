@@ -63,21 +63,36 @@ export const RECEIPT = {
   nonce: 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
 };
 
-// Las cinco tiendas de la demo (ids a..e, como STORE_IDS del backend) y sus
-// ofertas, las mismas que publica /setup (src/sampleOffers.ts) más una de
-// calzado con talla. Los números son las posiciones de los enums del
-// contrato: subcategoría (shoes 6, tops 7, bottoms 8, outerwear 10,
-// clothing 17, footwear 18, furniture 20, decor 22), color (white 2) y regla
-// de tienda (any 0, same 1, other 2).
+// Las diez tiendas de la demo (ids a..j, como STORE_IDS del backend) y sus
+// ofertas. Las seis primeras son las de muestra de antes, que siguen en el
+// contrato y el catálogo esconde (ver withoutRetiredOffers); la 6 es de un
+// visitante, de calzado con talla; desde la 7, las que publica /setup
+// (src/sampleOffers.ts) con la ventana de NOW (octubre y su semana del 19).
+// Los números son las posiciones de los enums del contrato: subcategoría
+// (mobile 0, audio 4, gaming 5, shoes 6, tops 7, bottoms 8, accessories 9,
+// outerwear 10, groceries 11, restaurant 12, cafes 13, equipment 16,
+// clothing 17, footwear 18, supplements 19, furniture 20, decor 22, tools
+// 23), color (white 2, blue 4, brown 11, beige 12) y regla de tienda (any 0,
+// same 1, other 2).
 export const STORE_C = 'c3'.repeat(32);
 export const STORE_D = 'd4'.repeat(32);
 export const STORE_E = 'e5'.repeat(32);
+export const STORE_F = 'f6'.repeat(32);
+export const STORE_G = 'a7'.repeat(32);
+export const STORE_H = 'b8'.repeat(32);
+export const STORE_I = 'c9'.repeat(32);
+export const STORE_J = 'd0'.repeat(32);
 export const STORES = [
   { id: 'a', publicKey: STORE_A, registered: true, reviews: 12, stars: 55 },
   { id: 'b', publicKey: STORE_B, registered: true, reviews: 0, stars: 0 },
   { id: 'c', publicKey: STORE_C, registered: true, reviews: 3, stars: 13 },
   { id: 'd', publicKey: STORE_D, registered: true, reviews: 0, stars: 0 },
   { id: 'e', publicKey: STORE_E, registered: true, reviews: 5, stars: 22 },
+  { id: 'f', publicKey: STORE_F, registered: true, reviews: 4, stars: 17 },
+  { id: 'g', publicKey: STORE_G, registered: true, reviews: 8, stars: 37 },
+  { id: 'h', publicKey: STORE_H, registered: true, reviews: 0, stars: 0 },
+  { id: 'i', publicKey: STORE_I, registered: true, reviews: 2, stars: 9 },
+  { id: 'j', publicKey: STORE_J, registered: true, reviews: 1, stars: 4 },
 ];
 export const CAMPAIGNS = [
   { id: '0', store: STORE_B, condition: { store: 2 }, reward: {}, discount: 10, expiry: '0', applications: 7 },
@@ -87,6 +102,29 @@ export const CAMPAIGNS = [
   { id: '4', store: STORE_C, condition: { subcategory: 18, store: 2 }, reward: { subcategory: 17 }, discount: 10, expiry: '0', applications: 0 },
   { id: '5', store: STORE_A, condition: { minAmount: '5000', store: 1 }, reward: {}, discount: 5, expiry: '0', applications: 3 },
   { id: '6', store: STORE_B, condition: { subcategory: 6, size: { scale: 1, min: 41, max: 43 }, store: 2 }, reward: {}, discount: 15, expiry: '0', applications: 3 },
+  { id: '7', store: STORE_A, condition: { minAmount: '5000', store: 1, purchasedAfter: '1790809200000' }, reward: {}, discount: 5, expiry: '1793487599999', applications: 3 },
+  { id: '8', store: STORE_A, condition: { subcategory: 10, store: 1, purchasedAfter: '1790809200000' }, reward: { subcategory: 9 }, discount: 15, expiry: '1793487599999', applications: 5 },
+  { id: '9', store: STORE_A, condition: { subcategory: 7, store: 1, purchasedAfter: '1792364400000' }, reward: { subcategory: 8 }, discount: 10, expiry: '1792969199999', applications: 1 },
+  { id: '10', store: STORE_B, condition: { subcategory: 20, minAmount: '5000', purchasedAfter: '1790809200000' }, reward: { subcategory: 22 }, discount: 15, expiry: '1793487599999', applications: 4 },
+  { id: '11', store: STORE_B, condition: { subcategory: 22, purchasedAfter: '1792364400000' }, reward: { subcategory: 20 }, discount: 10, expiry: '1792969199999', applications: 2 },
+  { id: '12', store: STORE_C, condition: { subcategory: 18, color: 4, purchasedAfter: '1790809200000' }, reward: { subcategory: 17 }, discount: 10, expiry: '1793487599999', applications: 0 },
+  { id: '13', store: STORE_C, condition: { subcategory: 16, purchasedAfter: '1792364400000' }, reward: { subcategory: 19 }, discount: 15, expiry: '1792969199999', applications: 6 },
+  { id: '14', store: STORE_D, condition: { subcategory: 17, purchasedAfter: '1792364400000' }, reward: { subcategory: 18 }, discount: 15, expiry: '1792969199999', applications: 1 },
+  { id: '15', store: STORE_D, condition: { subcategory: 8, color: 4, purchasedAfter: '1790809200000' }, reward: { subcategory: 6 }, discount: 10, expiry: '1793487599999', applications: 2 },
+  { id: '16', store: STORE_D, condition: { subcategory: 9, color: 11, purchasedAfter: '1790809200000' }, reward: { subcategory: 6, color: 11 }, discount: 10, expiry: '1793487599999', applications: 4 },
+  { id: '17', store: STORE_E, condition: { subcategory: 7, color: 2, purchasedAfter: '1790809200000' }, reward: { subcategory: 10 }, discount: 20, expiry: '1793487599999', applications: 9 },
+  { id: '18', store: STORE_E, condition: { subcategory: 8, size: { scale: 2, min: 3, max: 4 }, purchasedAfter: '1792364400000' }, reward: { subcategory: 7 }, discount: 15, expiry: '1792969199999', applications: 2 },
+  { id: '19', store: STORE_E, condition: { subcategory: 10, minAmount: '10000', purchasedAfter: '1790809200000' }, reward: { subcategory: 8 }, discount: 10, expiry: '1793487599999', applications: 1 },
+  { id: '20', store: STORE_F, condition: { subcategory: 0, minAmount: '50000', purchasedAfter: '1790809200000' }, reward: { subcategory: 4 }, discount: 20, expiry: '1793487599999', applications: 3 },
+  { id: '21', store: STORE_F, condition: { subcategory: 5, minAmount: '20000', purchasedAfter: '1792364400000' }, reward: { subcategory: 5 }, discount: 15, expiry: '1792969199999', applications: 0 },
+  { id: '22', store: STORE_G, condition: { subcategory: 11, minAmount: '3000', purchasedAfter: '1792364400000' }, reward: { subcategory: 13 }, discount: 10, expiry: '1792969199999', applications: 2 },
+  { id: '23', store: STORE_G, condition: { subcategory: 13, purchasedAfter: '1792364400000' }, reward: { subcategory: 12 }, discount: 20, expiry: '1792969199999', applications: 5 },
+  { id: '24', store: STORE_H, condition: { subcategory: 20, purchasedAfter: '1790809200000' }, reward: { subcategory: 23 }, discount: 15, expiry: '1793487599999', applications: 1 },
+  { id: '25', store: STORE_H, condition: { subcategory: 22, minAmount: '3000', purchasedAfter: '1790809200000' }, reward: { subcategory: 23 }, discount: 10, expiry: '1793487599999', applications: 0 },
+  { id: '26', store: STORE_I, condition: { subcategory: 18, color: 11, purchasedAfter: '1790809200000' }, reward: { subcategory: 16 }, discount: 15, expiry: '1793487599999', applications: 2 },
+  { id: '27', store: STORE_I, condition: { subcategory: 10, minAmount: '7000', purchasedAfter: '1790809200000' }, reward: { subcategory: 18 }, discount: 10, expiry: '1793487599999', applications: 1 },
+  { id: '28', store: STORE_J, condition: { subcategory: 6, minAmount: '8000', purchasedAfter: '1790809200000' }, reward: { subcategory: 9 }, discount: 15, expiry: '1793487599999', applications: 3 },
+  { id: '29', store: STORE_J, condition: { subcategory: 7, color: 12, purchasedAfter: '1792364400000' }, reward: { subcategory: 9 }, discount: 10, expiry: '1792969199999', applications: 0 },
 ];
 
 export const INSIGHTS = {
@@ -176,7 +214,7 @@ export function datesFor(days: number) {
 
 /** Lo mismo que calcula backend/src/series.ts, sobre el historial inventado. */
 export function historyFor(range: string) {
-  const span = ({ '7d': 7, '30d': 30, '90d': 90, '365d': 365 } as Record<string, number>)[range] * DAY;
+  const span = ({ '7d': 7, '30d': 28, '90d': 91, '365d': 364 } as Record<string, number>)[range] * DAY;
   const now = NOW.getTime();
   const start = Math.max(DEPLOYED, now - span);
   const step = [HOUR, 6 * HOUR, DAY, 3 * DAY].find(s => (now - start) / s <= 170) ?? 3 * DAY;
@@ -206,7 +244,7 @@ export function historyFor(range: string) {
     range, from, to: now, span, since: DEPLOYED, current, previous,
     totals: { current: totalsNow, previous: totalsBefore },
     counters: { current: scaled(current, totalsNow), previous: previous && totalsBefore ? scaled(previous, totalsBefore) : null },
-    ledger: { published: '1824', sealed: '2310', stores: '5', couponsIssued: '640', couponsRedeemed: '391' },
+    ledger: { published: '1824', sealed: '2310', stores: '10', couponsIssued: '640', couponsRedeemed: '391' },
     demo: {
       current: String(demoAt(now) - demoAt(from)),
       previous: previous ? String(demoAt(from) - demoAt(from - span)) : null,

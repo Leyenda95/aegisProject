@@ -22,7 +22,7 @@ export type HubSection = typeof HUB_SECTIONS[number];
 export const CATALOG_ROWS = ['forYou', 'top', 'whole'] as const;
 export type CatalogRow = typeof CATALOG_ROWS[number];
 
-const STORE_IDS = ['a', 'b', 'c', 'd', 'e'] as const satisfies readonly StoreId[];
+const STORE_IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] as const satisfies readonly StoreId[];
 
 export type HubState = {
   section: HubSection;

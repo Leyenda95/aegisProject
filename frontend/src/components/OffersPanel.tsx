@@ -7,6 +7,7 @@ import { T } from '../i18n.ts';
 import { coversAll, offersWithStatus, useOfferMatches } from '../offerMatches.ts';
 import { averageStars, describeCondition, describeReward, storeName, type OfferStatus } from '../offers.ts';
 import { getCampaigns, getStores, type CampaignJSON, type DemoStore } from '../rewards.ts';
+import { withoutRetiredOffers } from '../sampleOffers.ts';
 import type { VaultEntry } from '../vault.ts';
 import { useChain } from '../app/ChainProvider.tsx';
 import { useApplyOffer, type Applying } from '../hooks/useApplyOffer.ts';
@@ -41,7 +42,9 @@ export default function OffersPanel({ lang, entries, localProof, localProofBlock
 
   const campaigns = useQuery({ queryKey: ['campaigns'], queryFn: getCampaigns, refetchInterval: REFRESH_MS, enabled: !!contractAddress });
   const stores = useQuery({ queryKey: ['stores'], queryFn: getStores, refetchInterval: REFRESH_MS, enabled: !!contractAddress });
-  const list = campaigns.data ?? [];
+  // Sin las ofertas de muestra de antes (ver withoutRetiredOffers); hasta tener las tiendas, ninguna.
+  const storesSettled = !stores.isPending;
+  const list = storesSettled ? withoutRetiredOffers(campaigns.data ?? [], stores.data ?? [], coupons.map(c => c.campaignId)) : [];
 
   const matches = useOfferMatches(list, entries);
   const { apply, applying, failed, disabled } = useApplyOffer(lang, { local: localProof, blocked: localProofBlocked });
@@ -54,7 +57,7 @@ export default function OffersPanel({ lang, entries, localProof, localProofBlock
   // bloquea «Siguiente». El resultado anterior, mientras se recalcula, cuenta
   // como cargado solo si ya cubre todas las ofertas de la lista.
   const matchesReady = !matches.isPending && (!matches.isPlaceholderData || coversAll(list, matches.data));
-  const loaded = campaigns.isError || (campaigns.isSuccess && matchesReady);
+  const loaded = campaigns.isError || (campaigns.isSuccess && storesSettled && matchesReady);
   const nothingToApply = loaded && !offers.some(o => o.status === 'eligible');
   useEffect(() => reportFlow({ nothingToApply }), [nothingToApply, reportFlow]);
   useEffect(() => () => reportFlow({ nothingToApply: false }), [reportFlow]);

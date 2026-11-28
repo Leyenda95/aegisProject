@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeStep, squarify, type Rect } from './treemap.ts';
+import { squarify, type Rect } from './treemap.ts';
 
 const EPS = 1e-9;
 
@@ -76,29 +76,5 @@ describe('reparto del treemap (squarify)', () => {
 
   it('un solo elemento llena la caja', () => {
     expect(squarify([{ value: 7 }], { x: 1, y: 2, w: 30, h: 40 })).toEqual([{ value: 7, x: 1, y: 2, w: 30, h: 40 }]);
-  });
-});
-
-describe('tono del mapa según la variación (changeStep)', () => {
-  it('sin variación o no finita, igual', () => {
-    expect(changeStep(null)).toBe(2);
-    expect(changeStep(NaN)).toBe(2);
-    expect(changeStep(Infinity)).toBe(2);
-  });
-
-  it('los umbrales', () => {
-    expect(changeStep(-0.1)).toBe(0);
-    expect(changeStep(-0.05)).toBe(1);
-    expect(changeStep(0)).toBe(2);
-    expect(changeStep(0.05)).toBe(3);
-    expect(changeStep(0.1)).toBe(4);
-  });
-
-  it('los bordes de cada tramo', () => {
-    expect(changeStep(-0.02)).toBe(1);
-    expect(changeStep(-0.019)).toBe(2);
-    expect(changeStep(0.019)).toBe(2);
-    expect(changeStep(0.02)).toBe(3);
-    expect(changeStep(0.099)).toBe(3);
   });
 });

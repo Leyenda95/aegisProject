@@ -76,7 +76,7 @@ describe('qué requisitos de una oferta cumple el cliente (offerChecks)', () => 
   const condition = { subcategory: sub('bottoms'), minAmount: '4000' };
 
   it('sin tickets, ningún requisito, con la longitud de los requisitos de la oferta', async () => {
-    expect(await offerChecks(campaign('0', condition), [])).toEqual([false, false]);
+    expect(await offerChecks(campaign('0', condition), [])).toEqual([false, false, false]);
     expect(await offerChecks(campaign('0', {}), [])).toEqual([false]);
     expect((await offerChecks(campaign('0', condition), [])).length).toBe(clauseParts(condition).length);
   });
@@ -84,12 +84,12 @@ describe('qué requisitos de una oferta cumple el cliente (offerChecks)', () => 
   it('con tickets, usa la línea que más se acerca, publicada o no', async () => {
     const trousers = receipt('01', 'bottoms');
     const trainers = receipt('02', 'footwear');
-    expect(await offerChecks(campaign('0', condition), [entry(trainers, true), entry(trousers, false)])).toEqual([true, true]);
+    expect(await offerChecks(campaign('0', condition), [entry(trainers, true), entry(trousers, false)])).toEqual([true, true, true]);
   });
 
   it('marca solo lo que cumple la mejor línea', async () => {
     const cheap: ReceiptJSON = { ...receipt('01', 'bottoms'), lines: [{ ...receipt('01', 'bottoms').lines[0], amount: '1000' }] };
-    expect(await offerChecks(campaign('0', condition), [entry(cheap, true)])).toEqual([true, false]);
+    expect(await offerChecks(campaign('0', condition), [entry(cheap, true)])).toEqual([true, false, true]);
   });
 
   it('una oferta sin requisitos se cumple con cualquier ticket', async () => {

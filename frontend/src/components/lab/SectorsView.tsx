@@ -3,7 +3,7 @@ import { offersBySubcategory } from '../../demand.ts';
 import { T } from '../../i18n.ts';
 import type { LabState } from '../../lab.ts';
 import { sectorRows } from '../../sectors.ts';
-import MarketMap, { MapScale } from './MarketMap.tsx';
+import MarketMap from './MarketMap.tsx';
 import SectorTable from './SectorTable.tsx';
 import { Badge, Source } from './parts.tsx';
 import type { LabData } from './useLabData.ts';
@@ -32,7 +32,6 @@ export default function SectorsView({ lang, lab, data: labData, onPick, sparks }
       <section className={styles.card}>
         <div className={styles.cardHead}>
           <h2 className={styles.cardTitle}>{t.lab.marketMap}</h2>
-          {lab.compare && <MapScale />}
         </div>
         <MarketMap lang={lang} rows={shown} category={lab.category} range={lab.range} compare={lab.compare} onPick={onPick} stale={stale} />
         <Source lang={lang} fields={['signals*']}><Badge kind="proven" lang={lang} /></Source>

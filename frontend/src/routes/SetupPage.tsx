@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { deployViaLace, loadDataViaLace, registerStoreViaLace } from '../lace.ts';
-import { missingSampleOffers, sampleOffers } from '../sampleOffers.ts';
+import { missingSampleOffers, sampleOffers, type SampleOffer } from '../sampleOffers.ts';
 import { setupTokenFromHash } from '../setupToken.ts';
 import { getCampaigns, getStores } from '../rewards.ts';
 import { cx } from '../cx.ts';
@@ -56,8 +56,10 @@ export default function SetupPage() {
   const campaigns = useQuery({ queryKey: ['campaigns'], queryFn: getCampaigns, enabled: !!contractAddress && storeRegistered });
   const stores = useQuery({ queryKey: ['stores'], queryFn: getStores, enabled: !!contractAddress && storeRegistered });
   const countersSeeded = Number(state?.isSeeded ?? 0) > 0;
+  // Con la ventana de ahora: al pasar el mes o la semana, faltan las nuevas.
+  const now = Date.now();
   const offersPublished = !!campaigns.data && !!stores.data
-    && missingSampleOffers(sampleOffers(0), campaigns.data, stores.data).length === 0;
+    && missingSampleOffers(sampleOffers(now), campaigns.data, stores.data, now).length === 0;
 
   const done: Record<Step, boolean> = {
     wallet: !!wallet,
@@ -66,6 +68,18 @@ export default function SetupPage() {
     data: seeded || (countersSeeded && offersPublished),
   };
   const busy = running !== null || !!confirming;
+
+  /**
+   * Las ofertas de muestra de este momento (su mes y su semana) que aún no
+   * están publicadas, leídas del backend cada vez que se pregunta.
+   */
+  function missingOffersNow(): () => Promise<SampleOffer[]> {
+    const offers = sampleOffers(Date.now());
+    return async () => {
+      const [published, storeList] = await Promise.all([getCampaigns(), getStores()]);
+      return missingSampleOffers(offers, published, storeList, Date.now());
+    };
+  }
 
   async function run(step: Step, action: () => Promise<void>) {
     setErrors(prev => ({ ...prev, [step]: undefined }));
@@ -97,25 +111,23 @@ export default function SetupPage() {
       key: 'store', title: t.setupStore, hint: t.setupStoreHint, ready: done.wallet && done.contract,
       label: running === 'store' ? t.registeringStore : t.registerStore,
       onClick: () => void run('store', async () => {
-        await registerStoreViaLace(wallet!, lang, setupToken, () => setConfirming(t.confirmRegisteringStore));
+        // Con las altas pueden ir las primeras ofertas de muestra (ver registerStoreViaLace).
+        await registerStoreViaLace(wallet!, lang, setupToken, missingOffersNow(), () => setConfirming(t.confirmRegisteringStore));
         setStoreRegistered(true);
       }),
     },
     {
-      // Las ofertas de muestra son de las cinco tiendas: hace falta que ya estén registradas.
+      // Las ofertas de muestra son de las diez tiendas: hace falta que ya estén registradas.
       key: 'data', title: t.setupData, hint: t.setupDataHint, ready: done.wallet && done.contract && done.store,
       label: running === 'data' ? t.seeding : t.seedData,
       onClick: () => void run('data', async () => {
-        // Todo en una transacción: las ofertas de muestra que falten (si una
-        // carga anterior se quedó a medias, solo esas) y los contadores, que
-        // el backend añade si el contrato aún no los tiene (seed suma: no se
-        // repite; normalmente ya entraron con el alta de las tiendas).
-        const offers = sampleOffers(Date.now());
-        const [published, storeList] = await Promise.all([getCampaigns(), getStores()]);
+        // Las ofertas de muestra que falten (si una carga anterior se quedó a
+        // medias, solo esas), en tandas de una transacción cada una, y los
+        // contadores, que el backend añade si el contrato aún no los tiene
+        // (seed suma: no se repite; normalmente ya entraron con el alta de las
+        // tiendas).
         await loadDataViaLace(
-          wallet!, contractAddress!, missingSampleOffers(offers, published, storeList), lang, setupToken,
-          async () => missingSampleOffers(offers, await getCampaigns(), storeList).length === 0,
-          () => setConfirming(t.confirmSeeding),
+          wallet!, contractAddress!, missingOffersNow(), lang, setupToken, () => setConfirming(t.confirmSeeding),
         );
         setSeeded(true);
       }),

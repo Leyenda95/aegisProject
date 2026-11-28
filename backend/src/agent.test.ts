@@ -5,7 +5,7 @@ import {
   type MarketInsights,
 } from './agent.js';
 import type { AegisState } from './contract.js';
-import { ZERO_COUNTERS, dayUnitsFrom, purchaseDates, purchaseDayOf } from './series.js';
+import { ZERO_COUNTERS, addContribution, purchaseDates, purchaseDayOf, type Contribution, type DayTable } from './series.js';
 
 const OFFER = { boughtSubcategory: 'decor', where: 'other', offerSubcategory: null, discount: 10 };
 const rec = (offer: unknown) => ({ title: 'Haz algo', detail: 'Porque sí.', offer });
@@ -142,10 +142,15 @@ describe('buildDatesDescription', () => {
   // Lunes 23-11-2026 a mediodía.
   const NOW = Date.UTC(2026, 10, 23, 12);
   const TODAY = purchaseDayOf(NOW);
-  const key = (day: number, sub: number) => BigInt(day) * 32n + BigInt(sub);
-  const dates = purchaseDates(dayUnitsFrom([
-    [key(TODAY, Subcategory.footwear), 3n], [key(TODAY - 2, Subcategory.mobile), 5n],
-  ], TODAY), '7d', NOW);
+  // Dos compras con fecha: 3 de calzado hoy y 5 móviles hace dos días.
+  const dated = (day: number, sub: number, qty: number): Contribution => ({
+    day: TODAY, units: Array.from({ length: 25 }, (_, i) => (i === sub ? qty : 0)), dated: [[day, sub, qty]],
+    signals: 1, datedSignals: 1, bands: Array.from({ length: 23 }, () => 0),
+  });
+  const table: DayTable = new Map();
+  addContribution(table, dated(TODAY, Subcategory.footwear, 3));
+  addContribution(table, dated(TODAY - 2, Subcategory.mobile, 5));
+  const dates = purchaseDates({ table, demo: null, since: NOW - 100 * 86_400_000, publishedAfter: () => [] }, '7d', NOW);
 
   it('da las unidades por producto y por día, y avisa de que los últimos días aún crecen', () => {
     const text = buildDatesDescription(dates, 'en', null);

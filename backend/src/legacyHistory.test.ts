@@ -117,7 +117,8 @@ describe('el historial sobre la base del contrato anterior', () => {
     const events: LiveEvent[] = [];
     const stop = onLiveEvent((e) => events.push(e));
     try {
-      const history = (await readHistory(INDEXER, 'own', '7d', 5_000))!;
+      // Con 30 días entra todo: las señales de la base sin fecha se reparten hasta 6 días antes de publicarse.
+      const history = (await readHistory(INDEXER, 'own', '30d', 5_000))!;
       const legacyUnits = base.totals.totalSignals;
       expect(legacyUnits).toBe(12n);
 
@@ -128,9 +129,13 @@ describe('el historial sobre la base del contrato anterior', () => {
       expect(history.totals.current.signalsFootwear).toBe('11');
       expect(history.totals.current.signalsCafes).toBe('4');
       expect(history.ledger).toMatchObject({ published: '7', sealed: '8', stores: '1' });
-      // Las fechas de compra de la base pueden ser de hasta 6 días antes de la señal: con 30 días entran todas.
-      const dated = base.records.filter((r) => r.day >= 0).reduce((sum, r) => sum + r.units.reduce((a, [, q]) => a + q, 0), 0);
-      expect((await readHistory(INDEXER, 'own', '30d', 5_000))!.dates!.current.total).toBe(String(dated + 3));
+      // Las fechas de compra dan lo mismo: todo, por día de compra.
+      expect(history.dates!.current.total).toBe('15');
+      expect(history.dates!.current.daily.reduce((a, b) => a + b, 0)).toBeCloseTo(15);
+      // Con 7 días, lo de la base sin fecha que cae antes del periodo se queda fuera.
+      const week = (await readHistory(INDEXER, 'own', '7d', 5_000))!;
+      expect(Number(week.totals.current.totalSignals)).toBeLessThanOrEqual(15);
+      expect(week.dates!.current.total).toBe(week.totals.current.totalSignals);
 
       // /state: lo mismo, con isSeeded tal cual (la web lo mira para saber si falta cargar datos).
       const state = latestCounters('own')!;
@@ -167,7 +172,7 @@ describe('el historial sobre la base del contrato anterior', () => {
       expect(changes).toHaveLength(1);
       expect(changes[0]!.data).toMatchObject({ height: 6, state: { totalSignals: '17', signalsFootwear: '13', isSeeded: '1' }, delta: { signalsFootwear: '2', totalSignals: '2' } });
       expect(latestCounters('own')!.totalSignals).toBe(17n);
-      expect((await readHistory(INDEXER, 'own', '7d', 5_000))!.totals.current.totalSignals).toBe('17');
+      expect((await readHistory(INDEXER, 'own', '30d', 5_000))!.totals.current.totalSignals).toBe('17');
     } finally {
       stop();
     }

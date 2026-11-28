@@ -2,19 +2,20 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { CATEGORY_LABELS, SUBCATEGORY_LABELS, type Category, type Lang, type TimeRange } from '../../api.ts';
 import { cx } from '../../cx.ts';
 import { T } from '../../i18n.ts';
-import type { CategoryRow, SectorRow } from '../../sectors.ts';
-import { changeStep, squarify } from '../../treemap.ts';
+import { changeMark, type CategoryRow, type SectorRow } from '../../sectors.ts';
+import { squarify } from '../../treemap.ts';
 import { Tip, useTip, type TipContent } from './Tip.tsx';
 import styles from './Lab.module.css';
 
 const NARROW = 560;
-const STEP_CLASS = [styles.dv0, styles.dv1, styles.dv2, styles.dv3, styles.dv4];
 
 /**
  * Mapa del mercado: cada subcategoría es una celda con tamaño por sus
- * unidades del periodo y color por su variación (par cálido/frío, gris en
- * medio). En pantallas estrechas y con todas las categorías, primero las
- * categorías: al tocar una se filtra por ella. Un nombre solo se pinta si
+ * unidades del periodo y el color de su categoría, se compare o no. Al
+ * comparar, la variación que lleva dentro va en verde con una flecha hacia
+ * arriba si sube y en rojo con una hacia abajo si baja (sin marca si casi no
+ * cambia o no se conoce). En pantallas estrechas y con todas las
+ * categorías, primero las categorías: al tocar una se filtra por ella. Un nombre solo se pinta si
  * cabe entero; si no, queda en el cuadro de valores y en la tabla.
  */
 export default function MarketMap({ lang, rows, category, range, compare, onPick, stale = false }: {
@@ -47,6 +48,18 @@ export default function MarketMap({ lang, rows, category, range, compare, onPick
   const fits = (text: string, w: number) => text.length * (narrow ? 6.2 : 6.9) + 16 <= w;
   const changeOf = (r: SectorRow) => (compare ? r.change : null);
   const changeText = (c: number | null) => (c === null ? '·' : percent.format(c));
+  // El color de una celda es siempre el de su categoría.
+  const fill = (cat: Category) => ({ className: styles.catFill, background: `var(--cat-${cat})` });
+  // La variación: verde si sube, roja si baja, sin color si casi no cambia.
+  const deltaClass = (c: number | null) => {
+    const m = changeMark(c);
+    return cx(styles.mapDelta, m && (m === 'up' ? styles.deltaUp : styles.deltaDown));
+  };
+  // Flecha decorativa antes del porcentaje; el texto no cambia.
+  const arrow = (c: number | null) => {
+    const m = changeMark(c);
+    return m && <span aria-hidden="true">{m === 'up' ? '▲ ' : '▼ '}</span>;
+  };
   const tip = (title: string, r: SectorRow): TipContent => ({
     title,
     rows: [
@@ -67,17 +80,18 @@ export default function MarketMap({ lang, rows, category, range, compare, onPick
         const name = CATEGORY_LABELS[lang][r.c.category];
         if (byCategory) {
           const showName = fits(name, r.w) && r.h > 24;
+          const f = fill(r.c.category);
           return (
             <button
               key={r.c.category} type="button"
-              className={cx(styles.mapCell, STEP_CLASS[changeStep(changeOf(r.c))])}
-              style={{ left: r.x + 1, top: r.y + 1, width: Math.max(0, r.w - 2), height: Math.max(0, r.h - 2) }}
+              className={cx(styles.mapCell, f.className)}
+              style={{ left: r.x + 1, top: r.y + 1, width: Math.max(0, r.w - 2), height: Math.max(0, r.h - 2), background: f.background }}
               onClick={() => onPick(r.c.category)}
               aria-label={`${name}: ${number.format(r.c.units)}`}
               {...bind(tip(name, r.c))}
             >
               {showName && <span className={styles.mapName}>{name}</span>}
-              {showName && r.h > 42 && <span className={styles.mapDelta}>{changeText(changeOf(r.c))}</span>}
+              {showName && r.h > 42 && <span className={deltaClass(changeOf(r.c))}>{arrow(changeOf(r.c))}{changeText(changeOf(r.c))}</span>}
             </button>
           );
         }
@@ -101,16 +115,17 @@ export default function MarketMap({ lang, rows, category, range, compare, onPick
               const label = SUBCATEGORY_LABELS[lang][q.s.subcategory];
               const showName = fits(label, q.w) && q.h > 24;
               const showDelta = showName && fits(changeText(changeOf(q.s)), q.w) && q.h > 42;
+              const f = fill(r.c.category);
               return (
                 <div
                   key={q.s.subcategory} tabIndex={0}
-                  className={cx(styles.mapCell, STEP_CLASS[changeStep(changeOf(q.s))])}
-                  style={{ left: q.x + 1, top: q.y + 1, width: Math.max(0, q.w - 2), height: Math.max(0, q.h - 2) }}
+                  className={cx(styles.mapCell, f.className)}
+                  style={{ left: q.x + 1, top: q.y + 1, width: Math.max(0, q.w - 2), height: Math.max(0, q.h - 2), background: f.background }}
                   aria-label={`${name} · ${label}: ${number.format(q.s.units)}`}
                   {...bind(tip(`${name} · ${label}`, q.s))}
                 >
                   {showName && <span className={styles.mapName}>{label}</span>}
-                  {showDelta && <span className={styles.mapDelta}>{changeText(changeOf(q.s))}</span>}
+                  {showDelta && <span className={deltaClass(changeOf(q.s))}>{arrow(changeOf(q.s))}{changeText(changeOf(q.s))}</span>}
                 </div>
               );
             })}
@@ -118,17 +133,6 @@ export default function MarketMap({ lang, rows, category, range, compare, onPick
         );
       })}
       <Tip shown={shown} />
-    </div>
-  );
-}
-
-/** La escala de color del mapa: baja a la izquierda, sube a la derecha. */
-export function MapScale() {
-  return (
-    <div className={styles.scale} aria-hidden="true">
-      <span>▼</span>
-      {STEP_CLASS.map(c => <i key={c} className={c} />)}
-      <span>▲</span>
     </div>
   );
 }

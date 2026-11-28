@@ -1,84 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { calendarLayout, monotoneSegments, pointDate, pointFormat, purchaseDayOf, smoothPath, tickDate, tickFormat, timeTicks } from './labCharts.ts';
+import { FORECAST_WEEKS, MOVING_WINDOW_MS, POINT_FORMAT, activityPoints, chartForecast, chartMode, monotoneSegments, movingAverage, movingAverageFits, nextDayForecast, nextWeekForecast, weeklyPoints, pointDate, purchaseDayOf, smoothPath, tickDate, tickFormat, timeTicks } from './labCharts.ts';
 import { mondayIndex } from './periodFigures.ts';
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
-// 22-11-2026, domingo; el 30-10-2026 fue viernes.
+// 22-11-2026, domingo.
 const SUNDAY = 20779;
-const FRIDAY = 20756;
-const series = (n: number) => Array.from({ length: n }, (_, i) => (i * 7) % 11);
-
-describe('rejilla del calendario según el periodo (calendarLayout)', () => {
-  it('una semana: una fila de siete días grandes, en orden, aunque empiece en domingo', () => {
-    const layout = calendarLayout(SUNDAY, [24, 33, 19, 23, 17, 24, 10], 500);
-    expect(layout.kind).toBe('strip');
-    expect(layout.rows).toBe(1);
-    expect(layout.cols).toBe(7);
-    expect(layout.cells.map(c => c.col)).toEqual([0, 1, 2, 3, 4, 5, 6]);
-    expect(layout.cells.every(c => c.row === 0)).toBe(true);
-    expect(layout.cell).toBeGreaterThanOrEqual(40);
-    expect(layout.max).toBe(33);
-  });
-
-  it('un mes: siete columnas de lunes a domingo y una fila por semana, solo con los días del periodo', () => {
-    const layout = calendarLayout(FRIDAY, series(30), 500);
-    expect(layout.kind).toBe('month');
-    expect(layout.cols).toBe(7);
-    expect(layout.rows).toBe(5);
-    expect(layout.cells).toHaveLength(30);
-    expect(layout.cells[0]).toMatchObject({ day: FRIDAY, col: 4, row: 0 });
-    expect(layout.cells.at(-1)).toMatchObject({ day: FRIDAY + 29, col: 5, row: 4 });
-    for (const c of layout.cells) expect(c.col).toBe(mondayIndex(c.day));
-  });
-
-  it('tres meses: una columna por semana del periodo, con celdas más grandes que las de un año', () => {
-    const quarter = calendarLayout(FRIDAY - 60, series(90), 500);
-    const year = calendarLayout(FRIDAY - 335, series(365), 800);
-    expect(quarter.kind).toBe('weeks');
-    expect(quarter.rows).toBe(7);
-    expect(quarter.cols).toBeLessThanOrEqual(14);
-    expect(quarter.cells).toHaveLength(90);
-    expect(quarter.cell).toBeGreaterThan(year.cell);
-    for (const c of quarter.cells) expect(c.row).toBe(mondayIndex(c.day));
-  });
-
-  it('un año que no cabe: se quedan las semanas más recientes, hasta hoy', () => {
-    const first = FRIDAY - 335;
-    const daily = series(365);
-    const layout = calendarLayout(first, daily, 200);
-    expect(layout.cols).toBeLessThan(53);
-    expect(layout.cells.at(-1)!.day).toBe(first + 364);
-    expect(layout.cells[0].day).toBeGreaterThan(first);
-    expect(Math.max(...layout.cells.map(c => c.col))).toBe(layout.cols - 1);
-    expect(layout.cells[0].col).toBe(0);
-  });
-
-  it('el color y el máximo de la escala salen de lo que se ve, no de todo el historial', () => {
-    const daily = [0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7];
-    const layout = calendarLayout(SUNDAY - 14, daily, 500);
-    expect(layout.max).toBe(7);
-    expect(layout.cells.find(c => c.value === 7)!.level).toBe(5);
-    expect(layout.cells.filter(c => c.value === 0).every(c => c.level === 0)).toBe(true);
-  });
-
-  it('sin días o sin ancho todavía, no falla', () => {
-    expect(calendarLayout(SUNDAY, [], 500).cells).toEqual([]);
-    expect(calendarLayout(SUNDAY, series(7), 0).cells).toHaveLength(7);
-    expect(calendarLayout(SUNDAY, series(90), 0).cells.length).toBeGreaterThan(0);
-  });
-});
 
 describe('marcas del eje de tiempo según el periodo (timeTicks)', () => {
   // Como /history: el periodo empieza a una hora cualquiera (aquí las 9:00 en UTC+1).
   const from = SUNDAY * DAY_MS + 8 * HOUR_MS;
   const points = (n: number, step: number) => Array.from({ length: n }, (_, i) => from + i * step);
-
-  it('una semana por horas: una fecha por día que toca (siete días seguidos desde las 9:00 tocan ocho)', () => {
-    const ticks = timeTicks(points(168, HOUR_MS), '7d', 20);
-    const days = ticks.map(i => purchaseDayOf(points(168, HOUR_MS)[i]));
-    expect(days).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map(k => SUNDAY + k));
-  });
 
   it('una semana por días: una fecha en cada punto', () => {
     expect(timeTicks(points(7, DAY_MS), '7d', 20)).toEqual([0, 1, 2, 3, 4, 5, 6]);
@@ -109,7 +41,7 @@ describe('marcas del eje de tiempo según el periodo (timeTicks)', () => {
   });
 
   it('si no caben, una de cada tantas', () => {
-    expect(timeTicks(points(168, HOUR_MS), '7d', 3).length).toBeLessThanOrEqual(3);
+    expect(timeTicks(points(30, DAY_MS), '7d', 3).length).toBeLessThanOrEqual(3);
     expect(timeTicks([], '30d', 5)).toEqual([]);
   });
 
@@ -121,16 +53,23 @@ describe('marcas del eje de tiempo según el periodo (timeTicks)', () => {
   });
 });
 
-describe('marcas del eje con los tramos nuevos (horas, seis horas, días)', () => {
-  // Como /history ahora: tramos alineados a UTC+1 (las 0:00 en UTC+1 son las 23:00 UTC del día anterior).
+describe('marcas del eje con los días de compra de /history', () => {
+  // Como /history ahora: un punto al principio de cada día de compra (las 0:00 en UTC+1 son las 23:00 UTC del día anterior).
   const midnight = SUNDAY * DAY_MS - HOUR_MS;
   const points = (n: number, step: number, from = midnight) => Array.from({ length: n }, (_, i) => from + i * step);
 
-  it('un mes cada seis horas: solo los lunes a las 0:00, uno por semana', () => {
-    const times = points(121, 6 * HOUR_MS);
+  it('una semana: una fecha por día, la de su día de compra', () => {
+    const times = points(8, DAY_MS);
+    const ticks = timeTicks(times, '7d', 20);
+    expect(ticks.map(i => purchaseDayOf(times[i]))).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map(k => SUNDAY + k));
+    expect(ticks.map(i => tickDate(times[i]) / DAY_MS)).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map(k => SUNDAY + k));
+  });
+
+  it('un mes: solo los lunes a las 0:00, uno por semana', () => {
+    const times = points(31, DAY_MS);
     const ticks = timeTicks(times, '30d', 20);
     expect(ticks.length).toBeGreaterThanOrEqual(4);
-    for (const i of ticks.slice(1)) {
+    for (const i of ticks) {
       expect(mondayIndex(purchaseDayOf(times[i]))).toBe(0);
       expect((times[i] + HOUR_MS) % DAY_MS).toBe(0);
     }
@@ -148,20 +87,14 @@ describe('marcas del eje con los tramos nuevos (horas, seis horas, días)', () =
   });
 });
 
-describe('el momento de un punto en el cuadro de valores (pointFormat, pointDate)', () => {
-  it('por horas, con la hora en UTC+1: «lun 23, 14:00»', () => {
-    const monday14 = (SUNDAY + 1) * DAY_MS + 13 * HOUR_MS;
-    const text = new Intl.DateTimeFormat('es-ES', pointFormat(HOUR_MS)).format(pointDate(monday14));
+describe('el día de un punto en el cuadro de valores (POINT_FORMAT, pointDate)', () => {
+  it('el día de compra, sin hora: el punto de las 0:00 en UTC+1 del lunes 23 es «lun 23 nov»', () => {
+    const monday = (SUNDAY + 1) * DAY_MS - HOUR_MS;
+    const text = new Intl.DateTimeFormat('es-ES', POINT_FORMAT).format(pointDate(monday));
     expect(text).toMatch(/lun/);
     expect(text).toMatch(/23/);
-    expect(text).toMatch(/14:00/);
-    expect(pointFormat(HOUR_MS)).not.toHaveProperty('month');
-  });
-
-  it('cada seis horas lleva el mes; por días, sin hora', () => {
-    expect(pointFormat(6 * HOUR_MS)).toMatchObject({ month: 'short', hour: '2-digit' });
-    expect(pointFormat(DAY_MS)).not.toHaveProperty('hour');
-    expect(pointFormat(DAY_MS)).toMatchObject({ weekday: 'short', day: 'numeric', month: 'short' });
+    expect(text).toMatch(/nov/);
+    expect(POINT_FORMAT).not.toHaveProperty('hour');
   });
 });
 
@@ -200,5 +133,150 @@ describe('curva suavizada que no se pasa (monotoneSegments, smoothPath)', () => 
     expect(d.startsWith('M0.0,0.0C')).toBe(true);
     expect(d.match(/C/g)).toHaveLength(noisy.length - 1);
     expect(d.endsWith('70.0,90.0')).toBe(true);
+  });
+});
+
+describe('media móvil hacia atrás (movingAverage)', () => {
+  it('cada punto es la media de su ventana, que acaba en él', () => {
+    const pts: [number, number][] = [0, 4, 8, 0, 4].map((v, i) => [i * HOUR_MS, v]);
+    // Ventana de 3 horas: 3 puntos cuando se llena.
+    expect(movingAverage(pts, 3 * HOUR_MS)).toEqual([
+      [0, 0], [HOUR_MS, 2], [2 * HOUR_MS, 4], [3 * HOUR_MS, 4], [4 * HOUR_MS, 4],
+    ]);
+  });
+
+  it('al principio promedia los puntos que hay, sin quitarlos ni ponerlos a cero', () => {
+    const pts: [number, number][] = [[0, 6], [HOUR_MS, 2]];
+    const out = movingAverage(pts, DAY_MS);
+    expect(out).toHaveLength(2);
+    expect(out).toEqual([[0, 6], [HOUR_MS, 4]]);
+  });
+
+  it('conserva los instantes y sigue siendo un valor por tramo', () => {
+    // Un ciclo de día y noche por horas: la media de 24 h lo aplana al valor medio por hora.
+    const pts: [number, number][] = Array.from({ length: 72 }, (_, i) => [i * HOUR_MS, i % 24 < 12 ? 10 : 0]);
+    const out = movingAverage(pts, DAY_MS);
+    expect(out.map(([t]) => t)).toEqual(pts.map(([t]) => t));
+    for (const [, v] of out.slice(23)) expect(v).toBeCloseTo(5);
+  });
+
+  it('una serie vacía o constante no cambia', () => {
+    expect(movingAverage([], DAY_MS)).toEqual([]);
+    const flat: [number, number][] = [0, 1, 2, 3].map(i => [i * DAY_MS, 7]);
+    expect(movingAverage(flat, 7 * DAY_MS)).toEqual(flat);
+  });
+
+  it('ventana de 7 días, y solo se ofrece con cuatro semanas por días', () => {
+    expect(MOVING_WINDOW_MS).toBe(7 * DAY_MS);
+    expect(movingAverageFits('7d')).toBe(false);
+    expect(movingAverageFits('30d')).toBe(true);
+    expect(movingAverageFits('90d')).toBe(false);
+    expect(movingAverageFits('365d')).toBe(false);
+  });
+
+  it('sobre los días de compra, cada día es la media de los 7 que acaban en él', () => {
+    const days: [number, number][] = Array.from({ length: 10 }, (_, i) => [i * DAY_MS, i < 7 ? 7 : 14]);
+    const smooth = movingAverage(days, MOVING_WINDOW_MS);
+    expect(smooth[6]![1]).toBe(7);
+    expect(smooth[7]![1]).toBe(8);
+    expect(smooth[9]![1]).toBe(10);
+  });
+});
+
+describe('puntos por semana (chartMode, weeklyPoints, activityPoints)', () => {
+  const days = (values: number[]): [number, number][] => values.map((v, i) => [i * DAY_MS, v]);
+
+  it('por semanas con tres meses o un año; la media móvil solo con cuatro semanas', () => {
+    expect(chartMode('7d', true)).toBe('day');
+    expect(chartMode('30d', false)).toBe('day');
+    expect(chartMode('30d', true)).toBe('average');
+    expect(chartMode('90d', false)).toBe('week');
+    expect(chartMode('365d', true)).toBe('week');
+  });
+
+  it('suma de 7 en 7 desde el final: la última semana acaba hoy, cada punto en su primer día', () => {
+    const series = days(Array.from({ length: 14 }, (_, i) => i + 1));
+    expect(weeklyPoints(series)).toEqual([[0, 28], [7 * DAY_MS, 77]]);
+  });
+
+  it('si no son semanas enteras, la que se queda corta es la primera', () => {
+    expect(weeklyPoints(days([5, 1, 1, 1, 1, 1, 1, 1, 1]))).toEqual([[0, 6], [2 * DAY_MS, 7]]);
+    expect(weeklyPoints([])).toEqual([]);
+  });
+
+  it('por días, tal cual; en media móvil, la de 7 días', () => {
+    const series = days([7, 0, 0, 0, 0, 0, 0, 7]);
+    expect(activityPoints(series, 'day')).toEqual(series);
+    expect(activityPoints(series, 'average').at(-1)![1]).toBe(1);
+    expect(activityPoints(series, 'week')).toEqual(weeklyPoints(series));
+  });
+});
+
+describe('previsión del siguiente paso (nextDayForecast, nextWeekForecast, chartForecast)', () => {
+  // Semanas con el mismo reparto: lunes 10, el resto 2 (empezando en el índice 0).
+  const week = [10, 2, 2, 2, 2, 2, 2];
+  const weeks = (n: number) => Array.from({ length: n }, () => week).flat();
+  const open = [0, 0, 0, 0, 0, 0, 0];
+
+  it('sin una semana cerrada antes de los días abiertos, no hay previsión', () => {
+    expect(nextDayForecast([])).toBeNull();
+    expect(nextDayForecast(weeks(1))).toBeNull();
+    expect(nextDayForecast([...weeks(1), 1, 1, 1, 1, 1, 1])).toBeNull();
+    expect(nextWeekForecast(weeks(1))).toBeNull();
+    expect(chartForecast([], 'day')).toBeNull();
+  });
+
+  it('mañana es la media del mismo día de la semana en las semanas cerradas', () => {
+    // Mañana es lunes (índice múltiplo de 7).
+    expect(nextDayForecast([...weeks(4), ...open])).toBe(10);
+    expect(nextDayForecast([...weeks(1), ...open])).toBe(10);
+    // Con un día abierto menos, mañana es domingo.
+    expect(nextDayForecast([...weeks(4), 0, 0, 0, 0, 0, 0])).toBe(2);
+  });
+
+  it('los días abiertos no cuentan, ni las semanas cerradas más allá de las cuatro últimas', () => {
+    expect(nextDayForecast([...weeks(4), 100, 100, 100, 100, 100, 100, 100])).toBe(10);
+    const old = week.map(v => v * 100);
+    expect(nextDayForecast([...old, ...weeks(FORECAST_WEEKS), ...open])).toBe(10);
+  });
+
+  it('ajusta por tendencia: si las dos últimas semanas van al doble que las cuatro, sube', () => {
+    const half = week.map(v => v / 2);
+    // Semanas cerradas: 5/2/2/... dos veces y luego 10/2/2/... dos veces. Media del lunes 7,5;
+    // tendencia = 22 / 16,5 = 4/3: el lunes previsto es 10, y la semana, 22.
+    const values = [...half, ...half, ...week, ...week, ...open];
+    expect(nextDayForecast(values)).toBeCloseTo(10);
+    expect(nextWeekForecast(values)).toBeCloseTo(22);
+  });
+
+  it('la tendencia no baja de la mitad, y sin nada contado la previsión es cero', () => {
+    const tiny = week.map(v => v / 100);
+    expect(nextDayForecast([...week, ...week, ...tiny, ...tiny, ...open])).toBeCloseTo(((10 + 10 + 0.1 + 0.1) / 4) * 0.5);
+    expect(nextDayForecast([...weeks(2).map(() => 0), 3, 0, 0, 0, 0, 0, 0])).toBe(0);
+  });
+
+  it('la semana siguiente es la media semanal de las cerradas', () => {
+    expect(nextWeekForecast([...weeks(4), ...open])).toBe(22);
+  });
+
+  it('en la gráfica: un punto un paso a la derecha del último, por días, por semanas y en media móvil', () => {
+    const values = [...weeks(4), 1, 1, 1, 1, 1, 1, 1];
+    const series: [number, number][] = values.map((v, i) => [i * DAY_MS, v]);
+    const tomorrow = values.length * DAY_MS;
+    expect(chartForecast(series, 'day')).toEqual([tomorrow, 10]);
+    // La semana siguiente empieza mañana: 7 días después de la última.
+    expect(chartForecast(series, 'week')).toEqual([tomorrow, 22]);
+    expect(weeklyPoints(series).at(-1)![0] + 7 * DAY_MS).toBe(tomorrow);
+    // En media móvil, la de los 7 días que acaban mañana: los 6 abiertos (1) y mañana (10).
+    const average = chartForecast(series, 'average')!;
+    expect(average[0]).toBe(tomorrow);
+    expect(average[1]).toBeCloseTo(16 / 7);
+  });
+
+  it('con una serie corta, prevé con otra más larga que acaba el mismo día', () => {
+    const series: [number, number][] = [...weeks(4), ...open].map((v, i) => [i * DAY_MS, v]);
+    const shown = series.slice(-7);
+    expect(chartForecast(shown, 'day')).toBeNull();
+    expect(chartForecast(shown, 'day', series)).toEqual([series.length * DAY_MS, 10]);
   });
 });

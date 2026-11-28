@@ -413,34 +413,34 @@ export function parseSeedRequest(body: unknown): SeedData {
 /**
  * POST /register-stores: el cuerpo puede faltar o venir vacío. Con `seed`
  * (los campos de POST /build-tx/seed), los contadores de partida van en la
- * misma transacción que las altas (ver buildRegisterStoresTx).
+ * misma transacción que las altas; `offers` (como en POST
+ * /build-tx/setup-data) son las ofertas de muestra que pueden ir detrás de
+ * las altas para que la transacción quepa (ver buildRegisterStoresTx).
  */
-export function parseRegisterStoresRequest(body: unknown): { seed: SeedData | null } {
-  if (body === undefined || body === null || body === '') return { seed: null };
-  const raw = objectOf(body, 'body')['seed'];
-  return { seed: raw === undefined ? null : parseSeedRequest(objectOf(raw, 'seed')) };
+export function parseRegisterStoresRequest(body: unknown): { seed: SeedData | null; offers: SetupOffer[] } {
+  if (body === undefined || body === null || body === '') return { seed: null, offers: [] };
+  const fields = objectOf(body, 'body');
+  const raw = fields['seed'];
+  return { seed: raw === undefined ? null : parseSeedRequest(objectOf(raw, 'seed')), offers: parseSetupOffers(fields['offers'] ?? []) };
 }
 
 /**
- * Ofertas que caben en POST /build-tx/setup-data. Cada una es una prueba más
- * en la misma petición y una llamada más en la misma transacción; las de
- * muestra son 6.
+ * Ofertas que caben en una petición de /setup (POST /build-tx/setup-data o
+ * POST /register-stores). Cada una es una prueba más en la misma petición y
+ * una llamada más en la misma transacción; las de muestra, más de veinte,
+ * van en varias (ver loadDataViaLace en la web).
  */
 export const MAX_SETUP_OFFERS = 10;
 
 /**
- * POST /build-tx/setup-data: los datos de partida de la demo, que van en una
- * sola transacción. `seed` son los campos de POST /build-tx/seed y `offers`,
- * una lista (puede faltar o venir vacía) de ofertas como las de POST
- * /campaigns; su `sponsor` no cuenta, esta transacción la paga la wallet.
- * El error de una oferta dice cuál es por su posición.
+ * Las ofertas de una petición de /setup: una lista (puede faltar o venir
+ * vacía) de ofertas como las de POST /campaigns; su `sponsor` no cuenta, esas
+ * transacciones las paga la wallet. El error de una oferta dice cuál es por
+ * su posición.
  */
-export function parseSetupDataRequest(body: unknown): { seed: SeedData; offers: SetupOffer[] } {
-  const fields = objectOf(body, 'body');
-  const seed = parseSeedRequest(objectOf(fields['seed'], 'seed'));
-  const rawOffers = fields['offers'] ?? [];
+function parseSetupOffers(rawOffers: unknown): SetupOffer[] {
   if (!Array.isArray(rawOffers) || rawOffers.length > MAX_SETUP_OFFERS) return fail('Invalid offers');
-  const offers = rawOffers.map((raw, i): SetupOffer => {
+  return rawOffers.map((raw, i): SetupOffer => {
     try {
       const { sponsor: _sponsor, ...offer } = parseCampaignRequest(objectOf(raw, 'offer'));
       return offer;
@@ -449,7 +449,17 @@ export function parseSetupDataRequest(body: unknown): { seed: SeedData; offers: 
       throw err;
     }
   });
-  return { seed, offers };
+}
+
+/**
+ * POST /build-tx/setup-data: los datos de partida de la demo, que van en una
+ * sola transacción. `seed` son los campos de POST /build-tx/seed y `offers`,
+ * las ofertas (ver parseSetupOffers).
+ */
+export function parseSetupDataRequest(body: unknown): { seed: SeedData; offers: SetupOffer[] } {
+  const fields = objectOf(body, 'body');
+  const seed = parseSeedRequest(objectOf(fields['seed'], 'seed'));
+  return { seed, offers: parseSetupOffers(fields['offers'] ?? []) };
 }
 
 /** Descuento que puede proponer el agente: ni simbólico ni ruinoso para una tienda pequeña. */

@@ -146,6 +146,7 @@ async function handleJson<T>(r: Response): Promise<T> {
   return r.json() as Promise<T>;
 }
 
+/** Periodos del backend, en semanas enteras: 7, 28, 91 y 364 días (RANGE_DAYS en backend/src/series.ts); la clave es solo un nombre. */
 export type TimeRange = '7d' | '30d' | '90d' | '365d';
 
 /** Contadores en texto, como los manda el backend: solo los que vienen al caso. */
@@ -162,22 +163,27 @@ export type History = {
   to: number;
   /** Duración del periodo. */
   span: number;
-  /** Separación entre los puntos de la serie (una hora, seis o un día, según el periodo). Falta con un backend anterior. */
+  /** Separación entre los puntos de la serie: un día de compra. Falta con un backend anterior. */
   step?: number;
-  /** Despliegue del contrato; si es posterior al principio del periodo, la serie empieza ahí. */
+  /** Despliegue del contrato; si es reciente, la serie empieza la semana antes (lo que puede llegar a contar una señal suya). */
   since: number | null;
-  /** Señales acumuladas desde el principio del periodo, como [instante, señales]. Todas, como los contadores. */
+  /**
+   * Unidades acumuladas por día de compra desde el principio del periodo,
+   * como [instante, unidades]: un punto al principio de cada día y otro al
+   * final de hoy. Una compra con fecha cuenta en su día; una sin ella, 1/7 en
+   * cada uno de los 7 días que acaban en el de su publicación (con decimales).
+   */
   current: [number, number][];
   /** Lo mismo en el periodo anterior, en los mismos instantes; null si el contrato aún no existía. */
   previous: [number, number][] | null;
-  /** Señales por contador en el periodo y en el anterior. */
+  /** Unidades y señales por contador en el periodo y en el anterior, con la misma regla, redondeadas. */
   totals: { current: Counts; previous: Counts | null };
   /** De ellas, las de una carga de datos de demo en cada periodo (falsearían una comparación). */
   demo: { current: string; previous: string | null };
   /**
-   * Unidades por fecha de compra (no de la señal) en el periodo y en el
-   * anterior, solo de quien compartió la fecha; null si el backend no pudo
-   * leerlas. Falta en lo guardado por una versión anterior (ver useHistory).
+   * Unidades por día de compra (no de la señal) en el periodo y en el
+   * anterior: las mismas cifras que `current`, por subcategoría y por día.
+   * Falta en lo guardado por una versión anterior (ver useHistory).
    */
   dates?: PurchaseDates | null;
   /**

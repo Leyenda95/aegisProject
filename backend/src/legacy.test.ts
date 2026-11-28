@@ -5,11 +5,15 @@ import { describe, expect, it } from 'vitest';
 import type { AegisState } from './contract.js';
 import { BAND_FIELDS, crossTable } from './crosses.js';
 import {
-  BACKFILL_FIRST_DAY, addDayUnits, addLedgerCounts, buildLegacy, daySignals, denseStartDay, generatedPerDay, generatedSignals, legacyChanges, mergeRecent, mergeSnapshots,
-  overLegacy, parseLegacyRead, programIncrements, serializeLegacyRead, signalUnits, weekdayOfDay, withAttributes,
+  BACKFILL_FIRST_DAY, addLedgerCounts, baseVolume, blackFridayDay, buildLegacy, dayFactor, dayTarget, daySignals, denseStartDay, generatedPerDay, generatedSignals, isHoliday,
+  calendarFactor, legacyChanges, marketRandom, recordContribution, mergeRecent, mergeSnapshots, overLegacy, parseLegacyRead, programIncrements, sectorOf, serializeLegacyRead, shockFactor, signalUnits,
+  subcategoryFactor, weekdayOfDay, withAttributes,
   type LegacyRecord, type LegacySignal,
 } from './legacy.js';
-import { DAY_MS, HOUR_MS, SUBCATEGORY_FIELDS, ZERO_COUNTERS, buildHistory, purchaseDayOf, purchaseDayStart, type Snapshot } from './series.js';
+import {
+  BAND_COUNTERS, DAY_MS, HOUR_MS, SUBCATEGORY_FIELDS, ZERO_COUNTERS, buildHistory, laterThan, mergeTables, ownDayTables, purchaseDayOf, purchaseDayStart,
+  type DayTable, type HistorySource, type Snapshot,
+} from './series.js';
 
 const SHOES = SUBCATEGORY_FIELDS.indexOf('signalsShoes');
 const CAFES = SUBCATEGORY_FIELDS.indexOf('signalsCafes');
@@ -18,6 +22,10 @@ const GAMING = SUBCATEGORY_FIELDS.indexOf('signalsGaming');
 const TOOLS = SUBCATEGORY_FIELDS.indexOf('signalsTools');
 const TOPS = SUBCATEGORY_FIELDS.indexOf('signalsTops');
 const OTHER = SUBCATEGORY_FIELDS.indexOf('signalsOther');
+const MOBILE = SUBCATEGORY_FIELDS.indexOf('signalsMobile');
+const GROCERIES = SUBCATEGORY_FIELDS.indexOf('signalsGroceries');
+const RESTAURANT = SUBCATEGORY_FIELDS.indexOf('signalsRestaurant');
+const OUTERWEAR = SUBCATEGORY_FIELDS.indexOf('signalsOuterwear');
 
 // --- El programa de una transacción ---
 
@@ -108,20 +116,28 @@ describe('withAttributes', () => {
     }
   });
 
-  it('la fecha de compra es el día de la señal o hasta 6 antes, y el día de la semana es el suyo', () => {
+  it('la fecha de compra es el día en que se publica la señal, y el día de la semana es el suyo', () => {
     const records = many([[CAFES, 1]], 400);
     for (const r of records) {
       if (r.day === -1) {
         expect(r.weekday).toBe(-1);
         continue;
       }
-      const lag = purchaseDayOf(r.t) - r.day;
-      expect(lag).toBeGreaterThanOrEqual(0);
-      expect(lag).toBeLessThanOrEqual(6);
+      expect(r.day).toBe(purchaseDayOf(r.t));
       expect(r.weekday).toBe(weekdayOfDay(r.day));
     }
     // El 15-10-2026 es jueves (4), en hora UTC+1.
     expect(weekdayOfDay(purchaseDayOf(T0))).toBe(4);
+  });
+
+  it('en las señales generadas la compra es del mismo día que su publicación', () => {
+    const day = BACKFILL_FIRST_DAY + 60;
+    const generated = daySignals(day, 300).map(withAttributes);
+    expect(generated.some((r) => r.day >= 0)).toBe(true);
+    for (const r of generated) {
+      expect(purchaseDayOf(r.t)).toBe(day);
+      if (r.day >= 0) expect(r.day).toBe(day);
+    }
   });
 
   it('cada cosa la comparten bastantes, pero no todos', () => {
@@ -147,9 +163,28 @@ describe('withAttributes', () => {
     expect(mean(many([[GAMING, 1]]))).toBeLessThan(mean(many([[TOOLS, 1]])) - 1);
   });
 
-  it('hay semana: la moda se compra más en sábado que en martes', () => {
-    const bought = many([[TOPS, 1]], 3000).filter((r) => r.weekday >= 0);
-    expect(share(bought, (r) => r.weekday === 6)).toBeGreaterThan(1.5 * share(bought, (r) => r.weekday === 2));
+  it('hay semana: las señales generadas llevan más moda en sábado que en martes, y más restaurante en domingo', () => {
+    const dayOfWeek = (weekday: number) => BACKFILL_FIRST_DAY + 90 + ((weekday - weekdayOfDay(BACKFILL_FIRST_DAY + 90) + 7) % 7);
+    const count = (weekday: number, sub: number) => {
+      let n = 0;
+      for (let w = 0; w < 12; w++) {
+        for (const s of daySignals(dayOfWeek(weekday) + 7 * w, 1500)) if (s.units.some(([u]) => u === sub)) n++;
+      }
+      return n;
+    };
+    expect(count(6, TOPS)).toBeGreaterThan(1.15 * count(2, TOPS));
+    expect(count(0, RESTAURANT)).toBeGreaterThan(1.5 * count(2, RESTAURANT));
+    expect(count(0, TOPS)).toBeLessThan(0.8 * count(2, TOPS));
+  });
+
+  it('un restaurante cobra más de viernes a domingo que entre semana', () => {
+    const friday = BACKFILL_FIRST_DAY + 120 + ((5 - weekdayOfDay(BACKFILL_FIRST_DAY + 120) + 7) % 7);
+    const mean = (day: number) => {
+      const records = Array.from({ length: 800 }, (_, i) => withAttributes(signal(`r${day}:${i}`, [[RESTAURANT, 1]], purchaseDayStart(day) + 13 * HOUR_MS)))
+        .filter((r) => r.amount >= 0);
+      return records.reduce((a, r) => a + r.amount, 0) / records.length;
+    };
+    expect(mean(friday)).toBeGreaterThan(mean(friday - 3) + 0.15);
   });
 
   it('con el tiempo se comparte más', () => {
@@ -162,6 +197,8 @@ describe('withAttributes', () => {
 // --- Las señales generadas ---
 
 const FIRST = BACKFILL_FIRST_DAY;
+/** Unos seis meses después del primer día generado: cuando se monta la base. */
+const TODAY = FIRST + 184;
 const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
 
 describe('daySignals', () => {
@@ -192,48 +229,72 @@ describe('daySignals', () => {
   });
 });
 
+describe('BACKFILL_FIRST_DAY', () => {
+  it('cae seis meses antes de montar la base: tres meses tienen un periodo anterior entero', () => {
+    const built = purchaseDayOf(Date.UTC(2026, 10, 28, 12));
+    expect(built - FIRST).toBeGreaterThanOrEqual(2 * 90);
+    expect(built - FIRST).toBeLessThan(200);
+  });
+});
+
 describe('generatedPerDay', () => {
-  // Cuatro meses sin nada leído: todo generado.
-  const days = 120;
+  // Seis meses y algo sin nada leído: todo generado.
+  const days = 200;
   const plain = generatedPerDay([], FIRST, FIRST + days - 1);
   const counts = Array.from({ length: days }, (_, i) => plain.get(FIRST + i)!);
+  const mean = (list: readonly number[]) => sum(list) / list.length;
 
-  it('cada día tiene un volumen creíble: unas 100 al principio y de 150 a 400 a los tres meses', () => {
+  it('cada día tiene un volumen creíble: unas 50 al principio, unas 150 a los tres meses y unas 270 a los seis', () => {
+    // Los domingos, con las tiendas cerradas, bastante menos.
     for (const n of counts.slice(0, 14)) {
-      expect(n).toBeGreaterThan(70);
-      expect(n).toBeLessThan(200);
+      expect(n).toBeGreaterThan(20);
+      expect(n).toBeLessThan(90);
     }
-    for (const n of counts.slice(70, 95)) {
+    expect(mean(counts.slice(85, 99))).toBeGreaterThan(110);
+    expect(mean(counts.slice(85, 99))).toBeLessThan(190);
+    // El día 183 es Black Friday: ese día pasa de 400.
+    for (const n of counts.slice(170, 185)) {
       expect(n).toBeGreaterThan(150);
-      expect(n).toBeLessThan(400);
+      expect(n).toBeLessThan(600);
     }
-    const lastWeeks = counts.slice(78, 92);
-    expect(sum(lastWeeks) / lastWeeks.length).toBeGreaterThan(200);
-    expect(sum(lastWeeks) / lastWeeks.length).toBeLessThan(300);
+    // No exactamente 270: el nivel se mueve con el mes, la semana y el Black Friday (día 183).
+    expect(mean(counts.slice(171, 185))).toBeGreaterThan(220);
+    expect(mean(counts.slice(171, 185))).toBeLessThan(330);
   });
 
-  it('crece despacio, con más en sábado que en martes y sin dos días seguidos iguales', () => {
-    expect(sum(counts.slice(-14))).toBeGreaterThan(1.5 * sum(counts.slice(0, 14)));
-    // De una semana a la siguiente cambia poco.
+  it('crece como un mercado joven, con más en sábado que en martes y sin dos días seguidos iguales', () => {
+    expect(sum(counts.slice(171, 185))).toBeGreaterThan(3.5 * sum(counts.slice(0, 14)));
+    // Al final ya crece despacio: el último mes antes de la semana del Black Friday, poco más que el anterior.
+    expect(mean(counts.slice(148, 176))).toBeLessThan(1.25 * mean(counts.slice(120, 148)));
+    // De una semana a la siguiente cambia poco, sin saltos (tampoco donde empezaba antes la base, 92 días después).
     for (let w = 4; w + 14 <= days; w += 7) {
       const ratio = sum(counts.slice(w + 7, w + 14)) / sum(counts.slice(w, w + 7));
       expect(ratio).toBeGreaterThan(0.85);
-      expect(ratio).toBeLessThan(1.2);
+      expect(ratio).toBeLessThan(1.3);
     }
     const byWeekday = (weekday: number) => sum(counts.filter((_, i) => weekdayOfDay(FIRST + i) === weekday));
     expect(byWeekday(6)).toBeGreaterThan(1.3 * byWeekday(2));
     expect(new Set(counts).size).toBeGreaterThan(days / 2);
   });
 
+  it('el ruido de cada día es pequeño: el mismo día de la semana apenas se aparta de su volumen', () => {
+    for (let weekday = 0; weekday < 7; weekday++) {
+      const ratios = Array.from({ length: 50 }, (_, i) => FIRST + 150 + i)
+        .filter((d) => weekdayOfDay(d) === weekday)
+        .map((d) => dayTarget(d) / (baseVolume(d) * dayFactor(d)));
+      expect(Math.max(...ratios) / Math.min(...ratios)).toBeLessThan(1.1);
+    }
+  });
+
   it('las leídas de un día cuentan: entre las dos llegan a lo mismo', () => {
-    const day = FIRST + 30;
+    const day = FIRST + 130;
     const read = Array.from({ length: 60 }, (_, n) => ({ id: `r${n}`, h: 1, t: purchaseDayStart(day) + n * 60_000, units: [[SHOES, 1]] as [number, number][] }));
     expect(generatedPerDay(read, day, day).get(day)! + 60).toBe(plain.get(day)!);
     expect(generatedPerDay(read, day + 1, day + 1).get(day + 1)).toBe(plain.get(day + 1));
   });
 
   it('un pico de las leídas no domina: suben un poco los días de antes y bajan los de después, sin hundirse', () => {
-    const peak = FIRST + 40;
+    const peak = FIRST + 140;
     const read = Array.from({ length: 800 }, (_, n) => ({ id: `p${n}`, h: 1, t: purchaseDayStart(peak) + n * 60_000, units: [[CAFES, 1]] as [number, number][] }));
     const shaped = generatedPerDay(read, FIRST, FIRST + days - 1);
     expect(shaped.get(peak)).toBe(0);
@@ -250,9 +311,132 @@ describe('generatedPerDay', () => {
   });
 });
 
-/** Señales leídas de la cadena: 60 al día durante 3 días, a partir de 40 días después del primer día generado. */
+// --- El calendario del mercado (ver docs/investigacion-mercado.md) ---
+
+/** Día de compra de una fecha (mes 1..12). */
+const dayOf = (year: number, month: number, date: number) => purchaseDayOf(Date.UTC(year, month - 1, date, 12));
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+const avg = (list: readonly number[]) => list.reduce((a, b) => a + b, 0) / list.length;
+/** Media de subcategoryFactor en esos días. */
+const subMean = (sub: number, days: readonly number[]) => avg(days.map((d) => subcategoryFactor(sub, d)));
+/** Media de calendarFactor (sin lo que sale distinto cada mes y semana) en esos días. */
+const calMean = (sub: number, days: readonly number[]) => avg(days.map((d) => calendarFactor(sub, d)));
+const onWeekday = (days: readonly number[], weekday: number) => days.filter((d) => weekdayOfDay(d) === weekday && !isHoliday(d));
+
+describe('el calendario del mercado', () => {
+  const autumn = range(dayOf(2026, 9, 1), dayOf(2026, 11, 15));
+
+  it('el sábado es el día fuerte y el domingo el flojo: las tiendas cierran, los restaurantes no', () => {
+    const byWeekday = (w: number) => avg(onWeekday(autumn, w).map(dayFactor));
+    expect(byWeekday(6)).toBeGreaterThan(1.3 * byWeekday(1));
+    for (let w = 1; w <= 6; w++) expect(byWeekday(0)).toBeLessThan(byWeekday(w));
+    for (const sub of [TOPS, MOBILE]) expect(calMean(sub, onWeekday(autumn, 0))).toBeLessThan(0.5 * calMean(sub, onWeekday(autumn, 2)));
+    expect(calMean(RESTAURANT, onWeekday(autumn, 0))).toBeGreaterThan(1.3 * calMean(RESTAURANT, onWeekday(autumn, 2)));
+    expect(calMean(GROCERIES, onWeekday(autumn, 0))).toBeLessThan(0.5 * calMean(GROCERIES, onWeekday(autumn, 5)));
+  });
+
+  it('un festivo es como un domingo: el 12 de octubre de 2026 (lunes) cae mucho la moda', () => {
+    const holiday = dayOf(2026, 10, 12);
+    expect(isHoliday(holiday)).toBe(true);
+    expect(isHoliday(holiday + 1)).toBe(false);
+    expect(calendarFactor(TOPS, holiday)).toBeLessThan(0.6 * calendarFactor(TOPS, holiday + 7));
+  });
+
+  it('Black Friday cae el viernes después del cuarto jueves de noviembre, también los años que vienen', () => {
+    expect(blackFridayDay(2026)).toBe(dayOf(2026, 11, 27));
+    expect(blackFridayDay(2027)).toBe(dayOf(2027, 11, 26));
+    expect(blackFridayDay(2028)).toBe(dayOf(2028, 11, 24));
+    expect(weekdayOfDay(blackFridayDay(2029))).toBe(5);
+  });
+
+  it('Black Friday: la electrónica y la moda se disparan ese día, el súper no', () => {
+    const bf = blackFridayDay(2026);
+    const before = bf - 14;
+    expect(calendarFactor(MOBILE, bf)).toBeGreaterThan(1.8 * calendarFactor(MOBILE, before));
+    expect(calendarFactor(TOPS, bf)).toBeGreaterThan(1.6 * calendarFactor(TOPS, before));
+    expect(calendarFactor(GROCERIES, bf)).toBeLessThan(1.2 * calendarFactor(GROCERIES, before));
+    expect(dayFactor(bf)).toBeGreaterThan(1.25 * dayFactor(before));
+    // En las señales generadas: más electrónica ese día que dos viernes antes.
+    const plain = generatedPerDay([], before, bf);
+    const electronics = (day: number) => daySignals(day, plain.get(day)!).filter((s) => s.units.some(([sub]) => sectorOf(sub) === 'electronics')).length;
+    expect(electronics(bf)).toBeGreaterThan(1.8 * electronics(before));
+  });
+
+  it('rebajas de verano: la moda sube la última semana de junio; en agosto baja y la restauración sube', () => {
+    expect(calMean(TOPS, range(dayOf(2026, 6, 25), dayOf(2026, 7, 1)))).toBeGreaterThan(1.3 * calMean(TOPS, range(dayOf(2026, 6, 4), dayOf(2026, 6, 10))));
+    const august = range(dayOf(2026, 8, 3), dayOf(2026, 8, 30)).filter((d) => !isHoliday(d));
+    const october = range(dayOf(2026, 10, 1), dayOf(2026, 10, 28)).filter((d) => !isHoliday(d));
+    expect(calMean(TOPS, august)).toBeLessThan(0.95 * calMean(TOPS, october));
+    expect(calMean(MOBILE, august)).toBeLessThan(0.95 * calMean(MOBILE, october));
+    expect(calMean(RESTAURANT, august)).toBeGreaterThan(1.1 * calMean(RESTAURANT, october));
+    // Los abrigos casi no se venden en verano.
+    expect(calMean(OUTERWEAR, august)).toBeLessThan(0.5 * calMean(OUTERWEAR, october));
+  });
+
+  it('lo que aún no ha llegado ya tiene su forma: Navidad, el día de Navidad cerrado, Reyes y rebajas de enero', () => {
+    // Mismo día de la semana: martes 1 y 22 de diciembre, viernes 18 y 25.
+    expect(calendarFactor(MOBILE, dayOf(2026, 12, 22))).toBeGreaterThan(1.5 * calendarFactor(MOBILE, dayOf(2026, 12, 1)));
+    expect(dayFactor(dayOf(2026, 12, 25))).toBeLessThan(0.5 * dayFactor(dayOf(2026, 12, 18)));
+    // Sábado 9 de enero de 2027 (rebajas) contra sábado 20 de febrero.
+    expect(calendarFactor(TOPS, dayOf(2027, 1, 9))).toBeGreaterThan(1.3 * calendarFactor(TOPS, dayOf(2027, 2, 20)));
+    // Martes 5 de enero (víspera de Reyes) contra martes 19.
+    expect(calendarFactor(MOBILE, dayOf(2027, 1, 5))).toBeGreaterThan(1.3 * calendarFactor(MOBILE, dayOf(2027, 1, 19)));
+  });
+
+  it('no todas las semanas ni todos los meses son iguales: los hay mejores y peores', () => {
+    const start = dayOf(2026, 6, 1);
+    const weeks = range(0, 25).map((w) => avg(range(start + 7 * w, start + 7 * w + 6).map(marketRandom)));
+    const weekChanges = weeks.slice(1).map((w, i) => Math.abs(w / weeks[i]! - 1));
+    expect(avg(weekChanges)).toBeGreaterThan(0.02);
+    expect(Math.max(...weekChanges)).toBeLessThan(0.25);
+    const months = range(6, 11).map((m) => avg(range(dayOf(2026, m, 1), dayOf(2026, m, 28)).map(marketRandom)));
+    expect(Math.max(...months) / Math.min(...months)).toBeGreaterThan(1.03);
+  });
+
+  it('las categorías no van a la par: de un mes al siguiente, unas suben mientras otras bajan', () => {
+    const subs = [MOBILE, TOPS, GROCERIES, RESTAURANT, SUBCATEGORY_FIELDS.indexOf('signalsEquipment'), SUBCATEGORY_FIELDS.indexOf('signalsDecor')];
+    // Cada mes, el peso de cada una sobre la media del mercado (así se quita lo común).
+    const share = (sub: number, m: number) => {
+      const days = range(dayOf(2026, m, 1), dayOf(2026, m, 28)).filter((d) => !isHoliday(d));
+      return subMean(sub, days) / avg(days.map(dayFactor));
+    };
+    let mixed = 0;
+    for (let m = 7; m <= 11; m++) {
+      const changes = subs.map((sub) => share(sub, m) / share(sub, m - 1) - 1);
+      if (Math.max(...changes) > 0.02 && Math.min(...changes) < -0.02) mixed++;
+    }
+    expect(mixed).toBeGreaterThanOrEqual(3);
+    // Semana a semana, la moda y el súper no se mueven siempre en la misma dirección.
+    const start = dayOf(2026, 9, 7);
+    const weekly = (sub: number) => range(0, 9).map((w) => subMean(sub, range(start + 7 * w, start + 7 * w + 6)));
+    const [fashion, food] = [weekly(TOPS), weekly(GROCERIES)];
+    const opposite = fashion.slice(1).filter((f, i) => Math.sign(f - fashion[i]!) !== Math.sign(food[i + 1]! - food[i]!)).length;
+    expect(opposite).toBeGreaterThanOrEqual(2);
+  });
+
+  it('a veces pasa algo de unos días (lluvia, calor, fiestas), de tamaño modesto', () => {
+    const days = range(BACKFILL_FIRST_DAY, BACKFILL_FIRST_DAY + 200);
+    const hit = days.filter((d) => shockFactor('hospitality', d) !== 1 || shockFactor('fashion', d) !== 1);
+    expect(hit.length).toBeGreaterThan(8);
+    expect(hit.length).toBeLessThan(60);
+    for (const d of hit) {
+      for (const sector of ['hospitality', 'fashion', 'grocery'] as const) {
+        expect(shockFactor(sector, d)).toBeGreaterThan(0.7);
+        expect(shockFactor(sector, d)).toBeLessThan(1.35);
+      }
+    }
+  });
+
+  it('en noviembre de 2026, fuera del Black Friday, el mercado va por unas 270 señales al día (entre 220 y 330)', () => {
+    const mean = avg([...generatedPerDay([], dayOf(2026, 11, 2), dayOf(2026, 11, 20)).values()]);
+    expect(mean).toBeGreaterThan(220);
+    expect(mean).toBeLessThan(330);
+  });
+});
+
+/** Señales leídas de la cadena: 60 al día durante 3 días, a partir de 130 días después del primer día generado. */
 function chainSignals(): LegacySignal[] {
-  const start = purchaseDayStart(FIRST + 40);
+  const start = purchaseDayStart(FIRST + 130);
   const out: LegacySignal[] = [];
   for (let day = 0; day < 3; day++) {
     for (let n = 0; n < 60; n++) {
@@ -265,21 +449,21 @@ function chainSignals(): LegacySignal[] {
 
 describe('generatedSignals', () => {
   const read = chainSignals();
-  // A las 10:30 (UTC+1) del día 92, unos tres meses después del primero.
-  const until = purchaseDayStart(FIRST + 92) + 10.5 * HOUR_MS;
+  // A las 10:30 (UTC+1) del día 184, unos seis meses después del primero.
+  const until = purchaseDayStart(TODAY) + 10.5 * HOUR_MS;
   const generated = generatedSignals(read, until);
 
   it('van del primer día hasta el instante pedido, sin incluirlo, y siguen después de lo leído', () => {
     expect(purchaseDayOf(generated[0]!.t)).toBe(FIRST);
     expect(generated.every((s) => s.t < until)).toBe(true);
-    expect(Math.max(...generated.map((s) => purchaseDayOf(s.t)))).toBe(FIRST + 92);
+    expect(Math.max(...generated.map((s) => purchaseDayOf(s.t)))).toBe(TODAY);
     const lastRead = Math.max(...read.map((s) => purchaseDayOf(s.t)));
     expect(generated.filter((s) => purchaseDayOf(s.t) > lastRead).length).toBeGreaterThan(40 * 150);
   });
 
   it('del día en curso solo las que ya tocaba publicar, y con el tiempo se suman sin cambiar las de antes', () => {
-    const today = generated.filter((s) => purchaseDayOf(s.t) === FIRST + 92);
-    const whole = generatedPerDay(read, FIRST + 92, FIRST + 92).get(FIRST + 92)!;
+    const today = generated.filter((s) => purchaseDayOf(s.t) === TODAY);
+    const whole = generatedPerDay(read, TODAY, TODAY).get(TODAY)!;
     expect(today.length).toBeGreaterThan(0.1 * whole);
     expect(today.length).toBeLessThan(0.6 * whole);
 
@@ -291,7 +475,7 @@ describe('generatedSignals', () => {
 
     // Días después, el día de hoy ya está entero.
     const days = generatedSignals(read, until + 5 * DAY_MS);
-    expect(days.filter((s) => purchaseDayOf(s.t) === FIRST + 92)).toHaveLength(whole);
+    expect(days.filter((s) => purchaseDayOf(s.t) === TODAY)).toHaveLength(whole);
   });
 
   it('sin ningún día con actividad regular no genera nada', () => {
@@ -317,7 +501,7 @@ const CATEGORY_FIELDS = ['signalsElectronics', 'signalsFashion', 'signalsFood', 
 
 describe('buildLegacy', () => {
   const signals = chainSignals();
-  const until = purchaseDayStart(FIRST + 92) + 10.5 * HOUR_MS;
+  const until = purchaseDayStart(TODAY) + 10.5 * HOUR_MS;
   const data = buildLegacy(signals, 190, until);
   const generated = data.records.filter((r) => r.h === 0);
   const read = data.records.filter((r) => r.h !== 0);
@@ -372,12 +556,25 @@ describe('buildLegacy', () => {
     });
   });
 
-  it('las unidades por día de compra son las de quien compartió la fecha', () => {
-    let units = 0n;
-    data.days.forEach((row) => { units += row.reduce((a, b) => a + b, 0n); });
-    const shared = data.records.filter((r) => r.day >= 0).reduce((total, r) => total + r.units.reduce((a, [, q]) => a + q, 0), 0);
-    expect(units).toBe(BigInt(shared));
+  it('por día de compra están todas las unidades y señales: las fechadas en su día y el resto repartido', () => {
+    let units = 0;
+    let signals = 0;
+    let weekdays = 0;
+    const weekday = BAND_COUNTERS.indexOf('buysSunday');
+    data.table.forEach((row) => {
+      units += row.units.reduce((a, b) => a + b, 0);
+      signals += row.signals;
+      weekdays += row.bands.slice(weekday, weekday + 7).reduce((a, b) => a + b, 0);
+    });
+    const all = data.records.reduce((total, r) => total + r.units.reduce((a, [, q]) => a + q, 0), 0);
+    expect(units).toBeCloseTo(all, 2);
+    expect(signals).toBeCloseTo(data.records.length, 2);
+    // Cuándo se compra: todas las señales, las que no compartieron la fecha repartidas en séptimos.
+    expect(weekdays).toBeCloseTo(data.records.length, 2);
+    // El contador del contrato sigue contando solo las que compartieron la fecha.
     expect(sumOf(data.totals, BAND_FIELDS.weekday)).toBe(BigInt(data.records.filter((r) => r.day >= 0).length));
+    // Nada después del último día publicado.
+    expect(Math.max(...data.table.keys())).toBeLessThanOrEqual(purchaseDayOf(until));
   });
 
   it('cuenta las señales y los recibos sellados, también los generados', () => {
@@ -398,20 +595,42 @@ describe('buildLegacy', () => {
     }]);
   });
 
+  const source: HistorySource = {
+    table: data.table, demo: null, since: data.snapshots[0]!.timestamp,
+    publishedAfter: (time) => laterThan(data.records, time).map(recordContribution),
+  };
+
   it('al comparar periodos cambia poco, y no todas las categorías van en la misma dirección', () => {
     for (const range of ['7d', '30d'] as const) {
-      const { totals } = buildHistory(data.snapshots, range, until);
+      const { totals } = buildHistory(source, range, until);
       const change = (f: keyof AegisState) => Number(totals.current[f]) / Number(totals.previous![f]) - 1;
-      expect(Math.abs(change('totalSignals'))).toBeLessThan(0.25);
+      // El anterior va a igual madurez (ver sumDaysAsOf): sin eso saldría siempre a la baja.
+      expect(Math.abs(change('totalSignals'))).toBeLessThan(0.3);
       const changes = CATEGORY_FIELDS.slice(0, 5).map(change);
-      expect(changes.some((c) => c > 0)).toBe(true);
-      expect(changes.some((c) => c < 0)).toBe(true);
-      for (const c of changes) expect(Math.abs(c)).toBeLessThan(0.5);
+      // La semana en curso tiene el Black Friday: con 7 días todas pueden subir.
+      if (range === '30d') {
+        expect(changes.some((c) => c > 0)).toBe(true);
+        expect(changes.some((c) => c < 0)).toBe(true);
+      }
+      // La moda sube más de un 50 % con el Black Friday dentro del periodo.
+      for (const c of changes) expect(Math.abs(c)).toBeLessThan(0.7);
     }
   });
 
+  it('tres meses tienen periodo anterior con el que comparar, y un año enseña los seis meses', () => {
+    const quarter = buildHistory(source, '90d', until);
+    expect(quarter.previous).not.toBeNull();
+    const previous = Number(quarter.totals.previous!.totalSignals);
+    expect(previous).toBeGreaterThan(0);
+    // Un mercado joven: el trimestre anterior tenía bastante menos.
+    expect(Number(quarter.totals.current.totalSignals)).toBeGreaterThan(1.5 * previous);
+    const year = buildHistory(source, '365d', until);
+    expect(purchaseDayOf(year.from)).toBeLessThanOrEqual(FIRST);
+    expect(year.totals.current.totalSignals).toBe(data.totals.totalSignals.toString());
+  });
+
   it('con 7 días, los cruces habituales tienen la mayoría de las celdas por encima del umbral', () => {
-    const from = purchaseDayStart(FIRST + 86);
+    const from = purchaseDayStart(TODAY - 6);
     const visible = (a: 'cat' | 'sub' | 'amount' | 'age', b: 'age' | 'amount' | 'weekday' | null) => {
       const cells = crossTable(data.records, { a, b, category: null }, from, until).cells.flat();
       return cells.filter((c) => c !== null).length / cells.length;
@@ -468,19 +687,32 @@ describe('overLegacy y mergeSnapshots', () => {
     expect(merged.map((s) => [s.state.totalSignals, s.exact])).toEqual([[10n, false], [12n, true]]);
   });
 
-  it('las series de lo juntado no llevan cargas de demo y empiezan donde la base', () => {
+  it('las cifras de lo juntado no llevan cargas de demo y empiezan donde la base', () => {
     const now = Date.UTC(2026, 10, 28, 12);
-    const legacy = [snap(now - 80 * DAY_MS, { totalSignals: 50n }), snap(now - 10 * DAY_MS, { totalSignals: 400n }), snap(now - 2 * DAY_MS, { totalSignals: 460n })];
-    const own = [
-      snap(now - DAY_MS, { ...seed, isSeeded: 1n }, { height: 51, exact: true, seeded: seed }),
-      snap(now - HOUR_MS, { ...seed, isSeeded: 1n, totalSignals: 7258n }, { height: 52, exact: true, seeded: seed }),
-    ];
-    const history = buildHistory(mergeSnapshots(legacy, own), '7d', now);
+    const today = purchaseDayOf(now);
+    // La base: 14 zapatos sin fecha publicados hoy y 6 cafés con fecha de hace 9 días.
+    const base: DayTable = new Map();
+    const shoes = SUBCATEGORY_FIELDS.map((_, i) => (i === SHOES ? 1 : 0));
+    for (let d = today - 6; d <= today; d++) {
+      const row = { units: shoes.map((q) => 2 * q), bands: BAND_COUNTERS.map(() => 0), signals: 1 / 7 };
+      base.set(d, row);
+    }
+    base.set(today - 9, { units: SUBCATEGORY_FIELDS.map((_, i) => (i === CAFES ? 6 : 0)), bands: BAND_COUNTERS.map(() => 0), signals: 1 });
+    // Lo propio: una carga de demo y luego 7 zapatos sin fecha.
+    const own = ownDayTables([
+      snap(now - DAY_MS, { ...seed, isSeeded: 1n }, { height: 51, exact: true, seeded: seed, receipts: 0n }),
+      snap(now - HOUR_MS, { ...seed, isSeeded: 1n, signalsShoes: 341n, signalsFashion: 2585n, totalSignals: 7260n }, { height: 52, exact: true, seeded: seed, receipts: 1n }),
+    ]);
+    const history = buildHistory({
+      table: mergeTables(base, own.table), demo: null, since: now - 80 * DAY_MS,
+      // Lo de la base se publicó hace tiempo; lo propio, sin sus cargas de demo.
+      publishedAfter: (time) => laterThan(own.log, time).filter((p) => !p.contribution.seed).map((p) => p.contribution),
+    }, '7d', now);
     expect(history.since).toBe(now - 80 * DAY_MS);
     expect(history.demo).toEqual({ current: '0', previous: '0' });
-    expect(history.totals.current.totalSignals).toBe('65');
-    expect(history.totals.previous!.totalSignals).toBe('350');
-    expect(history.current.at(-1)![1]).toBe(65);
+    expect(history.totals.current.totalSignals).toBe('21');
+    expect(history.totals.previous!.totalSignals).toBe('6');
+    expect(history.current.at(-1)![1]).toBeCloseTo(21);
   });
 
   it('sin instantáneas propias quedan las de la base, y al revés', () => {
@@ -490,7 +722,7 @@ describe('overLegacy y mergeSnapshots', () => {
   });
 });
 
-describe('mergeRecent, addDayUnits y addLedgerCounts', () => {
+describe('mergeRecent y addLedgerCounts', () => {
   it('mezcla las últimas de las dos por hora y quita las cargas de demo', () => {
     const own = [
       { height: 52, timestamp: 4000, delta: { totalSignals: '2' } },
@@ -501,18 +733,16 @@ describe('mergeRecent, addDayUnits y addLedgerCounts', () => {
     expect(mergeRecent(own, legacy, 2).map((c) => c.height)).toEqual([9, 52]);
   });
 
-  it('suma las unidades por día de compra de las dos', () => {
-    const row = (sub: number, units: bigint) => SUBCATEGORY_FIELDS.map((_, i) => (i === sub ? units : 0n));
-    const legacy = new Map([[100, row(SHOES, 5n)], [101, row(CAFES, 2n)]]);
-    const own = new Map([[101, row(CAFES, 1n)], [102, row(SHOES, 4n)]]);
-    const both = addDayUnits(own, legacy);
-    expect(both.get(100)![SHOES]).toBe(5n);
-    expect(both.get(101)![CAFES]).toBe(3n);
-    expect(both.get(102)![SHOES]).toBe(4n);
-    // Las de la base no se tocan, y sin propias quedan ellas.
-    expect(legacy.get(101)![CAFES]).toBe(2n);
-    expect(addDayUnits(null, legacy)).toBe(legacy);
-    expect(addDayUnits(new Map(), legacy)).toBe(legacy);
+  it('suma lo de las dos por día de compra, sin tocar ninguna', () => {
+    const row = (sub: number, units: number) => ({ units: SUBCATEGORY_FIELDS.map((_, i) => (i === sub ? units : 0)), bands: BAND_COUNTERS.map(() => 0), signals: 1 });
+    const legacy = new Map([[100, row(SHOES, 5)], [101, row(CAFES, 2)]]);
+    const own = new Map([[101, row(CAFES, 1)], [102, row(SHOES, 4)]]);
+    const both = mergeTables(legacy, own);
+    expect(both.get(100)!.units[SHOES]).toBe(5);
+    expect(both.get(101)!.units[CAFES]).toBe(3);
+    expect(both.get(101)!.signals).toBe(2);
+    expect(both.get(102)!.units[SHOES]).toBe(4);
+    expect(legacy.get(101)!.units[CAFES]).toBe(2);
   });
 
   it('suma señales y recibos sellados a los recuentos del ledger, y deja el resto', () => {

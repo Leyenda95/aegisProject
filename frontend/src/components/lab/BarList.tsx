@@ -42,7 +42,8 @@ export default function BarList({ rows, locale, compare, share = true, stale = f
   /** Unidad del cuadro de valores de una barra oculta. */
   unitLabel?: string;
 }) {
-  const number = new Intl.NumberFormat(locale);
+  // Redondeadas: las cifras por día de compra llevan decimales (una compra sin fecha suma 1/7 a cada día de su semana).
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
   const { shown, bind } = useTip();
   const max = Math.max(1, ...rows.map(r => Math.max(r.value ?? 0, compare ? r.previous ?? 0 : 0)));

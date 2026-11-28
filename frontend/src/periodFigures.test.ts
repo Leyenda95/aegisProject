@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AMOUNT_FIELDS, type DatePeriod, type History, type PurchaseDates } from './api.ts';
-import { bucketDays, chartStep, dateFigures, datesForCategory, mondayIndex, perBucket, quantileLevels, sharedFigures, weekdayUnits } from './periodFigures.ts';
+import { bucketDays, calendarMax, calendarSeries, chartStep, dateFigures, datesForCategory, mondayIndex, perBucket, quantileLevels, sharedFigures, weekdayUnits } from './periodFigures.ts';
 
 const DAY = 86_400_000;
 
@@ -188,5 +188,31 @@ describe('unidades por día de la semana', () => {
   it('el día 0 (1-1-1970) fue jueves y la semana empieza en lunes', () => {
     // Jueves 0, viernes 1, sábado 2, domingo 3, lunes 4, martes 5, miércoles 6, jueves 7.
     expect(weekdayUnits(0, [1, 2, 3, 4, 5, 6, 7, 8])).toEqual([5, 6, 7, 1 + 8, 2, 3, 4]);
+  });
+});
+
+describe('calendarSeries', () => {
+  const period = (firstDay: number, daily: number[]): DatePeriod => ({ firstDay, lastDay: firstDay + daily.length - 1, units: {}, total: '0', daily });
+  const dates = (previous: DatePeriod, current: DatePeriod): PurchaseDates => ({ today: current.lastDay, previous, current });
+
+  it('sin serie larga cubre solo los dos periodos', () => {
+    const s = calendarSeries(dates(period(10, [1, 2]), period(12, [3, 4])), null);
+    expect(s).toEqual({ first: 10, values: [1, 2, 3, 4] });
+  });
+
+  it('los días anteriores salen del periodo previo y, si no, de la serie larga', () => {
+    const long = dates(period(0, [9, 9, 9, 9, 9, 9]), period(6, [8, 8, 8, 8, 8, 8]));
+    const s = calendarSeries(dates(period(10, [1, 2]), period(12, [3, 4])), long);
+    expect(s.first).toBe(0);
+    expect(s.values).toEqual([9, 9, 9, 9, 9, 9, 8, 8, 8, 8, 1, 2, 3, 4]);
+  });
+
+  it('el periodo actual manda sobre la serie larga y lo que falta es null', () => {
+    const long = dates(period(10, [7]), period(11, [7, 7]));
+    const s = calendarSeries(dates(period(12, [1]), period(13, [2])), long);
+    expect(s.values).toEqual([7, 7, 1, 2]);
+    const gap = calendarSeries(dates(period(1, [1]), period(3, [2])), dates(period(0, [5]), period(5, [5])));
+    expect(gap.values.slice(0, 4)).toEqual([5, 1, null, 2]);
+    expect(calendarMax({ first: 0, values: [null, 3, 1] })).toBe(3);
   });
 });

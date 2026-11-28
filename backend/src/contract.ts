@@ -105,8 +105,8 @@ let unitsByDayLayoutChecked = false;
  * Todas las entradas de unitsByDay (clave día * 32 + subcategoría, y
  * unidades) de un estado del contrato. Lee el mapa entero: crece una entrada
  * por día y subcategoría con compras fechadas, unas 9.000 por año como mucho
- * con las 25 subcategorías. Quien llama filtra los días que le sirven (ver
- * dayUnitsFrom en series.ts).
+ * con las 25 subcategorías. history.ts lo lee tras cada transacción con
+ * señales con fecha y se queda con lo que sumó (ver datedDelta en series.ts).
  */
 export function unitsByDayEntries(data: ChargedState): [bigint, bigint][] {
   // Los objetos de WebAssembly que se crean aquí se liberan al acabar (ver
@@ -191,11 +191,11 @@ export function getAdminKey(): Uint8Array {
 }
 
 /**
- * Las tiendas de demo que gestiona el backend, cinco comercios de barrio:
+ * Las tiendas de demo que gestiona el backend, diez comercios de barrio:
  * `a` es la de la caja (Galerías Robles) y las demás publican ofertas para
  * llegar a clientes nuevos (los nombres los pone la web).
  */
-export const STORE_IDS = ['a', 'b', 'c', 'd', 'e'] as const;
+export const STORE_IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] as const;
 export type StoreId = (typeof STORE_IDS)[number];
 
 export function isStoreId(value: unknown): value is StoreId {
@@ -216,6 +216,11 @@ const STORE_KEY_FILES: Record<StoreId, string> = {
   c: `.store-key-c-${NETWORK}`,
   d: `.store-key-d-${NETWORK}`,
   e: `.store-key-e-${NETWORK}`,
+  f: `.store-key-f-${NETWORK}`,
+  g: `.store-key-g-${NETWORK}`,
+  h: `.store-key-h-${NETWORK}`,
+  i: `.store-key-i-${NETWORK}`,
+  j: `.store-key-j-${NETWORK}`,
 };
 
 export function getStoreKey(id: StoreId): Uint8Array {
@@ -467,7 +472,16 @@ async function proveBatch(
   states: PublicStatesRead,
   calls: readonly BatchCall[],
 ): Promise<string> {
-  const batch = await unprovenBatch(providers, contractAddress, states, calls);
+  return proveUnprovenBatch(providers, states, calls, await unprovenBatch(providers, contractAddress, states, calls));
+}
+
+/** Prueba un lote ya construido con unprovenBatch a partir de `calls`, avisando si no cabe en el tiempo de validación. */
+async function proveUnprovenBatch(
+  providers: AegisProviders,
+  states: PublicStatesRead,
+  calls: readonly BatchCall[],
+  batch: UnprovenTransaction,
+): Promise<string> {
   if (!fitsDismissTime(batch, states)) {
     // No se corta aquí: con el pago de la comisión puede caber (ver fitsDismissTime).
     console.warn(
@@ -643,12 +657,21 @@ export function unregisteredStores(l: Ledger): StoreId[] {
  * 59,6). La parte de seed que cuenta ahí es barata (4,4 ms y 6,9 KB), y con
  * ella la transacción cabe con margen (60,5 ms de 66,8) pague como pague la
  * wallet. Ver fitsDismissTime y batch.test.ts.
+ *
+ * Con el contrato ya cargado no hay seed que añadir, y ni dos altas solas
+ * caben. Para eso están las `offers` (las de muestra que falten): se añaden
+ * detrás de las altas, una a una, solo hasta que la transacción cabe (con
+ * cinco altas bastan dos). Son baratas de validar para lo que ocupan, y una
+ * oferta de una tienda que se da de alta en el mismo lote vale, porque el
+ * lote ejecuta sus llamadas en orden. Devuelve también cuántas ofertas
+ * lleva (las primeras de la lista).
  */
 export async function buildRegisterStoresTx(
   providers: AegisProviders,
   contractAddress: ContractAddress,
   seed: SeedData | null = null,
-): Promise<string | null> {
+  offers: readonly SetupOffer[] = [],
+): Promise<{ tx: string; offers: number } | null> {
   if (MOCK_CHAIN) {
     for (const store of STORE_IDS) mockRegistered.add(store);
     return null;
@@ -656,15 +679,32 @@ export async function buildRegisterStoresTx(
   // Una sola lectura: de ella sale qué falta y sobre ella se construye.
   const states = await readPublicStates(providers, contractAddress);
   const l = decodeAegisState(states.contractState);
-  const calls = unregisteredStores(l).map((store): BatchCall => ({
+  const registrations = unregisteredStores(l).map((store): BatchCall => ({
     circuitId: 'registerStore', actingAs: { as: 'admin', secretKey: getAdminKey() }, args: [getStorePublicKey(store)],
   }));
-  if (calls.length === 0) return null;
+  if (registrations.length === 0) return null;
   // seed, la última (ver buildSetupDataTx).
-  if (seed && l.isSeeded === 0n) {
-    calls.push({ circuitId: 'seed', actingAs: { as: 'admin', secretKey: getAdminKey() }, args: seedArgs(seed) });
+  const tail: BatchCall[] = seed && l.isSeeded === 0n
+    ? [{ circuitId: 'seed', actingAs: { as: 'admin', secretKey: getAdminKey() }, args: seedArgs(seed) }]
+    : [];
+  const fillers = offers.map(campaignCall);
+  let batch = await unprovenBatch(providers, contractAddress, states, [...registrations, ...tail]);
+  let used = 0;
+  while (!fitsDismissTime(batch, states) && used < fillers.length) {
+    used += 1;
+    batch = await unprovenBatch(providers, contractAddress, states, [...registrations, ...fillers.slice(0, used), ...tail]);
   }
-  return proveBatch(providers, contractAddress, states, calls);
+  const calls = [...registrations, ...fillers.slice(0, used), ...tail];
+  return { tx: await proveUnprovenBatch(providers, states, calls, batch), offers: used };
+}
+
+/** La llamada createCampaign de una oferta de muestra, probada con el secreto de su tienda. */
+function campaignCall(offer: SetupOffer): BatchCall {
+  return {
+    circuitId: 'createCampaign',
+    actingAs: { as: 'store', secretKey: getStoreKey(offer.store), receipt: null },
+    args: [offer.condition, offer.reward, offer.discount, offer.expiry],
+  };
 }
 
 /**
@@ -747,11 +787,7 @@ export async function buildSetupDataTx(
   offers: readonly SetupOffer[],
 ): Promise<string | null> {
   const states = await readPublicStates(providers, contractAddress);
-  const calls = offers.map((offer): BatchCall => ({
-    circuitId: 'createCampaign',
-    actingAs: { as: 'store', secretKey: getStoreKey(offer.store), receipt: null },
-    args: [offer.condition, offer.reward, offer.discount, offer.expiry],
-  }));
+  const calls = offers.map(campaignCall);
   if (decodeAegisState(states.contractState).isSeeded === 0n) {
     calls.push({ circuitId: 'seed', actingAs: { as: 'admin', secretKey: getAdminKey() }, args: seedArgs(seed) });
   }

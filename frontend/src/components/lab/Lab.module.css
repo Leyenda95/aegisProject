@@ -1,7 +1,7 @@
 /* Laboratorio de inteligencia de mercado (components/lab): las piezas que
    comparten todas sus pestañas, como en docs/maqueta-laboratorio.html.
    Colores solo de los tokens de index.css; los de datos (--series-*,
-   --seq-*, --div-*) son los nuevos de la rejilla de datos. */
+   --seq-*) son los nuevos de la rejilla de datos. */
 
 .lab {
   display: flex;
@@ -852,16 +852,15 @@
 }
 
 .mapDelta {
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  opacity: 0.9;
 }
 
-.dv0 { color: var(--div-ink-0); background: var(--div-0); }
-.dv1 { color: var(--div-ink-1); background: var(--div-1); }
-.dv2 { color: var(--div-ink-2); background: var(--div-2); }
-.dv3 { color: var(--div-ink-3); background: var(--div-3); }
-.dv4 { color: var(--div-ink-4); background: var(--div-4); }
+/* El fondo de la celda va en style (--cat-<categoría>); la variación se tiñe de verde o rojo. */
+.catFill { color: var(--cat-ink); }
+.deltaUp { color: var(--map-up); }
+.deltaDown { color: var(--map-down); }
 
 .scale {
   display: flex;
@@ -1024,11 +1023,9 @@
   display: block;
 }
 
-.calDay {
-  font-family: var(--font-body);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
+/* Fuera del periodo: difuminado como en la maqueta (sus datos se ven); sin datos, un gris tenue en vez de blanco. */
+.calOut {
+  opacity: 0.45;
 }
 
 /* «Cuándo se compra»: los días de la semana a un lado y el calendario al otro; en móvil, uno debajo del otro. */

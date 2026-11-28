@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CATEGORIES, SUBCATEGORIES, type History } from './api.ts';
 import {
-  comparable, counterChange, movers, sectorRows, sortSectors, subcategoryField,
+  changeMark, comparable, counterChange, movers, sectorRows, sortSectors, subcategoryField,
   type CategoryRow, type SectorRow,
 } from './sectors.ts';
 
@@ -150,5 +150,24 @@ describe('movers', () => {
   it('sin periodo comparable queda vacío', () => {
     expect(movers(sectorRows(period(NOW)), 'up')).toEqual([]);
     expect(movers(sectorRows(period(NOW)), 'down')).toEqual([]);
+  });
+});
+
+describe('marca de variación (changeMark)', () => {
+  it('sin marca si es desconocida, no finita o casi nula', () => {
+    expect(changeMark(null)).toBeNull();
+    expect(changeMark(NaN)).toBeNull();
+    expect(changeMark(0)).toBeNull();
+    expect(changeMark(0.019)).toBeNull();
+    expect(changeMark(-0.019)).toBeNull();
+  });
+  it('dirección en los dos sentidos, desde el umbral', () => {
+    expect(changeMark(0.02)).toBe('up');
+    expect(changeMark(0.099)).toBe('up');
+    expect(changeMark(0.1)).toBe('up');
+    expect(changeMark(0.249)).toBe('up');
+    expect(changeMark(0.25)).toBe('up');
+    expect(changeMark(-0.02)).toBe('down');
+    expect(changeMark(-0.3)).toBe('down');
   });
 });

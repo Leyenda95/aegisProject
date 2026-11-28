@@ -1,8 +1,8 @@
 // Compras por periodo de tiempo. El contrato solo guarda contadores
 // acumulados, pero cada transacción que lo toca queda en la cadena con su
-// fecha y el estado en que dejó el contrato. Así que las compras de un
-// periodo son la resta entre los contadores al final y al principio de ese
-// periodo, sin tocar el contrato ni guardar nada en disco.
+// fecha y el estado en que dejó el contrato. Así que lo que hizo cada una es
+// la resta entre sus contadores y los de la anterior, sin tocar el contrato;
+// series.ts lo lleva a su día de compra (ver addContribution).
 //
 // El indexer no tiene ninguna consulta que liste ese historial (contractAction
 // con un bloque concreto solo responde si hubo una transacción justo en ese
@@ -28,13 +28,13 @@ import { ledger } from '../../contract/managed/aegis/contract/index.js';
 import { ledgerCounts, unitsByDayEntries, type AegisState, type LedgerCounts } from './contract.js';
 import { legacyContract, type NetworkConfig } from './config.js';
 import {
-  COUNTER_FIELDS, DAY_MS, HOUR_MS, RANGE_DAYS,
-  buildHistory, campaignPublishedAt, compactSnapshots, dayUnitsFrom, deltaCounts, fromCounts, parseSnapshots, periodGrid, purchaseDates, purchaseDayOf, purchaseDayStart,
-  recentChanges, seededAfter, serializeSnapshots, toCounts, ZERO_COUNTERS,
-  type Change, type Counts, type DayUnits, type History, type PurchaseDates, type Snapshot, type TimeRange,
+  BAND_COUNTERS, COUNTER_FIELDS, DAY_MS, HOUR_MS, RANGE_DAYS,
+  buildHistory, campaignPublishedAt, compactSnapshots, laterThan, datedDelta, dayMapOf, deltaCounts, fromCounts, mergeTables, ownDayTables, parseSnapshots,
+  periodDays, purchaseDates, purchaseDayStart, recentChanges, seededAfter, serializeSnapshots, toCounts, ZERO_COUNTERS,
+  type Change, type Counts, type DatedUnits, type DayTable, type History, type HistorySource, type Published, type PurchaseDates, type Snapshot, type TimeRange,
 } from './series.js';
 import { MIN_SIGNALS, crossTable, mergeRecords, parseRecordsFile, serializeRecords, signalRecordOf, type CrossQuery, type CrossTable, type SignalRecord } from './crosses.js';
-import { addDayUnits, addLedgerCounts, isSeedChange, mergeRecent, mergeSnapshots, overLegacy, type LegacyData } from './legacy.js';
+import { addLedgerCounts, isSeedChange, recordContribution, mergeRecent, mergeSnapshots, overLegacy, type LegacyData } from './legacy.js';
 import { legacyData, legacyLoaded, startLegacy } from './legacyChain.js';
 
 export { COUNTER_FIELDS };
@@ -73,12 +73,15 @@ let caughtUp: Promise<void> | null = null;
 // último snapshot es el estado actual del contrato (ver latestCounters).
 let isCaughtUp = false;
 let trackedAddress: string | null = null;
-// Estado (en hex) de la última transacción procesada, para leer de él las
-// unidades por día de compra solo cuando se piden (ver currentDayUnits).
+// Estado (en hex) de la última transacción procesada, para leer de él los
+// recuentos del ledger solo cuando se piden (ver currentLedgerCounts).
 let lastStateHex: string | null = null;
-// days null: ese estado no se pudo leer. Se recuerda también, para no volver
+// counts null: ese estado no se pudo leer. Se recuerda también, para no volver
 // a deshacerlo (ni a avisar en el log) con cada GET /history.
-let dayUnitsCache: { stateHex: string; today: number; days: DayUnits | null; counts: LedgerCounts | null } | null = null;
+let ledgerCountsCache: { stateHex: string; counts: LedgerCounts | null } | null = null;
+// unitsByDay tras la última transacción procesada (clave día * 32 +
+// subcategoría): lo que suma cada una es la diferencia (ver Snapshot.dated).
+let lastDayMap = new Map<bigint, bigint>();
 // La lectura en curso del estado actual al indexer (ver ensureLastState).
 let lastStateFetch: Promise<void> | null = null;
 let disposeClient: (() => void) | null = null;
@@ -115,6 +118,38 @@ function servedSnapshots(base: LegacyData | null): readonly Snapshot[] {
     mergedSnapshots = { own: snapshots, length: snapshots.length, base, merged: mergeSnapshots(base.snapshots, snapshots) };
   }
   return mergedSnapshots.merged;
+}
+
+// Lo comprado por día de compra (ver series.ts): el del contrato propio sale
+// de sus instantáneas, y se rehace solo cuando cambian; lo que se sirve
+// junta el propio con la base.
+let ownTables: { own: Snapshot[]; length: number; tables: { table: DayTable; demo: DayTable; log: Published[] } } | null = null;
+let servedTables: { own: { table: DayTable; demo: DayTable; log: Published[] }; base: LegacyData | null; source: HistorySource } | null = null;
+
+/**
+ * Lo que se cuenta por día de compra: con base, la base más lo propio sin sus
+ * cargas de demo (la base las sustituye); sin ella, lo propio con las cargas,
+ * que se dicen aparte (History.demo). Lo publicado después de un instante
+ * (para comparar periodos a igual madurez) sale de las mismas aportaciones.
+ */
+function servedSource(base: LegacyData | null): HistorySource {
+  if (ownTables?.own !== snapshots || ownTables.length !== snapshots.length) {
+    ownTables = { own: snapshots, length: snapshots.length, tables: ownDayTables(snapshots) };
+  }
+  const own = ownTables.tables;
+  if (servedTables?.own !== own || servedTables.base !== base) {
+    const since = servedSnapshots(base)[0]?.timestamp ?? null;
+    const ownLog = base ? own.log.filter((p) => !p.contribution.seed) : own.log;
+    const ownAfter = (time: number) => laterThan(ownLog, time).map((p) => p.contribution);
+    const source: HistorySource = base
+      ? {
+        table: mergeTables(base.table, own.table), demo: null, since,
+        publishedAfter: (time) => [...laterThan(base.records, time).map(recordContribution), ...ownAfter(time)],
+      }
+      : { table: mergeTables(own.table, own.demo), demo: own.demo, since, publishedAfter: ownAfter };
+    servedTables = { own, base, source };
+  }
+  return servedTables.source;
 }
 
 /** Las señales que se cruzan: las de la base y las propias, por orden de tiempo. */
@@ -171,10 +206,17 @@ let catalogMark = '';
 // null si no se sabe: cada señal usa exactamente uno (ver signalRecordOf).
 let lastUsedReceipts: bigint | null = null;
 
-/** Lo que se lee de un estado: contadores, la marca del catálogo y los recibos usados. */
-type LedgerRead = { counters: AegisState; catalog: string; usedReceipts: bigint };
+/**
+ * Lo que se lee de un estado: contadores, la marca del catálogo, los recibos
+ * usados y, si se pidió, las entradas de unitsByDay (null si no se pudieron leer).
+ */
+type LedgerRead = { counters: AegisState; catalog: string; usedReceipts: bigint; days?: [bigint, bigint][] | null };
 
-function readLedger(stateHex: string): LedgerRead {
+/**
+ * `wantDays`: si, a la vista de los contadores, hace falta leer también
+ * unitsByDay (es leer el mapa entero, así que solo cuando ha cambiado).
+ */
+function readLedger(stateHex: string, wantDays?: (counters: AegisState) => boolean): LedgerRead {
   const toFree: unknown[] = [];
   try {
     const contractState = ContractState.deserialize(new Uint8Array(Buffer.from(stateHex, 'hex')));
@@ -187,7 +229,17 @@ function readLedger(stateHex: string): LedgerRead {
     const catalog = [
       l.campaignCount, l.coupons.size(), l.redeemedCoupons.size(), l.reviewed.size(), l.registeredStores.firstFree(),
     ].join(':');
-    return { counters: counters as AegisState, catalog, usedReceipts: l.usedReceipts.size() };
+    const read: LedgerRead = { counters: counters as AegisState, catalog, usedReceipts: l.usedReceipts.size() };
+    if (wantDays?.(read.counters)) {
+      try {
+        read.days = unitsByDayEntries(data);
+      } catch (err) {
+        // Un contrato recompilado con otro orden de campos: esas unidades cuentan como sin fecha.
+        console.error('[history] cannot read unitsByDay:', err instanceof Error ? err.message : err);
+        read.days = null;
+      }
+    }
+    return read;
   } finally {
     // free() existe en tiempo de ejecución (lo genera wasm-bindgen), pero no
     // aparece en los tipos del paquete.
@@ -595,6 +647,8 @@ export function trackContractHistory(
   saveTimer = null;
   trackedAddress = contractAddress;
   snapshots = loadSnapshots(contractAddress);
+  // unitsByDay tal como quedó tras la última guardada: lo suman todas desde el despliegue.
+  lastDayMap = dayMapOf(snapshots);
   ({ records, coveredTo } = loadRecords(contractAddress));
   newRecords = [];
   snapshotsDirty = false;
@@ -606,12 +660,14 @@ export function trackContractHistory(
   stopBackfill = null;
   lastStateHex = null;
   catalogMark = '';
-  dayUnitsCache = null;
+  ledgerCountsCache = null;
   lastStateFetch = null;
   seen = new Set();
   isCaughtUp = false;
   mergedSnapshots = null;
   mergedRecords = null;
+  ownTables = null;
+  servedTables = null;
   // La base se lee una vez por proceso, por detrás (ver legacyChain.ts).
   const legacyAddress = legacyContract();
   if (legacyAddress && legacyAddress !== contractAddress) startLegacy(indexer, legacyAddress, onLegacyUpdate);
@@ -632,8 +688,16 @@ export function trackContractHistory(
     const processPending = (): Snapshot | null => {
       if (!pending) return null;
       const { state, transaction: { block } } = pending;
-      const read = readLedger(state);
+      // unitsByDay solo cambia si hay alguna señal con fecha, y cada una sube
+      // un día de la semana (buys*): sin eso no hace falta leerlo.
+      const before = snapshots.at(-1)?.state ?? ZERO_COUNTERS;
+      const read = readLedger(state, (after) => BAND_COUNTERS.some((f) => f.startsWith('buys') && after[f] > before[f]));
       const counters = read.counters;
+      let dated: DatedUnits | undefined;
+      if (read.days) {
+        dated = datedDelta(lastDayMap, read.days);
+        lastDayMap = new Map(read.days);
+      }
       catalogMark = read.catalog;
       lastStateHex = state;
       // Si se sabe qué hizo esta transacción sola (la anterior es la justo
@@ -658,7 +722,9 @@ export function trackContractHistory(
         state: counters,
         seeded: seededAfter(snapshots.at(-1), counters),
         exact: !dropped,
+        receipts: read.usedReceipts,
       };
+      if (dated?.length) snapshot.dated = dated;
       snapshots.push(snapshot);
       snapshotsDirty = true;
       pending = null;
@@ -799,40 +865,28 @@ export function latestCounters(contractAddress: string): AegisState | null {
 }
 
 /**
- * Unidades por día de compra del estado actual (unitsByDay), con los días
- * que se sirven (ver dayUnitsFrom). No hace falta historial: el mapa ya es
- * acumulado y va por día de compra, así que basta el último estado. Se lee
- * solo cuando cambia el estado o el día, no con cada transacción: deshacer
- * el estado entero para cada una frenaría la carga del historial.
+ * Recuentos del ledger del estado actual (señales publicadas, cupones...).
+ * Se leen solo cuando cambia el estado, no con cada transacción: deshacer el
+ * estado entero para cada una frenaría la carga del historial.
  */
-function currentDayUnits(now: number): { days: DayUnits | null; counts: LedgerCounts | null } {
-  if (!lastStateHex) return { days: null, counts: null };
-  const today = purchaseDayOf(now);
-  if (dayUnitsCache?.stateHex === lastStateHex && (dayUnitsCache.today === today || !dayUnitsCache.days)) return dayUnitsCache;
+function currentLedgerCounts(): LedgerCounts | null {
+  if (!lastStateHex) return null;
+  if (ledgerCountsCache?.stateHex === lastStateHex) return ledgerCountsCache.counts;
   const toFree: unknown[] = [];
+  let counts: LedgerCounts | null = null;
   try {
     const contractState = ContractState.deserialize(new Uint8Array(Buffer.from(lastStateHex, 'hex')));
     toFree.push(contractState);
     const data = contractState.data;
     toFree.push(data);
-    // Los recuentos (señales publicadas, cupones...) salen del mismo estado ya deshecho.
-    let counts: LedgerCounts | null = null;
-    try {
-      counts = ledgerCounts(ledger(data));
-    } catch (err) {
-      console.error('[history] cannot read the ledger counts:', err instanceof Error ? err.message : err);
-    }
-    const days = dayUnitsFrom(unitsByDayEntries(data), today);
-    dayUnitsCache = { stateHex: lastStateHex, today, days, counts };
-    return dayUnitsCache;
+    counts = ledgerCounts(ledger(data));
   } catch (err) {
-    // Un contrato recompilado con otro orden de campos: mejor sin fechas que sin historial.
-    console.error('[history] cannot read unitsByDay:', err instanceof Error ? err.message : err);
-    dayUnitsCache = { stateHex: lastStateHex, today, days: null, counts: null };
-    return dayUnitsCache;
+    console.error('[history] cannot read the ledger counts:', err instanceof Error ? err.message : err);
   } finally {
     for (const o of toFree) (o as { free?: () => void }).free?.();
   }
+  ledgerCountsCache = { stateHex: lastStateHex, counts };
+  return counts;
 }
 
 export type PeriodStates = {
@@ -847,8 +901,8 @@ export type PeriodStates = {
    */
   previous: AegisState | null;
   /**
-   * Unidades por fecha de compra en el periodo y en el anterior, solo de
-   * quien compartió la fecha; null si no se pudieron leer.
+   * Unidades por día de compra en el periodo y en el anterior (las mismas
+   * cifras que `current`, ver purchaseDates).
    */
   dates: PurchaseDates | null;
 };
@@ -913,14 +967,14 @@ export async function readHistory(
   if (!await waitForHistory(indexer, contractAddress, waitMs)) return null;
   await ensureLastState(indexer.indexer, contractAddress);
   const now = Date.now();
-  const { days, counts } = currentDayUnits(now);
+  const counts = currentLedgerCounts();
   const legacy = legacyFor(contractAddress);
   const base = legacy === 'loading' ? null : legacy;
-  // Con base, sus unidades por día de compra y sus señales y recibos sellados se suman a los propios.
-  const servedDays = base ? addDayUnits(days, base.days) : days;
+  // Con base, lo suyo por día de compra y sus señales y recibos sellados se suman a lo propio.
+  const source = servedSource(base);
   return {
-    ...buildHistory(servedSnapshots(base), range, now),
-    dates: servedDays ? purchaseDates(servedDays, range, now) : null,
+    ...buildHistory(source, range, now),
+    dates: purchaseDates(source, range, now),
     ledger: base && counts ? addLedgerCounts(counts, base) : counts,
   };
 }
@@ -939,14 +993,15 @@ export async function readCrosses(
   if (!await waitForHistory(indexer, contractAddress, waitMs)) return null;
   flushRecords();
   const now = Date.now();
-  // El mismo principio que los contadores del periodo (ver periodGrid),
-  // llevado al principio de su día de compra (UTC+1, como las fechas de
-  // compra): así una señal no entra ni sale del periodo en un instante
-  // exacto que permita aislarla comparando respuestas.
+  // El primer día de compra del periodo, el mismo que las cifras de
+  // /history (ver periodDays), desde su principio (UTC+1): así una señal no
+  // entra ni sale del periodo en un instante exacto que permita aislarla
+  // comparando respuestas. Aquí cada señal entra por la hora en que se
+  // publicó (ver crosses.ts).
   const legacy = legacyFor(contractAddress);
   const base = legacy === 'loading' ? null : legacy;
   const since = servedSnapshots(base)[0]?.timestamp ?? null;
-  const fromOf = (range: TimeRange) => purchaseDayStart(purchaseDayOf(periodGrid(since, range, now).from));
+  const fromOf = (range: TimeRange) => purchaseDayStart(periodDays(since, range, now).firstDay);
   // Los periodos más cortos también se sirven: se tienen en cuenta para que
   // restando dos periodos no se vean las señales de entre sus principios.
   const shorter = (Object.keys(RANGE_DAYS) as TimeRange[]).filter(r => RANGE_DAYS[r] < RANGE_DAYS[query.range]).map(fromOf);

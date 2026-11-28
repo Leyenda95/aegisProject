@@ -182,7 +182,7 @@ export default function BuilderView({ lang, lab, data: labData }: { lang: Lang; 
   }
 
   // --- Resultado de «Comparar en el tiempo» ---
-  // En el tramo de la serie: horas con una semana, seis horas con un mes y días con más (ver chartStep).
+  // En el tramo de la serie: un día de compra (ver chartStep).
   const bucketMs = data ? chartStep(data) : DAY_MS;
   const timeSeries = mode === 'time' && data?.counters
     ? series.map((field, i) => {
@@ -331,7 +331,8 @@ function ResultTable({ lang, name, unitLabel, metric, rows, compare, previousLab
   lang: Lang; name: string; unitLabel: string; metric: 'units' | 'signals'; rows: readonly BarRow[]; compare: boolean; previousLabel?: string;
 }) {
   const t = T[lang];
-  const number = new Intl.NumberFormat(t.locale);
+  // Redondeadas: las cifras por día de compra llevan decimales (una compra sin fecha suma 1/7 a cada día de su semana).
+  const number = new Intl.NumberFormat(t.locale, { maximumFractionDigits: 0 });
   const percent = new Intl.NumberFormat(t.locale, { style: 'percent', maximumFractionDigits: 1 });
   const total = visibleTotal(rows);
   return (

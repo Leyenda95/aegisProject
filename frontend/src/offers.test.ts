@@ -6,12 +6,13 @@ import {
   averageStars, clauseParts, conditionClauses, conditionFromForm, describeCondition, describeReward, describeRewardShort, EMPTY_OFFER_FORM, latestSignalSubcategory, offerFormFromMarket,
   offerDraftFromProposal, offerStatus, purchasedAfterFor, rewardFromForm, sortOffers, trendingSubcategories,
   storeName,
-  subcategoryName, type OfferForm,
+  subcategoryName, monthWindow, weekWindow, type OfferForm,
 } from './offers.ts';
 
 const FOOTWEAR = SUBCATEGORY_INDEX.indexOf('footwear');
 const SHOE = SIZE_SCALES.indexOf('shoe');
 const APPAREL = SIZE_SCALES.indexOf('apparel');
+const HOUR = 3_600_000;
 
 describe('una condición, en palabras', () => {
   it('sin requisitos, vale cualquier compra verificada', () => {
@@ -26,9 +27,9 @@ describe('una condición, en palabras', () => {
       minAmount: '5000',
       purchasedAfter: String(Date.UTC(2026, 7, 14, 12)),
       store: STORE_RULES.indexOf('other'),
-    }, 'es');
+    }, 'es', Date.UTC(2025, 10, 28));
     expect(clauses).toEqual([
-      'Compraste Calzado (Deportes)',
+      'Compraste calzado (deportes)',
       'Color: azul',
       'Talla de calzado entre 41 y 43',
       expect.stringMatching(/^Gastaste 50,00\s€ o más$/),
@@ -38,14 +39,69 @@ describe('una condición, en palabras', () => {
   });
 
   it('la talla de ropa se dice con su letra, y un rango de una sola talla no es un rango', () => {
-    expect(describeCondition({ size: { scale: APPAREL, min: 2, max: 4 } }, 'es')).toEqual(['Talla entre S y L']);
-    expect(describeCondition({ size: { scale: APPAREL, min: 3, max: 3 } }, 'es')).toEqual(['Talla M']);
-    expect(describeCondition({ size: { scale: SHOE, min: 42, max: 42 } }, 'en')).toEqual(['Shoe size 42']);
+    expect(describeCondition({ size: { scale: APPAREL, min: 2, max: 4 } }, 'es')[0]).toBe('Talla entre S y L');
+    expect(describeCondition({ size: { scale: APPAREL, min: 3, max: 3 } }, 'es')[0]).toBe('Talla M');
+    expect(describeCondition({ size: { scale: SHOE, min: 42, max: 42 } }, 'en')[0]).toBe('Shoe size 42');
   });
 
   it('"en esta tienda" y "en cualquier tienda" no son lo mismo', () => {
     expect(describeCondition({ store: STORE_RULES.indexOf('same') }, 'es')).toEqual(['Comprado en esta tienda']);
     expect(describeCondition({ store: STORE_RULES.indexOf('any') }, 'es')).toEqual(['Una compra verificada, la que sea']);
+  });
+
+  it('con algún requisito, "en cualquier tienda" se dice, con regla o sin ella', () => {
+    const any = STORE_RULES.indexOf('any');
+    expect(describeCondition({ subcategory: FOOTWEAR, store: any }, 'es')[1]).toBe('Comprado en cualquier tienda');
+    expect(describeCondition({ color: 2 }, 'en')).toEqual(['Colour: white', 'Bought at any store']);
+  });
+
+  it('lo comprado, sin la categoría, salvo si otra subcategoría se llama igual', () => {
+    const tops = SUBCATEGORY_INDEX.indexOf('tops');
+    expect(describeCondition({ subcategory: tops }, 'es')[0]).toBe('Compraste camisetas');
+    expect(describeCondition({ subcategory: tops }, 'en')[0]).toBe('You bought tops');
+    expect(describeCondition({ subcategory: SUBCATEGORY_INDEX.indexOf('shoes') }, 'es')[0]).toBe('Compraste calzado (moda)');
+    expect(describeCondition({ subcategory: FOOTWEAR }, 'en')[0]).toBe('You bought footwear');
+  });
+
+  describe('la fecha de la compra', () => {
+    // Sábado 28-11-2026 a mediodía en España; el lunes de esa semana es el 23.
+    const NOW = Date.UTC(2026, 10, 28, 11);
+    const since = (purchasedAfter: string | number, lang: 'es' | 'en' = 'es', now = NOW) =>
+      describeCondition({ purchasedAfter: String(purchasedAfter) }, lang, now)[0];
+
+    it('desde el día 1 del mes a las 00:00 (UTC+1) es «este mes»', () => {
+      expect(monthWindow(NOW)).toEqual({ purchasedAfter: String(Date.UTC(2026, 10, 1) - HOUR), expiry: String(Date.UTC(2026, 11, 1) - HOUR - 1) });
+      expect(since(monthWindow(NOW).purchasedAfter)).toBe('Comprado este mes');
+      expect(since(monthWindow(NOW).purchasedAfter, 'en')).toBe('Bought this month');
+    });
+
+    it('desde el lunes a las 00:00 (UTC+1) es «esta semana», y caduca el domingo a las 23:59:59', () => {
+      expect(weekWindow(NOW)).toEqual({ purchasedAfter: String(Date.UTC(2026, 10, 23) - HOUR), expiry: String(Date.UTC(2026, 10, 30) - HOUR - 1) });
+      expect(since(weekWindow(NOW).purchasedAfter)).toBe('Comprado esta semana');
+      expect(since(weekWindow(NOW).purchasedAfter, 'en')).toBe('Bought this week');
+    });
+
+    it('el domingo sigue siendo la misma semana y el lunes empieza otra', () => {
+      const sunday = Date.UTC(2026, 10, 29, 22, 30);
+      expect(weekWindow(sunday)).toEqual(weekWindow(NOW));
+      const monday = Date.UTC(2026, 10, 29, 23, 30);
+      expect(weekWindow(monday).purchasedAfter).toBe(String(Date.UTC(2026, 10, 30) - HOUR));
+    });
+
+    it('el último día del mes a las 23:30 en España sigue siendo ese mes', () => {
+      expect(monthWindow(Date.UTC(2026, 10, 30, 22, 30))).toEqual(monthWindow(NOW));
+      expect(monthWindow(Date.UTC(2026, 10, 30, 23, 30)).purchasedAfter).toBe(String(Date.UTC(2026, 11, 1) - HOUR));
+    });
+
+    it('la ventana de otro mes u otra semana ya no es «este mes» ni «esta semana»: se dice la fecha', () => {
+      const lastMonth = monthWindow(Date.UTC(2026, 9, 15)).purchasedAfter;
+      expect(since(lastMonth)).toMatch(/^Comprado desde el \d+ de (septiembre|octubre)$/);
+    });
+
+    it('la fecha lleva el año solo si no es el de ahora', () => {
+      expect(since(Date.UTC(2026, 7, 14, 12))).toBe('Comprado desde el 14 de agosto');
+      expect(since(Date.UTC(2025, 7, 14, 12))).toBe('Comprado desde el 14 de agosto de 2025');
+    });
   });
 
   it('el calzado de moda y el de deporte no se confunden', () => {
@@ -296,20 +352,24 @@ describe('los requisitos de una condición, uno a uno (clauseParts y conditionCl
   });
 
   it('solo salen los requisitos que la condición pide', () => {
-    expect(clauseParts({ color: 3, minAmount: '100' }).map(p => p.kind)).toEqual(['color', 'amount']);
+    expect(clauseParts({ color: 3, minAmount: '100' }).map(p => p.kind)).toEqual(['color', 'amount', 'store']);
   });
 
   it('una subcategoría en la posición 0 sigue siendo un requisito', () => {
-    expect(clauseParts({ subcategory: 0 })).toEqual([{ kind: 'subcategory', condition: { subcategory: 0 } }]);
+    expect(clauseParts({ subcategory: 0 })[0]).toEqual({ kind: 'subcategory', condition: { subcategory: 0 } });
   });
 
   it('sin requisitos, uno solo de tipo any con la condición vacía', () => {
     expect(clauseParts({})).toEqual([{ kind: 'any', condition: {} }]);
   });
 
-  it('"en cualquier tienda" no genera requisito', () => {
-    expect(clauseParts({ store: STORE_RULES.indexOf('any') })).toEqual([{ kind: 'any', condition: {} }]);
-    expect(clauseParts({ subcategory: FOOTWEAR, store: STORE_RULES.indexOf('any') }).map(p => p.kind)).toEqual(['subcategory']);
+  it('"en cualquier tienda" solo no es un requisito; con otros, sale el último', () => {
+    const any = STORE_RULES.indexOf('any');
+    expect(clauseParts({ store: any })).toEqual([{ kind: 'any', condition: {} }]);
+    expect(clauseParts({ subcategory: FOOTWEAR, store: any })).toEqual([
+      { kind: 'subcategory', condition: { subcategory: FOOTWEAR } }, { kind: 'store', condition: { store: any } },
+    ]);
+    expect(clauseParts({ subcategory: FOOTWEAR }).map(p => p.kind)).toEqual(['subcategory', 'store']);
   });
 
   it('"en esta tienda" sí lo genera', () => {
@@ -319,7 +379,7 @@ describe('los requisitos de una condición, uno a uno (clauseParts y conditionCl
   it('conditionClauses añade la frase a cada requisito, con el mismo tipo y condición', () => {
     const clauses = conditionClauses(full, 'es');
     expect(clauses.map(({ kind, condition }) => ({ kind, condition }))).toEqual(clauseParts(full));
-    expect(clauses[0].text).toBe('Compraste Calzado (Deportes)');
+    expect(clauses[0].text).toBe('Compraste calzado (deportes)');
     expect(clauses[1].text).toBe('Color: azul');
     expect(clauses[5].text).toBe('Comprado en otra tienda');
   });

@@ -62,22 +62,23 @@ describe('qué requisitos cumple la mejor línea (clauseChecks)', () => {
   const withLines = (nonce: string, lines: ReceiptJSON['lines']): ReceiptJSON =>
     ({ store: STORE_A, timestamp: '1700000000000', nonce: nonce.repeat(32), lines });
 
+  // Sin regla de tienda, el último requisito es «en cualquier tienda»: lo cumple cualquier compra.
   const condition = { subcategory: FOOTWEAR, size: size41to43 };
   const wide = { subcategory: FOOTWEAR, color: BLUE, size: size41to43 };
 
   it('una compra que lo cumple todo marca todos los requisitos', () => {
-    expect(clauseChecks([withLines('01', [line({})])], campaign(STORE_B, condition), parts(condition))).toEqual([true, true]);
+    expect(clauseChecks([withLines('01', [line({})])], campaign(STORE_B, condition), parts(condition))).toEqual([true, true, true]);
   });
 
   it('si falla un requisito, solo ese sale sin marcar', () => {
     const offer = campaign(STORE_B, condition);
-    expect(clauseChecks([withLines('01', [line({ size: 38 })])], offer, parts(condition))).toEqual([true, false]);
-    expect(clauseChecks([withLines('01', [line({ subcategory: TOPS })])], offer, parts(condition))).toEqual([false, true]);
+    expect(clauseChecks([withLines('01', [line({ size: 38 })])], offer, parts(condition))).toEqual([true, false, true]);
+    expect(clauseChecks([withLines('01', [line({ subcategory: TOPS })])], offer, parts(condition))).toEqual([false, true, true]);
   });
 
   it('las marcas van en el orden de los requisitos', () => {
     expect(clauseChecks([withLines('01', [line({ color: BLUE, size: 38 })])], campaign(STORE_B, wide), parts(wide)))
-      .toEqual([true, true, false]);
+      .toEqual([true, true, false, true]);
   });
 
   it('dos líneas que cumplen cosas distintas no se mezclan: gana la que más cumple', () => {
@@ -85,24 +86,24 @@ describe('qué requisitos cumple la mejor línea (clauseChecks)', () => {
     // A cumple calzado y azul (2 de 3), B solo la talla (1 de 3): sumadas serían las tres
     const a = line({ color: BLUE, size: 38 });
     const b = line({ subcategory: TOPS, color: 0, size: 42 });
-    expect(clauseChecks([withLines('01', [b, a])], offer, parts(wide))).toEqual([true, true, false]);
-    expect(clauseChecks([withLines('01', [a, b])], offer, parts(wide))).toEqual([true, true, false]);
+    expect(clauseChecks([withLines('01', [b, a])], offer, parts(wide))).toEqual([true, true, false, true]);
+    expect(clauseChecks([withLines('01', [a, b])], offer, parts(wide))).toEqual([true, true, false, true]);
   });
 
   it('las líneas de compras distintas tampoco se mezclan', () => {
     const first = withLines('01', [line({ color: BLUE, size: 38 })]);
     const second = withLines('02', [line({ subcategory: TOPS, size: 42 })]);
-    expect(clauseChecks([first, second], campaign(STORE_B, wide), parts(wide))).toEqual([true, true, false]);
+    expect(clauseChecks([first, second], campaign(STORE_B, wide), parts(wide))).toEqual([true, true, false, true]);
   });
 
   it('con una línea que lo cumple todo, gana aunque venga después', () => {
     const partial = withLines('01', [line({ size: 38 })]);
     const perfect = withLines('02', [line({})]);
-    expect(clauseChecks([partial, perfect], campaign(STORE_B, condition), parts(condition))).toEqual([true, true]);
+    expect(clauseChecks([partial, perfect], campaign(STORE_B, condition), parts(condition))).toEqual([true, true, true]);
   });
 
   it('sin compras, ningún requisito se cumple (con la longitud de los requisitos)', () => {
-    expect(clauseChecks([], campaign(STORE_B, condition), parts(condition))).toEqual([false, false]);
+    expect(clauseChecks([], campaign(STORE_B, condition), parts(condition))).toEqual([false, false, false]);
     expect(clauseChecks([], campaign(STORE_B, {}), parts({}))).toEqual([false]);
   });
 

@@ -339,7 +339,7 @@ async function handleRequest(
       return json(res, 200, { tx });
     }
 
-    // Las tiendas de demo (a y b) con lo que el contrato sabe de cada una:
+    // Las tiendas de demo con lo que el contrato sabe de cada una:
     // si está dada de alta, cuántas reseñas tiene y cuántas estrellas suman.
     if (method === 'GET' && url === '/stores') {
       return json(res, 200, { stores: await readStores(ctx.providers, ctx.contractAddress) });
@@ -370,13 +370,14 @@ async function handleRequest(
     // transacción (una sola firma en la wallet). `tx` es null si ya están
     // todas: qué tiendas faltan lo dice el contrato. Si el cuerpo trae
     // `seed` y el contrato aún no tiene contadores, van en esa misma
-    // transacción (el porqué, en buildRegisterStoresTx).
+    // transacción; si no, las primeras de `offers` que hagan falta para que
+    // quepa, y `offers` dice cuántas (el porqué, en buildRegisterStoresTx).
     if (method === 'POST' && url === '/register-stores') {
       if (rejectWithoutSetupToken(req, res)) return;
       if (!ctx.contractAddress && !MOCK_CHAIN) return json(res, 400, { error: NOT_DEPLOYED });
-      const { seed } = parseRegisterStoresRequest(await parseBody(req));
-      const tx = await buildRegisterStoresTx(ctx.providers, ctx.contractAddress as ContractAddress, seed);
-      return json(res, 200, { tx });
+      const { seed, offers } = parseRegisterStoresRequest(await parseBody(req));
+      const built = await buildRegisterStoresTx(ctx.providers, ctx.contractAddress as ContractAddress, seed, offers);
+      return json(res, 200, { tx: built?.tx ?? null, offers: built?.offers ?? 0 });
     }
 
     // La tienda "vende" y sella el compromiso del recibo on-chain. Igual
@@ -523,7 +524,7 @@ async function handleRequest(
     // Una tienda de demo publica una oferta: la condición que debe cumplir
     // una compra y el descuento. Como al sellar, el backend prueba con la
     // clave de la tienda y envía la wallet conectada o el patrocinio.
-    // Las tiendas c, d y e solo las usa /setup: piden el token de
+    // Las tiendas de la c a la j solo las usa /setup: piden el token de
     // configuración. Con a y b publica cualquiera, con un límite por IP si
     // está configurado (que no se aplica a quien trae el token, /setup
     // también publica con ellas).

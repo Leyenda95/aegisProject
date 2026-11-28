@@ -79,6 +79,13 @@ const PAIRS = [
   ['--danger', '--surface', 4.5],
   ['--info', '--surface', 4.5],
   ['--accent-strong', '--accent-wash', 4.5],
+  // Los nombres del mapa del mercado sobre el color de su categoría.
+  ...['electronics', 'fashion', 'food', 'sports', 'home', 'other'].flatMap(c => [
+    ['--cat-ink', `--cat-${c}`, 4.5],
+    // La variación (sube / baja) dentro de la celda de su categoría.
+    ['--map-up', `--cat-${c}`, 4.5],
+    ['--map-down', `--cat-${c}`, 4.5],
+  ]),
 ];
 
 const looks = ['base', ...new Set(blocks.flatMap(b => [...b.selector.matchAll(/data-look="(\w+)"/g)].map(m => m[1])))];

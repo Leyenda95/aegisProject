@@ -77,10 +77,9 @@ export function dateFigures(data: History): DateFigures | null {
 }
 
 /**
- * Tramo de las gráficas grandes por tramo: el de los puntos de la serie del
- * backend (History.step: una hora con una semana, seis con un mes y un día
- * con tres meses y un año, cada señal en su hora). Con un backend que no lo
- * dice, la separación entre sus dos primeros puntos.
+ * Tramo de las gráficas grandes: el de los puntos de la serie del backend
+ * (History.step: siempre un día de compra). Con un backend que no lo dice,
+ * la separación entre sus dos primeros puntos.
  */
 export function chartStep(data: Pick<History, 'current' | 'step'>): number {
   if (data.step && data.step > 0) return data.step;
@@ -167,4 +166,30 @@ export function weekdayUnits(firstDay: number, daily: readonly number[]): number
   const out = [0, 0, 0, 0, 0, 0, 0];
   daily.forEach((v, i) => { out[mondayIndex(firstDay + i)] += v; });
   return out;
+}
+
+/** Unidades por día de compra para el calendario: de `first` a `dates.today`, null donde no hay dato. */
+export type CalendarSeries = { first: number; values: (number | null)[] };
+
+/**
+ * Une las series que hay para pintar el calendario entero: los días del periodo
+ * actual salen de `dates`; los demás, de su periodo anterior si lo cubre y, si
+ * no, de la serie larga (`background`, por ejemplo la de 365 días). Sin dato,
+ * null. Sin serie larga, solo lo que cubren los dos periodos de `dates`.
+ */
+export function calendarSeries(dates: PurchaseDates, background: PurchaseDates | null): CalendarSeries {
+  const today = dates.current.lastDay;
+  const first = Math.min(dates.previous.firstDay, background ? background.previous.firstDay : Infinity);
+  const from = (p: DatePeriod, day: number): number | null => (day >= p.firstDay && day <= p.lastDay ? p.daily[day - p.firstDay] ?? null : null);
+  const values: (number | null)[] = [];
+  for (let day = first; day <= today; day++) {
+    const own = day >= dates.current.firstDay ? from(dates.current, day) : from(dates.previous, day);
+    values.push(own ?? (day >= dates.current.firstDay || !background ? null : from(background.current, day) ?? from(background.previous, day)));
+  }
+  return { first, values };
+}
+
+/** El máximo de los días con dato, para la leyenda (los mismos valores que dan los niveles). */
+export function calendarMax(series: CalendarSeries): number {
+  return Math.max(0, ...series.values.map(v => v ?? 0));
 }

@@ -1,8 +1,8 @@
 // Lógica pura de las gráficas del laboratorio que dependen del periodo
-// elegido: la rejilla del calendario de fechas de compra y las marcas del
-// eje de tiempo. Sin React: los componentes solo pintan lo que sale de aquí.
+// elegido: las marcas del eje de tiempo y el trazo de las líneas. Sin React:
+// los componentes solo pintan lo que sale de aquí.
 import type { TimeRange } from './api.ts';
-import { mondayIndex, quantileLevels } from './periodFigures.ts';
+import { mondayIndex } from './periodFigures.ts';
 
 const DAY_MS = 86_400_000;
 // Las fechas de compra se cuentan en hora fija UTC+1 (ver contract/signal.ts).
@@ -11,105 +11,6 @@ const PURCHASE_OFFSET_MS = 3_600_000;
 /** Día de compra (días desde el 1-1-1970 en UTC+1) de un instante. */
 export function purchaseDayOf(time: number): number {
   return Math.floor((time + PURCHASE_OFFSET_MS) / DAY_MS);
-}
-
-// --- Calendario de fechas de compra ---
-
-export type CalendarCell = {
-  /** Día de compra. */
-  day: number;
-  value: number;
-  /** Nivel de color, de 0 (nada) a 5. */
-  level: number;
-  col: number;
-  row: number;
-};
-
-export type CalendarLayout = {
-  /**
-   * `strip`: una sola fila con los días del periodo en orden, cada uno con
-   * su día de la semana y su fecha; para una semana. `month`: siete columnas (de lunes a domingo) y una fila por semana, como
-   * un calendario de pared, con el número del día en cada celda; para
-   * periodos de hasta un mes. `weeks`: una columna por semana y una fila por
-   * día de la semana; para periodos largos.
-   */
-  kind: 'strip' | 'month' | 'weeks';
-  cols: number;
-  rows: number;
-  /** Lado de cada celda, en píxeles. */
-  cell: number;
-  gap: number;
-  cells: CalendarCell[];
-  /** El valor más alto de lo que se ve, para la leyenda de la escala. */
-  max: number;
-};
-
-/** Hueco de la izquierda (letras de los días) y de arriba (meses o días) de la rejilla `weeks`. */
-export const CAL_LEFT = 20;
-export const CAL_TOP = 16;
-const STRIP_MAX_CELL = 64;
-const MONTH_MAX_CELL = 44;
-const MONTH_MIN_CELL = 18;
-const WEEKS_MAX_CELL = 28;
-const WEEKS_MIN_CELL = 10;
-const GAP = 2;
-// Hasta este número de días se pinta como un mes de calendario.
-const MONTH_DAYS = 31;
-
-/**
- * La rejilla del calendario para los días del periodo (`firstDay` y una
- * cifra por día en `daily`) en `width` píxeles. Solo salen los días del
- * periodo, con celdas tan grandes como quepan: una semana es una fila de
- * siete, un mes sus cinco o seis semanas y tres meses o un año, una columna
- * por semana. Si un año no cabe, se quedan las semanas más recientes. El
- * nivel de color se calcula sobre lo que se ve.
- */
-export function calendarLayout(firstDay: number, daily: readonly number[], width: number): CalendarLayout {
-  if (daily.length <= 7) {
-    const levels = quantileLevels(daily);
-    const cols = Math.max(1, daily.length);
-    return {
-      kind: 'strip', cols, rows: daily.length === 0 ? 0 : 1, gap: GAP,
-      cell: clamp(Math.floor((width - (cols - 1) * GAP) / cols), MONTH_MIN_CELL, STRIP_MAX_CELL),
-      cells: daily.map((value, i) => ({ day: firstDay + i, value, level: levels[i] ?? 0, col: i, row: 0 })),
-      max: Math.max(0, ...daily),
-    };
-  }
-  const lastDay = firstDay + daily.length - 1;
-  const start = firstDay - mondayIndex(firstDay);
-  const totalWeeks = daily.length === 0 ? 0 : Math.floor((lastDay - start) / 7) + 1;
-  const month = daily.length <= MONTH_DAYS;
-  let cols: number;
-  let rows: number;
-  let cell: number;
-  let from = firstDay;
-  if (month) {
-    cols = 7;
-    rows = totalWeeks;
-    cell = clamp(Math.floor((width - 6 * GAP) / 7), MONTH_MIN_CELL, MONTH_MAX_CELL);
-  } else {
-    rows = 7;
-    const room = Math.max(0, width - CAL_LEFT);
-    const fit = Math.max(1, Math.floor(room / (WEEKS_MIN_CELL + GAP)));
-    cols = Math.min(totalWeeks, fit);
-    // Las semanas que no caben se quitan por el principio.
-    from = Math.max(firstDay, start + (totalWeeks - cols) * 7);
-    cell = clamp(Math.floor(room / Math.max(1, cols)) - GAP, WEEKS_MIN_CELL, WEEKS_MAX_CELL);
-  }
-  const shown = daily.slice(from - firstDay);
-  const levels = quantileLevels(shown);
-  const gridStart = month ? start : from - mondayIndex(from);
-  const cells = shown.map((value, i): CalendarCell => {
-    const day = from + i;
-    const week = Math.floor((day - gridStart) / 7);
-    const weekday = mondayIndex(day);
-    return { day, value, level: levels[i] ?? 0, col: month ? weekday : week, row: month ? week : weekday };
-  });
-  return { kind: month ? 'month' : 'weeks', cols, rows, cell, gap: GAP, cells, max: Math.max(0, ...shown) };
-}
-
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, v));
 }
 
 // --- Eje de tiempo ---
@@ -134,7 +35,7 @@ function unitKey(range: TimeRange, day: number): number {
  * Qué puntos de una serie (instantes en orden) llevan fecha en el eje: el
  * primero de cada tramo (ver unitKey), y el primero de la serie solo si
  * empieza justo un tramo. Si no caben `maxTicks`, se queda uno de cada
- * tantos. Vale igual para puntos por hora, por día o por semana.
+ * tantos. Vale igual para puntos por día o por semana.
  */
 export function timeTicks(times: readonly number[], range: TimeRange, maxTicks: number): number[] {
   const out: number[] = [];
@@ -162,27 +63,178 @@ export function tickDate(time: number): number {
   return purchaseDayOf(time) * DAY_MS;
 }
 
-const HOUR_MS = 3_600_000;
-
 /**
- * Cómo se escribe el momento de un punto en el cuadro de valores y en la
- * tabla, según el tramo de la serie: con la hora si es de menos de un día
- * («lun 24, 14:00» por horas; con el mes si va de seis en seis horas) y si
- * no, día de la semana, día y mes. Se escribe con pointDate.
+ * Cómo se escribe el día de un punto en el cuadro de valores y en la tabla:
+ * día de la semana, día y mes (las series van por día de compra, sin hora).
+ * Se escribe con pointDate.
  */
-export function pointFormat(stepMs: number): Intl.DateTimeFormatOptions {
-  if (stepMs < DAY_MS) {
-    return {
-      weekday: 'short', day: 'numeric', ...(stepMs > HOUR_MS ? { month: 'short' as const } : {}),
-      hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC',
-    };
-  }
-  return { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' };
-}
+export const POINT_FORMAT: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' };
 
-/** El instante con el que se escribe un punto (ver pointFormat): su hora en UTC+1, como los días de compra. */
+/** El instante con el que se escribe un punto (ver POINT_FORMAT): su hora en UTC+1, como los días de compra. */
 export function pointDate(time: number): number {
   return time + PURCHASE_OFFSET_MS;
+}
+
+// --- Media móvil ---
+
+/** Ventana de la media móvil: 7 días, como el plazo para publicar una compra. */
+export const MOVING_WINDOW_MS = 7 * DAY_MS;
+
+/**
+ * Si la media móvil tiene sentido en el periodo: solo con cuatro semanas por
+ * días. Con una semana (siete puntos) sería un solo valor, y con tres meses o
+ * un año los puntos ya son semanas (ver chartMode).
+ */
+export function movingAverageFits(range: TimeRange): boolean {
+  return range === '30d';
+}
+
+/**
+ * Media móvil hacia atrás de una serie por tramos ([instante, valor]): cada
+ * punto pasa a ser la media de los puntos de la ventana que acaba en él
+ * (instantes en (t - windowMs, t]). Conserva los instantes, así que el eje no
+ * cambia, y sigue siendo un valor por tramo, no una suma de la ventana. Al
+ * principio, donde la ventana no se llena, promedia los puntos que haya.
+ */
+export function movingAverage(points: readonly [number, number][], windowMs: number): [number, number][] {
+  let from = 0;
+  let sum = 0;
+  return points.map(([time, value], i): [number, number] => {
+    sum += value;
+    while (points[from][0] <= time - windowMs) sum -= points[from++][1];
+    return [time, sum / (i - from + 1)];
+  });
+}
+
+// --- Puntos por semana ---
+
+/**
+ * Cómo pinta sus puntos la gráfica de actividad: por día de compra con una
+ * semana o cuatro (o en media móvil con cuatro, si se pide), y por semanas
+ * con tres meses o un año, que día a día serían demasiados puntos.
+ */
+export type ChartMode = 'day' | 'average' | 'week';
+
+export function chartMode(range: TimeRange, smooth: boolean): ChartMode {
+  if (range === '90d' || range === '365d') return 'week';
+  return smooth && movingAverageFits(range) ? 'average' : 'day';
+}
+
+/**
+ * Suma una serie por días ([instante, valor], un punto por día de compra)
+ * de 7 en 7 empezando por el final, así que la última semana acaba hoy (los
+ * periodos son de semanas enteras: cada semana se compara con la misma del
+ * periodo anterior). Cada punto lleva el instante de su primer día; si la
+ * serie no es de semanas enteras (un contrato reciente), la primera se queda
+ * corta.
+ */
+export function weeklyPoints(days: readonly [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  for (let end = days.length; end > 0; end -= 7) {
+    const start = Math.max(0, end - 7);
+    let sum = 0;
+    for (let i = start; i < end; i++) sum += days[i][1];
+    out.unshift([days[start][0], sum]);
+  }
+  return out;
+}
+
+/** Los puntos que pinta la gráfica de actividad a partir de los de cada día (ver chartMode). */
+export function activityPoints(days: readonly [number, number][], mode: ChartMode): [number, number][] {
+  if (mode === 'week') return weeklyPoints(days);
+  if (mode === 'average') return movingAverage(days, MOVING_WINDOW_MS);
+  return [...days];
+}
+
+// --- Previsión del siguiente paso ---
+
+/**
+ * Días de compra aún abiertos: hoy y los 6 anteriores. Una compra sin fecha
+ * suma 1/7 a cada uno de los 7 días que acaban en el de su publicación, así
+ * que un día puede seguir subiendo hasta que han pasado 7. La previsión no
+ * los usa: solo las semanas cerradas, anteriores a ellos.
+ */
+export const OPEN_DAYS = 7;
+/** Semanas cerradas (anteriores a los días abiertos) que dan lo normal de cada día de la semana. */
+export const FORECAST_WEEKS = 4;
+/** De ellas, las más recientes, que dicen si el nivel va subiendo o bajando. */
+export const TREND_WEEKS = 2;
+// El ajuste por tendencia no baja de la mitad: un par de semanas flojas no hunden la previsión. Hacia
+// arriba no hace falta límite: con 2 semanas de 4 no puede pasar del doble.
+const TREND_MIN = 0.5;
+
+/**
+ * Las semanas cerradas de una serie por días cuyo último valor es hoy: las
+ * FORECAST_WEEKS (o las que haya) justo antes de los OPEN_DAYS abiertos.
+ * Da dónde acaban, cuántas son y la tendencia: la media semanal de las
+ * TREND_WEEKS más recientes entre la de todas (1 si todas suman cero), como
+ * poco TREND_MIN. null si no hay ni una.
+ */
+function closedWeeks(values: readonly number[]): { end: number; weeks: number; weekMean: number; trend: number } | null {
+  const end = values.length - Math.min(OPEN_DAYS, values.length);
+  const weeks = Math.min(FORECAST_WEEKS, Math.floor(end / 7));
+  if (weeks === 0) return null;
+  // Suma de cada semana cerrada, de la más reciente (0) hacia atrás.
+  const weekSums = Array.from({ length: weeks }, (_, w) => {
+    let sum = 0;
+    for (let i = end - 7 * (w + 1); i < end - 7 * w; i++) sum += values[i];
+    return sum;
+  });
+  const mean = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const weekMean = mean(weekSums);
+  const recent = mean(weekSums.slice(0, Math.min(TREND_WEEKS, weeks)));
+  return { end, weeks, weekMean, trend: weekMean > 0 ? Math.max(TREND_MIN, recent / weekMean) : 1 };
+}
+
+/**
+ * Lo previsto para mañana en una serie por días cuyo último valor es hoy:
+ *
+ *   mañana = media del mismo día de la semana en las semanas cerradas × tendencia
+ *
+ * (ver closedWeeks). Ese día de la semana cayó 7 días antes de mañana en un
+ * día aún abierto, así que se toma 14, 21... días antes. null si no hay ni
+ * una semana cerrada.
+ */
+export function nextDayForecast(values: readonly number[]): number | null {
+  const closed = closedWeeks(values);
+  if (!closed) return null;
+  const tomorrow = values.length;
+  let sum = 0;
+  for (let m = 1; m <= closed.weeks; m++) sum += values[tomorrow - 7 * (m + 1)];
+  return (sum / closed.weeks) * closed.trend;
+}
+
+/**
+ * Lo previsto para la semana que empieza mañana: la suma de lo previsto para
+ * cada uno de sus 7 días, que es la media semanal de las semanas cerradas ×
+ * tendencia. null si no hay ni una semana cerrada.
+ */
+export function nextWeekForecast(values: readonly number[]): number | null {
+  const closed = closedWeeks(values);
+  return closed && closed.weekMean * closed.trend;
+}
+
+/**
+ * El punto previsto de la gráfica de actividad, un paso más allá del último
+ * de activityPoints(days, mode): mañana por días y en media móvil, la
+ * semana que empieza mañana por semanas (la última acaba hoy). Su instante
+ * es el del último día más uno en los tres casos.
+ *
+ * `history` es la serie con la que se prevé, que acaba el mismo día que
+ * `days` y puede ser más larga (con una semana, `days` no llega a tener
+ * semanas cerradas). En media móvil, el valor es la media de los 7 días que
+ * acaban mañana con mañana ya previsto, la misma cuenta que la de los demás
+ * puntos, así la línea sigue sin saltos (los días abiertos aún pueden subir,
+ * igual que en los puntos de hoy). null si no hay con qué prever.
+ */
+export function chartForecast(days: readonly [number, number][], mode: ChartMode, history: readonly [number, number][] = days): [number, number] | null {
+  if (days.length === 0) return null;
+  const values = history.map(([, v]) => v);
+  const value = mode === 'week' ? nextWeekForecast(values) : nextDayForecast(values);
+  if (value === null) return null;
+  const time = days[days.length - 1][0] + DAY_MS;
+  if (mode === 'average') return movingAverage([...days, [time, value]], MOVING_WINDOW_MS)[days.length];
+  return [time, value];
 }
 
 // --- Curva suavizada ---

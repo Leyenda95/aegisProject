@@ -5,7 +5,7 @@ import { RequestError } from '../../backendError.ts';
 import { cx } from '../../cx.ts';
 import { T } from '../../i18n.ts';
 import type { LabState } from '../../lab.ts';
-import { datesForCategory, weekdayUnits } from '../../periodFigures.ts';
+import { calendarMax, calendarSeries, datesForCategory, weekdayUnits } from '../../periodFigures.ts';
 import { counterChange } from '../../sectors.ts';
 import BarList, { type BarRow } from './BarList.tsx';
 import CalendarHeat from './CalendarHeat.tsx';
@@ -50,7 +50,8 @@ function Block({ lang, title, trust, extra, fields, wide = false, children }: {
  */
 export default function BuyersView({ lang, lab, data: labData }: { lang: Lang; lab: LabState; data: LabData }) {
   const t = T[lang];
-  const number = new Intl.NumberFormat(t.locale);
+  // Redondeadas: las cifras por día de compra llevan decimales (una compra sin fecha suma 1/7 a cada día de su semana).
+  const number = new Intl.NumberFormat(t.locale, { maximumFractionDigits: 0 });
   const { data, stale } = labData;
   if (!data) return <section className={styles.card}><p className={styles.empty}>{t.marketLoading}</p></section>;
   const categoryField = lab.category ? CATEGORY_STATE_KEY[lab.category] : null;
@@ -65,10 +66,13 @@ export default function BuyersView({ lang, lab, data: labData }: { lang: Lang; l
       previousLabel={t.marketPreviousName[lab.range]}
     />
   );
-  // Con una categoría elegida, las fechas de compra son solo las suyas
-  // (unitsByDay va por subcategoría): el día de la semana sale de ellas, en
-  // unidades y exacto en cadena. Sin categoría, el contador buys* (señales).
+  // Con una categoría elegida, las fechas de compra son solo las suyas (van
+  // por subcategoría): el día de la semana sale de ellas, en unidades. Sin
+  // categoría, el contador buys* (señales). En los dos, por día de compra:
+  // lo que no compartió la fecha, repartido por la semana en que se publicó.
   const dates = data.dates && lab.category ? datesForCategory(data.dates, lab.category) : data.dates ?? null;
+  const longDates = labData.long?.dates ?? null;
+  const background = longDates && lab.category ? datesForCategory(longDates, lab.category) : longDates;
   const total = dates ? dates.current.daily.reduce((a, b) => a + b, 0) : 0;
   const before = dates ? dates.previous.daily.reduce((a, b) => a + b, 0) : 0;
   const datesChange = before > 0 ? (total - before) / before : null;
@@ -101,7 +105,12 @@ export default function BuyersView({ lang, lab, data: labData }: { lang: Lang; l
                 <b>{number.format(total)}</b> {t.marketCurrentName[lab.range]}
                 {lab.compare && datesChange !== null && <> · <Change change={datesChange} locale={t.locale} /> {t.marketVsPrevious[lab.range]}</>}
               </div>
-              <CalendarHeat lang={lang} period={dates.current} stale={stale} />
+              <CalendarHeat lang={lang} dates={dates} background={background} stale={stale} />
+              <div className={styles.scale} aria-hidden="true">
+                <span>0</span>
+                {[1, 2, 3, 5, 6].map(k => <i key={k} style={{ background: `var(--seq-${k})` }} />)}
+                <span>{number.format(calendarMax(calendarSeries(dates, background)))}</span>
+              </div>
             </div>
           )}
         </div>

@@ -68,16 +68,18 @@
   --seq-ink-lo: #182531;
   --seq-ink-hi: #FFFFFF;
   --seq-ink-3: #182531;
-  --div-0: #C4573A;
-  --div-1: #E9B8A8;
-  --div-2: #E1E6EB;
-  --div-3: #A9C3DE;
-  --div-4: #2F6FA8;
-  --div-ink-0: #FFFFFF;
-  --div-ink-1: #182531;
-  --div-ink-2: #182531;
-  --div-ink-3: #182531;
-  --div-ink-4: #FFFFFF;
+  /* Un color por categoría en el mapa del mercado sin comparar: tonos
+     claros con texto oscuro (en oscuro, al revés). */
+  --cat-electronics: #AFC6E3;
+  --cat-fashion: #E7B9CF;
+  --cat-food: #BFDDB0;
+  --cat-sports: #F2CB9B;
+  --cat-home: #CDBFE6;
+  --cat-other: #D6DCE2;
+  --cat-ink: #182531;
+  /* Variación dentro de una celda del mapa: sube y baja, legibles sobre cada --cat-*. */
+  --map-up: #0B5A3A;
+  --map-down: #8A1212;
 
   /* Papel del ticket impreso: igual en los dos temas, como un papel real.
      Blanco frío con la tinta del logo y un lavado pizarra, como la portada. */
@@ -174,16 +176,15 @@
   --seq-ink-lo: #E6ECF2;
   --seq-ink-hi: #0B1018;
   --seq-ink-3: #E6ECF2;
-  --div-0: #D0694D;
-  --div-1: #7A4636;
-  --div-2: #24303C;
-  --div-3: #33557D;
-  --div-4: #6C9BD6;
-  --div-ink-0: #0B1018;
-  --div-ink-1: #E6ECF2;
-  --div-ink-2: #E6ECF2;
-  --div-ink-3: #E6ECF2;
-  --div-ink-4: #0B1018;
+  --cat-electronics: #2F4E73;
+  --cat-fashion: #6A3A55;
+  --cat-food: #34583A;
+  --cat-sports: #6E4A24;
+  --cat-home: #4A3D6B;
+  --cat-other: #34404C;
+  --cat-ink: #E6ECF2;
+  --map-up: #8FF2C6;
+  --map-down: #FFB8B8;
   --shadow-accent: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 

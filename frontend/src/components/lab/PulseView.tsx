@@ -5,7 +5,7 @@ import { cx } from '../../cx.ts';
 import { T } from '../../i18n.ts';
 import type { LabState } from '../../lab.ts';
 import { bucketDays, chartStep, perBucket } from '../../periodFigures.ts';
-import { pointDate, pointFormat } from '../../labCharts.ts';
+import { POINT_FORMAT, activityPoints, chartForecast, chartMode, movingAverageFits, pointDate } from '../../labCharts.ts';
 import { counterChange, movers, sectorRows } from '../../sectors.ts';
 import TrendChart from '../TrendChart.tsx';
 import InsightsReport from '../InsightsReport.tsx';
@@ -20,7 +20,6 @@ import styles from './Lab.module.css';
 
 const DAY_MS = 86_400_000;
 
-type Mode = 'step' | 'cumulative';
 type View = 'chart' | 'table';
 
 /**
@@ -54,13 +53,16 @@ function Tile({ label, value, foot, info }: { label: string; value: ReactNode; f
 
 /**
  * Pulso: las cifras en vivo, la curva del periodo frente al anterior (por
- * día o acumulada, como gráfica o como tabla), las últimas señales, lo que
- * más sube y baja y el informe del agente.
+ * día de compra, en media móvil de 7 días o por semanas, con la previsión del
+ * día o la semana siguiente, como gráfica o como tabla), las
+ * últimas señales, lo que más sube y baja y el informe del agente.
  */
 export default function PulseView({ lang, lab, data: labData }: { lang: Lang; lab: LabState; data: LabData }) {
   const t = T[lang];
   const number = new Intl.NumberFormat(t.locale);
-  const [mode, setMode] = useState<Mode>('step');
+  // Las cifras de cada día llevan decimales (una compra sin fecha suma 1/7 a cada día de su semana).
+  const rounded = new Intl.NumberFormat(t.locale, { maximumFractionDigits: 0 });
+  const [smooth, setSmooth] = useState(false);
   const [view, setView] = useState<View>('chart');
   const { data, stale, campaigns, campaignsLoaded } = labData;
   const navigate = useNavigate();
@@ -73,13 +75,28 @@ export default function PulseView({ lang, lab, data: labData }: { lang: Lang; la
   const units = data ? Number(data.totals.current[field] ?? 0) : 0;
   const change = lab.compare ? counterChange(data, field) : null;
   const series = data ? counterSeries(data, field) : null;
-  // La gráfica grande va en el tramo de la serie (horas, seis horas o días);
-  // las minigráficas, por días o semanas, que a su tamaño no caben más.
+  // La gráfica grande va por día de compra (el tramo de la serie) con una
+  // semana o cuatro, y por semanas que acaban hoy con tres meses o un año
+  // (ver chartMode); las minigráficas, por días o semanas, que a su tamaño
+  // no caben más.
   const step = data ? chartStep(data) : DAY_MS;
   const bucketMs = bucketDays(lab.range) * DAY_MS;
-  const shown = series && (mode === 'step'
-    ? { current: perBucket(series.current, step), previous: series.previous && perBucket(series.previous, step) }
-    : series);
+  // Con la media móvil, cada día pasa a ser la media de los 7 que acaban en
+  // él. Solo se ofrece con cuatro semanas (ver movingAverageFits).
+  const canSmooth = movingAverageFits(lab.range);
+  const mode = chartMode(lab.range, smooth);
+  const currentDays = series ? perBucket(series.current, step) : null;
+  // Con una semana no hay semanas cerradas con las que prever: se prevé con
+  // los días de cuatro semanas, que acaban también hoy. Solo para la previsión.
+  const month = lab.range === '7d' ? labData.short['30d'] : data;
+  const monthSeries = month ? counterSeries(month, field) : null;
+  const historyDays = month && monthSeries ? perBucket(monthSeries.current, chartStep(month)) : null;
+  const shown = series && currentDays && {
+    current: activityPoints(currentDays, mode),
+    previous: series.previous && activityPoints(perBucket(series.previous, step), mode),
+    // El paso siguiente (mañana o la semana que empieza mañana): solo en la gráfica, nunca en las cifras ni en la variación.
+    forecast: historyDays ? chartForecast(currentDays, mode, historyDays) : null,
+  };
   const previous = lab.compare ? shown?.previous ?? null : null;
   const sparkValues = series ? perBucket(series.current, bucketMs).map(([, v]) => v) : [];
 
@@ -90,7 +107,7 @@ export default function PulseView({ lang, lab, data: labData }: { lang: Lang; la
   const rows = data ? sectorRows(data) : [];
   const rising = lab.compare ? movers(rows, 'up', 5, lab.category) : [];
   const falling = lab.compare ? movers(rows, 'down', 5, lab.category) : [];
-  const dateFormat = new Intl.DateTimeFormat(t.locale, pointFormat(step));
+  const dateFormat = new Intl.DateTimeFormat(t.locale, POINT_FORMAT);
 
   return (
     <>
@@ -119,10 +136,12 @@ export default function PulseView({ lang, lab, data: labData }: { lang: Lang; la
           <div className={styles.cardHead}>
             <h2 className={styles.cardTitle}>{t.lab.stats.units}<Info kind="units" lang={lang} /></h2>
             <div className={styles.tools}>
-              <div className={styles.seg} role="group">
-                <button type="button" aria-pressed={mode === 'step'} onClick={() => setMode('step')}>{t.lab.perDay}</button>
-                <button type="button" aria-pressed={mode === 'cumulative'} onClick={() => setMode('cumulative')}>{t.lab.cumulative}</button>
-              </div>
+              {canSmooth && (
+                <div className={styles.seg} role="group">
+                  <button type="button" aria-pressed={mode !== 'average'} onClick={() => setSmooth(false)}>{t.lab.perDay}</button>
+                  <button type="button" aria-pressed={mode === 'average'} onClick={() => setSmooth(true)}>{t.lab.movingAverage}</button>
+                </div>
+              )}
               <div className={styles.seg} role="group">
                 <button type="button" aria-pressed={view === 'chart'} onClick={() => setView('chart')}>{t.lab.chart}</button>
                 <button type="button" aria-pressed={view === 'table'} onClick={() => setView('table')}>{t.lab.table}</button>
@@ -140,7 +159,7 @@ export default function PulseView({ lang, lab, data: labData }: { lang: Lang; la
                 {Number(data.demo?.current ?? 0) > 0 && <div className={styles.heroNote}>{t.marketDemoIncluded(number.format(Number(data.demo.current)))}</div>}
               </div>
               {shown && shown.current.length > 1 && (view === 'chart' ? (
-                <TrendChart current={shown.current} previous={previous} range={lab.range} lang={lang} stale={stale} />
+                <TrendChart current={shown.current} previous={previous} forecast={shown.forecast} weekly={mode === 'week'} range={lab.range} lang={lang} stale={stale} />
               ) : (
                 <div className={cx(styles.tableWrap, styles.tableScroll)}>
                   <table className={styles.table}>
@@ -149,16 +168,26 @@ export default function PulseView({ lang, lab, data: labData }: { lang: Lang; la
                         <th scope="col">{t.marketTableDate}</th>
                         <th scope="col">{t.marketCurrentName[lab.range]}</th>
                         {previous && <th scope="col">{t.marketPreviousName[lab.range]}</th>}
+                        {shown.forecast && <th scope="col">{t.marketForecast}</th>}
                       </tr>
                     </thead>
                     <tbody>
                       {shown.current.map(([time, value], i) => (
                         <tr key={time}>
                           <td>{dateFormat.format(pointDate(time))}</td>
-                          <td>{number.format(value)}</td>
-                          {previous && <td>{number.format(previous[i]?.[1] ?? 0)}</td>}
+                          <td>{rounded.format(value)}</td>
+                          {previous && <td>{rounded.format(previous[i]?.[1] ?? 0)}</td>}
+                          {shown.forecast && <td />}
                         </tr>
                       ))}
+                      {shown.forecast && (
+                        <tr>
+                          <td>{dateFormat.format(pointDate(shown.forecast[0]))}</td>
+                          <td />
+                          {previous && <td />}
+                          <td>{rounded.format(shown.forecast[1])}</td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>

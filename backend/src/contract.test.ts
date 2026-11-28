@@ -62,7 +62,7 @@ describe('tiendas de demo', () => {
   it('cada una figura como dada de alta cuando lo está', async () => {
     const sim = await AegisSimulator.deploy(getAdminKey());
     await sim.asAdmin(getAdminKey()).registerStore(getStorePublicKey('b'));
-    expect(storesOf(sim.ledger).map((s) => s.registered)).toEqual([false, true, false, false, false]);
+    expect(storesOf(sim.ledger).map((s) => s.registered)).toEqual(STORE_IDS.map((id) => id === 'b'));
   });
 
   it('cuenta las reseñas y suma las estrellas de cada tienda', async () => {
@@ -77,6 +77,11 @@ describe('tiendas de demo', () => {
       { id: 'c', registered: false },
       { id: 'd', registered: false },
       { id: 'e', registered: false },
+      { id: 'f', registered: false },
+      { id: 'g', registered: false },
+      { id: 'h', registered: false },
+      { id: 'i', registered: false },
+      { id: 'j', registered: false },
     ]);
   });
 });

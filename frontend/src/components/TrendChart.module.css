@@ -168,3 +168,27 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Previsión de los días que aún pueden subir: a trazos, en el tono de la
+   línea del periodo, y sus puntos huecos. */
+.forecastLine {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+  stroke-linecap: round;
+  opacity: 0.8;
+}
+
+.forecastDot {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.keyForecast {
+  height: 0;
+  background: none;
+  border-top: 2px dashed var(--accent);
+  border-radius: 0;
+}

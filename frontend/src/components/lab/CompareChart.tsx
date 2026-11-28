@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { TimeRange } from '../../api.ts';
 import { cx } from '../../cx.ts';
-import { pointDate, pointFormat, smoothPath, tickDate, tickFormat, timeTicks } from '../../labCharts.ts';
+import { POINT_FORMAT, pointDate, smoothPath, tickDate, tickFormat, timeTicks } from '../../labCharts.ts';
 import styles from './Lab.module.css';
 
 export type Series = { key: string; name: string; color: string; points: [number, number][] };
@@ -57,11 +57,12 @@ export default function CompareChart({ series, range, locale, label, stale = fal
 
   const n = Math.max(0, ...series.map(s => s.points.length));
   if (n === 0) return null;
-  const number = new Intl.NumberFormat(locale);
+  // Las cifras por día llevan decimales (ver addContribution en el backend): se redondean al escribirlas.
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
   const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
   const times = (series.find(s => s.points.length === n) ?? series[0]).points.map(p => p[0]);
-  // El momento de cada punto, con la hora si van por horas (ver pointFormat).
-  const short = new Intl.DateTimeFormat(locale, pointFormat(times.length > 1 ? times[1] - times[0] : 86_400_000));
+  // El día de compra de cada punto.
+  const short = new Intl.DateTimeFormat(locale, POINT_FORMAT);
   const tickLabel = new Intl.DateTimeFormat(locale, tickFormat(range));
   const scale = niceMax(Math.max(1, ...series.flatMap(s => s.points.map(p => p[1]))));
   const W = Math.max(240, width);

@@ -21,10 +21,10 @@ export type { ConditionJSON, RewardJSON };
 export type CampaignJSON = ChainCampaignJSON & { publishedAt?: number };
 
 /**
- * Las cinco tiendas de la demo (ver STORE_IDS en el backend): `a` es la de la
+ * Las diez tiendas de la demo (ver STORE_IDS en el backend): `a` es la de la
  * caja; las demás publican ofertas para llegar a clientes nuevos.
  */
-export type StoreId = 'a' | 'b' | 'c' | 'd' | 'e';
+export type StoreId = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i' | 'j';
 export type DemoStore = {
   id: StoreId;
   /** Clave pública, en hex: es lo que lleva una campaña y un recibo. */

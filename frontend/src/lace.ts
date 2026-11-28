@@ -230,32 +230,47 @@ async function buildSetupTx(path: string, body: unknown, setupToken: string | nu
 }
 
 /** Una oferta de muestra tal y como la espera el backend (la forma de POST /campaigns). */
-type SetupOffer = { store: string; condition: unknown; reward: unknown; discount: number };
+type SetupOffer = { store: string; condition: unknown; reward: unknown; discount: number; expiry?: string };
 
 /**
- * Los datos de partida de la demo en UNA transacción: las ofertas de
- * `offers` (las de muestra que falten) y, si el contrato aún no los tiene,
- * los contadores (lo decide el backend leyendo el contrato: repetirlos los
- * duplicaría). No resuelve hasta que los contadores están cargados y
- * `offersPublished` ve las ofertas en el contrato.
+ * Ofertas que caben en una petición de /setup: MAX_SETUP_OFFERS del backend
+ * (backend/src/requests.ts). Cada una es una prueba más en esa petición.
+ */
+export const SETUP_OFFERS_PER_TX = 10;
+
+// Vueltas como mucho al cargar las ofertas: más de las que hacen falta, por si una se queda a medias.
+const MAX_SETUP_ROUNDS = 8;
+
+/**
+ * Los datos de partida de la demo: las ofertas que devuelve `missingOffers`
+ * (las de muestra que falten) y, si el contrato aún no los tiene, los
+ * contadores (lo decide el backend leyendo el contrato: repetirlos los
+ * duplicaría). Las ofertas van de SETUP_OFFERS_PER_TX en
+ * SETUP_OFFERS_PER_TX, una transacción (una firma) por tanda: cada tanda
+ * espera a que la anterior se vea en el contrato. No resuelve hasta que los
+ * contadores están cargados y no falta ninguna oferta.
  */
 export async function loadDataViaLace(
   lace: ConnectedAPI,
   contractAddress: string,
-  offers: readonly SetupOffer[],
+  missingOffers: () => Promise<readonly SetupOffer[]>,
   lang: Lang,
   setupToken: string | null,
-  offersPublished: () => Promise<boolean>,
   onWaiting?: () => void,
 ): Promise<void> {
-  const tx = await buildSetupTx('/build-tx/setup-data', { seed: DEFAULT_SEED, offers }, setupToken);
-  if (tx) await laceBalanceAndSubmit(lace, tx);
-  onWaiting?.();
   const { readChainState } = await import('./chainState.ts');
-  await pollUntil(
-    async () => Number((await readChainState(contractAddress)).isSeeded ?? 0) > 0 && await offersPublished(),
-    lang,
-  );
+  const seeded = async () => Number((await readChainState(contractAddress)).isSeeded ?? 0) > 0;
+  for (let round = 0; round < MAX_SETUP_ROUNDS; round++) {
+    const missing = await missingOffers();
+    const batch = missing.slice(0, SETUP_OFFERS_PER_TX);
+    const tx = await buildSetupTx('/build-tx/setup-data', { seed: DEFAULT_SEED, offers: batch }, setupToken);
+    if (tx) await laceBalanceAndSubmit(lace, tx);
+    onWaiting?.();
+    const left = missing.length - batch.length;
+    await pollUntil(async () => await seeded() && (await missingOffers()).length <= left, lang);
+    if (left === 0) return;
+  }
+  throw new Error('Setup: sample offers still missing after several transactions');
 }
 
 // Asserts del contrato que casi siempre significan "la transacción anterior
@@ -338,15 +353,18 @@ export async function pollUntil(check: () => Promise<boolean>, lang: Lang, { int
  * ya se envió y solo falta la confirmación.
  */
 export async function registerStoreViaLace(
-  lace: ConnectedAPI, lang: Lang, setupToken: string | null, onWaiting?: () => void,
+  lace: ConnectedAPI, lang: Lang, setupToken: string | null,
+  missingOffers: () => Promise<readonly SetupOffer[]>, onWaiting?: () => void,
 ): Promise<void> {
-  // La demo tiene cinco tiendas: la de la caja y cuatro que publican ofertas.
+  // La demo tiene diez tiendas: la de la caja y nueve que publican ofertas.
   // Sus claves las guarda el backend, que da de alta en UNA transacción todas
   // las que falten en el árbol: la wallet firma una sola vez. Con ellas van
-  // los contadores de partida, si el contrato aún no los tiene: las altas
-  // solas no caben en el tiempo de validación que el nodo da a una
-  // transacción (ver buildRegisterStoresTx en el backend).
-  const tx = await buildSetupTx('/register-stores', { seed: DEFAULT_SEED }, setupToken);
+  // los contadores de partida, si el contrato aún no los tiene, o si no las
+  // primeras ofertas de muestra que hagan falta: las altas solas no caben en
+  // el tiempo de validación que el nodo da a una transacción (ver
+  // buildRegisterStoresTx en el backend).
+  const offers = (await missingOffers()).slice(0, SETUP_OFFERS_PER_TX);
+  const tx = await buildSetupTx('/register-stores', { seed: DEFAULT_SEED, offers }, setupToken);
   // Sin transacción, ya estaban todas: se comprueba igual abajo.
   if (tx) await laceBalanceAndSubmit(lace, tx);
   onWaiting?.();

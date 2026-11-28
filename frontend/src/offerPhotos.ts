@@ -15,6 +15,11 @@ const STORE_SUBCATEGORIES: Record<StoreId, readonly [string, string, string]> = 
   c: ['equipment', 'footwear', 'supplements'],
   d: ['shoes', 'footwear', 'accessories'],
   e: ['outerwear', 'tops', 'bottoms'],
+  f: ['mobile', 'audio', 'gaming'],
+  g: ['cafes', 'restaurant', 'groceries'],
+  h: ['tools', 'appliances', 'decor'],
+  i: ['footwear', 'equipment', 'clothing'],
+  j: ['accessories', 'outerwear', 'shoes'],
 };
 
 /** Una tienda que no es de la demo: la foto de un comercio de barrio. */

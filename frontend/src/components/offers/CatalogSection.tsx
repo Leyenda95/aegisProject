@@ -4,9 +4,9 @@ import type { Catalog } from '../../hooks/useCatalog.ts';
 import { T } from '../../i18n.ts';
 import { CATALOG_ROWS, type CatalogRow, type HubState } from '../../offersHub.ts';
 import {
-  catalogShelves, chosenShelf, featuredOffer, newestIds, visibleShelves, type CardPlace, type ShelfId,
+  catalogShelves, chosenShelf, newestIds, visibleShelves, type CardPlace, type ShelfId,
 } from '../../offerShelves.ts';
-import { describeReward, storeName } from '../../offers.ts';
+import { storeName } from '../../offers.ts';
 import lab from '../lab/Lab.module.css';
 import CatalogActivity from './CatalogActivity.tsx';
 import { PopFrame, useCatalogPop } from './CatalogPop.tsx';
@@ -54,7 +54,6 @@ export default function CatalogSection({ lang, catalog, hub, set, history, actio
   const shelves = catalogShelves(list, ready);
   const chosen = chosenShelf(hub.row, hub.category);
   const shown = visibleShelves(shelves, chosen);
-  const featured = chosen === null ? featuredOffer(list, ready, now) : null;
   const sheetOffer = hub.offer !== null ? catalog.offers.find(o => o.campaign.id === hub.offer) : undefined;
 
   const openSheet = (id: string, next: SheetMode) => {
@@ -105,7 +104,6 @@ export default function CatalogSection({ lang, catalog, hub, set, history, actio
           <p className={lab.empty}>{h.noMatches}</p>
         ) : (
           <>
-            {featured && <OfferHero offer={featured.offer} forYou={featured.forYou} />}
             <div className={styles.shelves}>
               {shown.map(shelf => {
                 const grid = chosen !== null;
@@ -181,31 +179,5 @@ function PopBody({ offer }: { offer: CatalogItem }) {
       <OfferConditions offer={offer} checks={checks} />
       <OfferActions offer={offer} brief />
     </>
-  );
-}
-
-/**
- * La oferta destacada, arriba y a lo ancho: la imagen grande y encima, a la
- * izquierda, «Para ti» (o «Destacada»), el descuento, qué ofrece, la tienda,
- * los requisitos con su estado y los botones.
- */
-function OfferHero({ offer, forYou }: { offer: CatalogItem; forYou: boolean }) {
-  const { lang, stores } = useCatalogView();
-  const t = T[lang];
-  const tag = useCornerTag(offer, 'hero');
-  const checks = useChecks(offer.campaign);
-  const { campaign } = offer;
-  return (
-    <section className={styles.hero} aria-label={forYou ? t.offersHub.fit.label : t.offersHub.featured}>
-      <OfferFace lang={lang} campaign={campaign} stores={stores} tag={tag} text={false} className={styles.heroFace} />
-      <div className={styles.heroTxt}>
-        <span className={styles.heroEyebrow}>{forYou ? t.offersHub.fit.label : t.offersHub.featured}</span>
-        <span className={styles.heroDisc}>{t.offerDiscount(campaign.discount)}</span>
-        <span className={styles.heroWhat}>{describeReward(campaign.reward, lang)}</span>
-        <StoreLine campaign={campaign} />
-        <OfferConditions offer={offer} checks={checks} />
-        <OfferActions offer={offer} />
-      </div>
-    </section>
   );
 }

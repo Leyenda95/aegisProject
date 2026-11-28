@@ -124,3 +124,12 @@ export function movers(rows: readonly CategoryRow[], dir: 'up' | 'down', limit =
     .sort((a, b) => (dir === 'up' ? b.change! - a.change! : a.change! - b.change!) || b.units - a.units)
     .slice(0, limit);
 }
+
+/** Variación mínima (en valor absoluto) para marcarla como subida o bajada. */
+export const CHANGE_FLAT = 0.02;
+
+/** Cómo se marca la variación de una celda: sube o baja; sin marca si es desconocida o casi nula. */
+export function changeMark(change: number | null): 'up' | 'down' | null {
+  if (change === null || !Number.isFinite(change) || Math.abs(change) < CHANGE_FLAT) return null;
+  return change > 0 ? 'up' : 'down';
+}
