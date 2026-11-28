@@ -36,9 +36,14 @@ function saveProfile(value: string): void {
  * periodo y propone recomendaciones para su perfil. Encima, las cifras del
  * mismo periodo frente al anterior, las mismas que enseña el mercado.
  */
-export default function InsightsReport({ lang, onUseOffer, heading }: { lang: Lang; onUseOffer?: (draft: OfferDraft) => void; heading?: string }) {
+export default function InsightsReport({ lang, onUseOffer, heading, tour = true }: {
+  lang: Lang; onUseOffer?: (draft: OfferDraft) => void; heading?: string;
+  /** false fuera de las herramientas de la tienda (en el laboratorio): sin foco del tour, ni resaltado ni apagado. */
+  tour?: boolean;
+}) {
   const t = T[lang];
-  const tourFocus = useTourFocus('report');
+  const focus = useTourFocus('report');
+  const tourFocus = tour ? focus : undefined;
   const [profile, setProfile] = useState(readProfile);
   // Periodo que analizará el próximo informe. Cambiarlo no genera nada por
   // sí solo: hay que pulsar el botón.

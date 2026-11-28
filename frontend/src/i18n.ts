@@ -176,7 +176,7 @@ const en = {
     perCoupon: 'one coupon each',
     pick: 'Pick an offer.',
     foot: {
-      checks: 'Checked with receiptMeets, the same function the proof runs.',
+      checks: 'Checked with meets, the same function the proof runs.',
       activity: 'Nobody can tell who anyone is.',
       coupons: 'Each coupon key comes from your secret.',
       purchases: 'Every purchase is a credential.',
@@ -686,7 +686,7 @@ const es: typeof en = {
     perCoupon: 'cada una, un cupón',
     pick: 'Elige una oferta.',
     foot: {
-      checks: 'Lo comprueba receiptMeets, la misma función que la prueba.',
+      checks: 'Lo comprueba meets, la misma función que la prueba.',
       activity: 'De nadie se sabe quién es.',
       coupons: 'La llave de cada cupón sale de tu secreto.',
       purchases: 'Cada compra es una credencial.',

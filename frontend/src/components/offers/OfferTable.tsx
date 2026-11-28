@@ -11,6 +11,8 @@ type Props = {
   lang: Lang;
   offers: readonly { campaign: CampaignJSON; status: OfferStatus }[];
   stores: readonly DemoStore[];
+  /** El dispositivo ya ha comparado sus compras con las ofertas: sin esto, ni estados ni «sin resultados». */
+  ready: boolean;
   onOpen: (id: string) => void;
 };
 
@@ -20,7 +22,7 @@ type Props = {
  * una fila se abre su ficha. Los canjes por oferta no se enseñan: del
  * estado no sale a qué oferta pertenece cada cupón canjeado.
  */
-export default function OfferTable({ lang, offers, stores, onOpen }: Props) {
+export default function OfferTable({ lang, offers, stores, ready, onOpen }: Props) {
   const t = T[lang];
   const number = new Intl.NumberFormat(t.locale);
   return (
@@ -51,14 +53,14 @@ export default function OfferTable({ lang, offers, stores, onOpen }: Props) {
                   <td className={styles.cellLeft}><b>{t.offerDiscount(campaign.discount)}</b> {describeReward(campaign.reward, lang)}</td>
                   <td className={`${styles.cellWrap} ${lab.optional}`}>{describeCondition(campaign.condition, lang).join(' · ')}</td>
                   <td>{number.format(campaign.applications)}</td>
-                  <td><StatusPill lang={lang} status={status} /></td>
+                  <td>{ready && <StatusPill lang={lang} status={status} />}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
-      {offers.length === 0 && <p className={lab.empty}>{t.offersHub.noMatches}</p>}
+      {ready && offers.length === 0 && <p className={lab.empty}>{t.offersHub.noMatches}</p>}
       <Source lang={lang} fields={['campaigns', 'applications']}>
         <Badge kind="exact" lang={lang} />
         <span>· {t.offersHub.fit.label}: {t.offersHub.privacy}</span>

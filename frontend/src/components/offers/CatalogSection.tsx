@@ -43,9 +43,14 @@ export default function CatalogSection({ lang, catalog, hub, set, history, range
   const registered = ledger ? Number(ledger.stores) : catalog.stores.filter(s => s.registered).length;
   const storeKey = hub.store ? catalog.stores.find(s => s.id === hub.store)?.publicKey ?? null : null;
 
-  const list = sortCatalog(filterOffers(catalog.offers, { fit: hub.fit, category: hub.category, storeKey }), hub.sort);
+  // Sin el estado de cada oferta para este cliente (aún comparando sus compras), el filtro «Para ti» no deja ninguna.
+  const ready = catalog.ready;
+  const list = ready || hub.fit === 'all'
+    ? sortCatalog(filterOffers(catalog.offers, { fit: hub.fit, category: hub.category, storeKey }), hub.sort)
+    : [];
   const chosen = hub.offer !== null ? catalog.offers.find(o => o.campaign.id === hub.offer) : undefined;
-  const selected = chosen ?? list[0];
+  // La elegida por defecto, la primera de la lista, solo cuando el orden ya no depende de un estado por calcular.
+  const selected = chosen ?? (ready ? list[0] : undefined);
 
 
   const redeemed = ledger ? Number(ledger.couponsRedeemed) : null;
@@ -62,7 +67,7 @@ export default function CatalogSection({ lang, catalog, hub, set, history, range
             <Kpi label={t.lab.stats.redeemed} value={number.format(redeemed)} foot={issued > 0 ? h.ofIssued(percent.format(redeemed / issued)) : ''} />
           )}
           <Kpi label={h.stats.reviews} value={number.format(figures.reviews)} foot={h.ofStores(catalog.stores.length)} />
-          <Kpi label={h.stats.forYou} value={number.format(figures.forYou)} foot={<Badge kind="device" lang={lang} />} you />
+          <Kpi label={h.stats.forYou} value={ready ? number.format(figures.forYou) : '·'} foot={<Badge kind="device" lang={lang} />} you />
         </div>
       )}
 
@@ -108,7 +113,7 @@ export default function CatalogSection({ lang, catalog, hub, set, history, range
       ) : catalog.loaded && catalog.offers.length === 0 ? (
         <p className={lab.empty}>{t.offersEmpty}</p>
       ) : hub.list === 'table' ? (
-        <OfferTable lang={lang} offers={list} stores={catalog.stores} onOpen={open} />
+        <OfferTable lang={lang} offers={list} stores={catalog.stores} ready={ready} onOpen={open} />
       ) : (
         <div className={styles.split} data-open={hub.offer !== null}>
           <div className={styles.colList}>
@@ -116,24 +121,24 @@ export default function CatalogSection({ lang, catalog, hub, set, history, range
               {list.map(({ campaign, status }) => (
                 <li key={campaign.id}>
                   <OfferCard
-                    lang={lang} campaign={campaign} stores={catalog.stores} status={status}
+                    lang={lang} campaign={campaign} stores={catalog.stores} status={ready ? status : undefined}
                     selected={selected?.campaign.id === campaign.id} onOpen={() => open(campaign.id)}
                   />
                 </li>
               ))}
-              {catalog.loaded && list.length === 0 && <li className={lab.empty}>{h.noMatches}</li>}
+              {ready && list.length === 0 && <li className={lab.empty}>{h.noMatches}</li>}
             </ul>
             <CatalogActivity lang={lang} catalog={catalog} redeemed={redeemed} onOpen={open} />
           </div>
           {selected ? (
             <OfferSheet
               key={selected.campaign.id}
-              lang={lang} offer={selected} campaigns={catalog.campaigns} stores={catalog.stores} entries={catalog.entries}
+              lang={lang} offer={selected} ready={ready} campaigns={catalog.campaigns} stores={catalog.stores} entries={catalog.entries}
               history={history} range={range}
               onBack={() => set({ offer: null })} onOpen={open} onFilterStore={filterStore}
               flow={(
                 <OfferFlow
-                  lang={lang} offer={selected} stores={catalog.stores} entries={catalog.entries} actions={actions}
+                  lang={lang} offer={selected} ready={ready} stores={catalog.stores} entries={catalog.entries} actions={actions}
                   pending={catalog.matches?.[selected.campaign.id]?.pending ?? null}
                 />
               )}

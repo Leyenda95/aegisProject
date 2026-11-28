@@ -9,7 +9,7 @@ import { Badge } from '../lab/parts.tsx';
 import lab from '../lab/Lab.module.css';
 import StoreReview from '../StoreReview.tsx';
 import CouponPass from './CouponPass.tsx';
-import type { FlowActions } from './OfferFlow.tsx';
+import { ProofBlockedNote, type FlowActions } from './OfferFlow.tsx';
 import { StatusPill } from './OfferCard.tsx';
 import styles from './Offers.module.css';
 
@@ -77,6 +77,10 @@ export default function MyCoupons({ lang, catalog, onOpen, actions }: Props) {
           <h3 className={lab.cardTitle}>{h.myPurchases}</h3>
           <Badge kind="device" lang={lang} />
         </div>
+        {/* Una vez, si alguna compra está por reseñar y no se puede. */}
+        {actions && catalog.entries.some(e => e.publishedAt && e.reviewStars === undefined) && (
+          <ProofBlockedNote lang={lang} proof={actions.proof} />
+        )}
         {catalog.entries.length === 0 ? <p className={lab.empty}>{t.phoneEmptyHint}</p> : (
           <ul className={styles.purchases}>
             {catalog.entries.map(entry => {

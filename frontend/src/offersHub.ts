@@ -5,7 +5,7 @@
 // convive con los parámetros del laboratorio: `cat` es el mismo a propósito
 // (quien filtra «Moda» allí y cambia de pilar ve las ofertas de moda); `view`,
 // `tab`, `range` y `cmp` no se tocan. Sin red ni React.
-import { CATEGORIES, STORE_RULES, SUBCATEGORY_INDEX, type Category, type StoreRuleName } from './api.ts';
+import { CATEGORIES, COLORS, STORE_RULES, SUBCATEGORY_INDEX, type Category, type ColorName, type StoreRuleName } from './api.ts';
 import { PILLAR_PARAM } from './marketPillars.ts';
 import { EMPTY_OFFER_FORM, EMPTY_REWARD_FORM, type OfferDraft } from './offers.ts';
 import type { StoreId } from './rewards.ts';
@@ -50,7 +50,7 @@ const PARAM = {
 } as const;
 
 // El borrador de oferta que rellena el formulario de Mi tienda.
-const DRAFT = { bought: 'bought', where: 'where', offered: 'offered', discount: 'discount' } as const;
+const DRAFT = { bought: 'bought', where: 'where', offered: 'offered', offeredColor: 'offeredColor', discount: 'discount' } as const;
 
 function oneOf<T extends string>(list: readonly T[], value: string | null): T | null {
   return value !== null && (list as readonly string[]).includes(value) ? value as T : null;
@@ -94,8 +94,12 @@ export function withHub(params: URLSearchParams, patch: Partial<HubState>): URLS
   return next;
 }
 
-/** Lo que trae un enlace para rellenar el formulario de Mi tienda: subcategorías por nombre ('' es cualquiera o toda la tienda). */
-export type DraftLink = { bought?: string; where?: StoreRuleName; offered?: string; discount?: number };
+/**
+ * Lo que trae un enlace para rellenar el formulario de Mi tienda:
+ * subcategorías y color por nombre ('' es cualquiera o toda la tienda). El
+ * color de lo ofrecido solo cuenta con una subcategoría ofrecida.
+ */
+export type DraftLink = { bought?: string; where?: StoreRuleName; offered?: string; offeredColor?: ColorName; discount?: number };
 
 // Subcategorías por las que una oferta puede preguntar o que puede premiar.
 const OFFERABLE = SUBCATEGORY_INDEX.filter(sub => sub !== 'other');
@@ -108,13 +112,15 @@ const OFFERABLE = SUBCATEGORY_INDEX.filter(sub => sub !== 'other');
 export function draftFromParams(params: URLSearchParams): OfferDraft | null {
   const bought = oneOf(OFFERABLE, params.get(DRAFT.bought));
   const offered = oneOf(OFFERABLE, params.get(DRAFT.offered));
+  // Un color que no existe, «sin color» o un color sin subcategoría ofrecida se ignoran.
+  const color = offered === null ? null : oneOf(COLORS.filter(c => c !== 'none'), params.get(DRAFT.offeredColor));
   const where = oneOf(STORE_RULES, params.get(DRAFT.where));
   const raw = Number(params.get(DRAFT.discount));
   const discount = Number.isInteger(raw) && raw >= 1 && raw <= 100 ? raw : null;
   if (bought === null && offered === null && where === null && discount === null) return null;
   return {
     form: { ...EMPTY_OFFER_FORM, subcategory: bought ?? '', where: where ?? EMPTY_OFFER_FORM.where },
-    offered: { ...EMPTY_REWARD_FORM, subcategory: offered ?? '' },
+    offered: { ...EMPTY_REWARD_FORM, subcategory: offered ?? '', color: color ?? '' },
     discount: discount ?? 15,
   };
 }
@@ -137,6 +143,7 @@ export function offersHref(patch: Partial<HubState> = {}, draft?: DraftLink): st
     if (draft.bought) params.set(DRAFT.bought, draft.bought);
     if (draft.where && draft.where !== 'any') params.set(DRAFT.where, draft.where);
     if (draft.offered) params.set(DRAFT.offered, draft.offered);
+    if (draft.offered && draft.offeredColor) params.set(DRAFT.offeredColor, draft.offeredColor);
     if (draft.discount !== undefined) params.set(DRAFT.discount, String(draft.discount));
   }
   return `/market?${params.toString()}`;
@@ -148,6 +155,7 @@ export function draftLink(draft: OfferDraft): DraftLink {
     bought: draft.form.subcategory || undefined,
     where: draft.form.where,
     offered: draft.offered.subcategory || undefined,
+    offeredColor: (draft.offered.subcategory && draft.offered.color) || undefined,
     discount: draft.discount,
   };
 }

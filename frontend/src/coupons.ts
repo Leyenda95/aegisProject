@@ -28,11 +28,16 @@ export function addCoupon(coupon: Coupon): void {
   coupons.write([coupon, ...stored]);
 }
 
-/** La tienda ha canjeado el cupón de esa campaña; si ya constaba, conserva su fecha. */
-export function markRedeemed(campaignId: string): void {
+/**
+ * La tienda ha canjeado el cupón de esa campaña; si ya constaba, conserva su
+ * fecha. Con la llave canjeada (la caja de la demo), solo si es la de este
+ * dispositivo: canjear el código de otro cliente no toca el cupón propio.
+ */
+export function markRedeemed(campaignId: string, key?: string): void {
   const stored = coupons.read();
-  if (!stored.some(c => c.campaignId === campaignId && !c.redeemedAt)) return;
-  coupons.write(stored.map(c => (c.campaignId === campaignId && !c.redeemedAt ? { ...c, redeemedAt: Date.now() } : c)));
+  const hit = (c: Coupon) => c.campaignId === campaignId && !c.redeemedAt && (key === undefined || c.key.toLowerCase() === key.toLowerCase());
+  if (!stored.some(hit)) return;
+  coupons.write(stored.map(c => (hit(c) ? { ...c, redeemedAt: Date.now() } : c)));
 }
 
 /** "Borrar mis datos": todos los cupones de este dispositivo. */
@@ -65,7 +70,7 @@ export function useSyncedCoupons(): Coupon[] {
     enabled: open.length > 0,
   });
   useEffect(() => {
-    redeemed.data?.forEach(markRedeemed);
+    redeemed.data?.forEach(id => markRedeemed(id));
   }, [redeemed.data]);
   return list;
 }

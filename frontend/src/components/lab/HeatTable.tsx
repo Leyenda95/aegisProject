@@ -15,10 +15,15 @@ export function heatLevel(value: number, max: number): number {
   return Math.max(1, Math.min(6, Math.ceil((value / max) * 6)));
 }
 
-/** El porcentaje de cada celda sobre lo visible de su fila (las ocultas, null). */
+/**
+ * El porcentaje de cada celda sobre su fila. Una fila con alguna celda oculta
+ * no lleva porcentajes (todo null): repartir solo lo visible daría otra forma
+ * de deducir lo oculto.
+ */
 export function rowShares(row: readonly (number | null)[]): (number | null)[] {
+  if (row.some(v => v === null)) return row.map(() => null);
   const sum = row.reduce<number>((s, v) => s + (v ?? 0), 0);
-  return row.map(v => (v === null ? null : sum > 0 ? v / sum : 0));
+  return row.map(v => (sum > 0 ? (v ?? 0) / sum : 0));
 }
 
 /**
@@ -73,12 +78,15 @@ export default function HeatTable({ rows, cols, colsShort, cells, readAs, plain,
                   if (v === null) {
                     return <td key={c} tabIndex={0} className={styles.suppressed} {...bind({ title: `${r} · ${c}`, rows: [{ value: '< 5', label: unitLabel }] })}>·</td>;
                   }
-                  const level = heatLevel(v, readAs === 'row' ? rowMax : max);
-                  const text = readAs === 'row' ? percent.format(shares[j] ?? 0) : compact.format(v);
+                  // Sin porcentaje (fila con celdas ocultas): el punto y, como «% de la fila», sin tinte.
+                  const share = shares[j] ?? null;
+                  const shareText = share === null ? '·' : percent.format(share);
+                  const level = readAs === 'row' ? (share === null ? 0 : heatLevel(v, rowMax)) : heatLevel(v, max);
+                  const text = readAs === 'row' ? shareText : compact.format(v);
                   return (
                     <td
                       key={c} tabIndex={0} className={plain ? undefined : LEVEL_CLASS[level]}
-                      {...bind({ title: `${r} · ${c}`, rows: [{ value: number.format(v), label: unitLabel }, { value: percent.format(shares[j] ?? 0), label: '%' }] })}
+                      {...bind({ title: `${r} · ${c}`, rows: [{ value: number.format(v), label: unitLabel }, { value: shareText, label: '%' }] })}
                     >
                       {wide || plain ? text : ''}
                     </td>

@@ -126,11 +126,19 @@ describe('el borrador de oferta de la URL (draftFromParams)', () => {
     expect(draftFromParams(params('where=anywhere'))).toBeNull();
     expect(draftFromParams(params('bought=tops&where=anywhere'))?.form.where).toBe(EMPTY_OFFER_FORM.where);
   });
+
+  it('el color de lo ofrecido, solo si existe, no es «sin color» y hay subcategoría ofrecida', () => {
+    expect(draftFromParams(params('offered=tops&offeredColor=red'))?.offered).toEqual({ subcategory: 'tops', color: 'red' });
+    expect(draftFromParams(params('offered=tops&offeredColor=mauve'))?.offered.color).toBe('');
+    expect(draftFromParams(params('offered=tops&offeredColor=none'))?.offered.color).toBe('');
+    expect(draftFromParams(params('bought=tops&offeredColor=red'))?.offered).toEqual(EMPTY_REWARD_FORM);
+    expect(draftFromParams(params('offeredColor=red'))).toBeNull();
+  });
 });
 
 describe('quitar el borrador (withoutDraft)', () => {
-  it('borra los cuatro parámetros del borrador y deja el resto', () => {
-    const next = withoutDraft(params('view=offers&section=mine&bought=tops&where=other&offered=shoes&discount=30'));
+  it('borra los parámetros del borrador y deja el resto', () => {
+    const next = withoutDraft(params('view=offers&section=mine&bought=tops&where=other&offered=shoes&offeredColor=red&discount=30'));
     expect(next.toString()).toBe('view=offers&section=mine');
     expect(draftFromParams(next)).toBeNull();
   });
@@ -183,6 +191,20 @@ describe('el enlace de un borrador (draftLink)', () => {
     expect(draftLink(draft)).toEqual({ bought: 'tops', where: 'other', offered: 'shoes', discount: 40 });
     const url = params(offersHref({}, draftLink(draft)).split('?')[1]);
     expect(draftFromParams(url)).toEqual(draft);
+  });
+
+  it('lleva el color de lo ofrecido (la propuesta del agente llega entera)', () => {
+    const draft = {
+      form: { ...EMPTY_OFFER_FORM, subcategory: 'tops' },
+      offered: { subcategory: 'shoes', color: 'blue' as const },
+      discount: 20,
+    };
+    expect(draftLink(draft).offeredColor).toBe('blue');
+    const url = params(offersHref({ section: 'store' }, draftLink(draft)).split('?')[1]);
+    expect(url.get('offeredColor')).toBe('blue');
+    expect(draftFromParams(url)).toEqual(draft);
+    // Sin subcategoría ofrecida (toda la tienda), el color no cuenta.
+    expect(draftLink({ ...draft, offered: { subcategory: '', color: 'blue' } }).offeredColor).toBeUndefined();
   });
 
   it('las subcategorías vacías quedan sin definir', () => {

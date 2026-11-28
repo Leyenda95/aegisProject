@@ -107,6 +107,14 @@ describe('los cupones del cliente', () => {
     expect(readCoupons()[0].redeemedAt).toBe(first);
   });
 
+  it('con la llave canjeada, solo marca el cupón si la llave es la suya', () => {
+    addCoupon({ ...coupon('3'), key: 'ab' });
+    markRedeemed('3', 'cd');
+    expect(readCoupons()[0].redeemedAt).toBeUndefined();
+    markRedeemed('3', 'AB');
+    expect(readCoupons()[0].redeemedAt).toBeTypeOf('number');
+  });
+
   it('"Borrar mis datos" no deja ninguno', () => {
     addCoupon(coupon('0'));
     clearCoupons();

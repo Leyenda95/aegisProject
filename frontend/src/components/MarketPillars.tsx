@@ -62,7 +62,7 @@ export default function MarketPillars({ lang, children }: { lang: Lang; children
           <span className={styles.pillarCaption}>{t.campaignList}</span>
           <span className={styles.pillarFigure}>{catalog.loaded && number.format(figures.total)}</span>
           {/* Las ofertas en las que este cliente puede hacer algo: lo sabe solo su dispositivo. */}
-          {figures.forYou > 0 && (
+          {catalog.ready && figures.forYou > 0 && (
             <span className={styles.pillarBadge}><VerifiedMark className={styles.badgeMark} /> {figures.forYou}</span>
           )}
         </button>

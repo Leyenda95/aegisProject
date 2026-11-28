@@ -10,6 +10,7 @@ import { averageStars, conditionClauses, describeReward, storeName, subcategoryN
 import { bucketDays, perBucket } from '../../periodFigures.ts';
 import type { CampaignJSON, DemoStore } from '../../rewards.ts';
 import { counterChange, subcategoryField } from '../../sectors.ts';
+import { useTourStep } from '../../story/tourFocus.ts';
 import type { VaultEntry } from '../../vault.ts';
 import { Badge, Change, MiniSpark, shortHex, Source } from '../lab/parts.tsx';
 import lab from '../lab/Lab.module.css';
@@ -23,6 +24,8 @@ export type SheetOffer = { campaign: CampaignJSON; status: OfferStatus; coupon?:
 type Props = {
   lang: Lang;
   offer: SheetOffer;
+  /** El dispositivo ya ha comparado sus compras con las ofertas: sin esto no se enseña el estado ni el paso en curso. */
+  ready: boolean;
   campaigns: readonly CampaignJSON[];
   stores: readonly DemoStore[];
   entries: readonly VaultEntry[];
@@ -43,7 +46,7 @@ type Props = {
  * sus datos en cadena, cómo va en el mercado lo que pide y lo que ofrece, y
  * las demás ofertas de la tienda.
  */
-export default function OfferSheet({ lang, offer, campaigns, stores, entries, history, range, flow, onBack, onOpen, onFilterStore }: Props) {
+export default function OfferSheet({ lang, offer, ready, campaigns, stores, entries, history, range, flow, onBack, onOpen, onFilterStore }: Props) {
   const t = T[lang];
   const h = t.offersHub;
   const { campaign, status } = offer;
@@ -58,9 +61,10 @@ export default function OfferSheet({ lang, offer, campaigns, stores, entries, hi
     possible: reviewableReceipt(entries, campaign.store) !== null,
     given: entries.some(e => e.receipt.store === campaign.store && e.reviewStars !== undefined),
   };
-  const steps = flowOf(status, review);
+  const steps = ready ? flowOf(status, review) : { done: 0, now: null };
   const clauses = conditionClauses(campaign.condition, lang);
   const checks = useOfferChecks(campaign, entries).data;
+  const byStore = (campaign.condition.store ?? 0) !== 0;
   const others = campaigns.filter(c => c.store === campaign.store && c.id !== campaign.id);
 
   return (
@@ -82,7 +86,7 @@ export default function OfferSheet({ lang, offer, campaigns, stores, entries, hi
             <div className={styles.heroReward}>{describeReward(campaign.reward, lang)}</div>
           </div>
           <div className={styles.sheetMeta}>
-            <StatusPill lang={lang} status={status} />
+            {ready && <StatusPill lang={lang} status={status} />}
             <span>{h.applications(campaign.applications)}</span>
             <span>{expiryText}</span>
           </div>
@@ -138,7 +142,8 @@ export default function OfferSheet({ lang, offer, campaigns, stores, entries, hi
               <ul>
                 <li>{h.neverPurchase}</li>
                 <li>{h.neverValues}</li>
-                <li>{h.neverWhere}</li>
+                {/* Con regla de tienda, la prueba sí dice si compraste en esa tienda o en otra. */}
+                {!byStore && <li>{h.neverWhere}</li>}
                 <li>{h.neverWho}</li>
               </ul>
             </div>
@@ -219,6 +224,8 @@ function MarketCard({ lang, campaign, history, range }: { lang: Lang; campaign: 
 
   const category = offerCategory(campaign);
   const params = withLab(new URLSearchParams(), { tab: 'sectors', range, category });
+  // En el tour el enlace sacaría del paso: no se pinta.
+  const inTour = useTourStep() !== null;
 
   return (
     <section className={lab.card}>
@@ -229,9 +236,11 @@ function MarketCard({ lang, campaign, history, range }: { lang: Lang; campaign: 
           {rows.length > 0 ? rows : row(h.anyPurchase, t.offerClauseAny, 'totalSignals', history.current.map(([, v]) => v))}
         </ul>
       ) : <p className={lab.empty}>{t.marketLoading}</p>}
-      <div className={styles.linkRow}>
-        <Link className={lab.btnSmall} to={`/market?${params.toString()}`}>{t.insightsTitle} →</Link>
-      </div>
+      {!inTour && (
+        <div className={styles.linkRow}>
+          <Link className={lab.btnSmall} to={`/market?${params.toString()}`}>{t.insightsTitle} →</Link>
+        </div>
+      )}
       <Source lang={lang} fields={['signals*']}><Badge kind="proven" lang={lang} /></Source>
     </section>
   );

@@ -12,7 +12,7 @@ import {
 } from '../../lab.ts';
 import { bucketDays, datesForCategory, perBucket, weekdayUnits } from '../../periodFigures.ts';
 import { counterChange, subcategoryField } from '../../sectors.ts';
-import BarList, { type BarRow } from './BarList.tsx';
+import BarList, { visibleTotal, type BarRow } from './BarList.tsx';
 import CompareChart from './CompareChart.tsx';
 import HeatTable from './HeatTable.tsx';
 import { dimensionName, keyLabel } from './labels.ts';
@@ -53,7 +53,7 @@ function counterRows(data: History, dim: Dimension, category: Category | null, l
         const sub = dim === 'sub' ? CATEGORIES.find(c => SUBCATEGORIES[c].some(s => subcategoryField(s) === field)) : undefined;
         return row(field as keyof AegisState, keyLabel(dim, field, lang), sub && !category ? CATEGORY_LABELS[lang][sub] : undefined);
       })
-      .sort((a, b) => b.value - a.value);
+      .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
   }
   const fields = BAND_FIELDS[dim];
   const order = dim === 'weekday' ? MONDAY_FIRST : fields.map((_, i) => i);
@@ -157,10 +157,10 @@ export default function BuilderView({ lang, lab, data: labData }: { lang: Lang; 
         const order = a === 'weekday' ? MONDAY_FIRST.map(String) : table.rows;
         const rows = order.map((key): BarRow => {
           const i = table.rows.indexOf(key);
-          return { key, label: keyLabel(a, key, lang), value: table.cells[i]?.[0] ?? 0, previous: null, change: null };
+          return { key, label: keyLabel(a, key, lang), value: table.cells[i]?.[0] ?? null, previous: null, change: null };
         });
         body = view === 'chart'
-          ? <BarList rows={rows} locale={t.locale} compare={false} stale={crosses.isPlaceholderData} />
+          ? <BarList rows={rows} locale={t.locale} compare={false} stale={crosses.isPlaceholderData} unitLabel={unitLabel} />
           : <ResultTable lang={lang} name={dimensionName(a, lang)} unitLabel={unitLabel} rows={rows} compare={false} />;
       } else {
         const rowOrder = a === 'weekday' ? MONDAY_FIRST.map(String) : table.rows;
@@ -279,6 +279,10 @@ export default function BuilderView({ lang, lab, data: labData }: { lang: Lang; 
                 {timeSeries.map(s => <span key={s.key}><i style={{ background: s.color }} />{s.name}</span>)}
               </div>
               <CompareChart series={timeSeries} locale={t.locale} label={title} stale={stale} />
+              {/* Las series cuentan también la carga de demo del periodo: se avisa, como en Pulso. */}
+              {Number(data.demo?.current ?? 0) > 0 && (
+                <div className={styles.heroNote}>{t.marketDemoIncluded(new Intl.NumberFormat(t.locale).format(Number(data.demo.current)))}</div>
+              )}
             </>
           )
         )}
@@ -319,7 +323,7 @@ function ResultTable({ lang, name, unitLabel, rows, compare, previousLabel }: {
   const t = T[lang];
   const number = new Intl.NumberFormat(t.locale);
   const percent = new Intl.NumberFormat(t.locale, { style: 'percent', maximumFractionDigits: 1 });
-  const total = rows.reduce((s, r) => s + r.value, 0) || 1;
+  const total = visibleTotal(rows);
   return (
     <div className={styles.tableWrap}>
       <table className={styles.table}>
@@ -336,8 +340,8 @@ function ResultTable({ lang, name, unitLabel, rows, compare, previousLabel }: {
           {rows.map(r => (
             <tr key={r.key}>
               <td>{r.label}{r.sub && <span className={styles.faint}> {r.sub}</span>}</td>
-              <td>{number.format(r.value)}</td>
-              <td>{percent.format(r.value / total)}</td>
+              <td>{r.value === null ? '·' : number.format(r.value)}</td>
+              <td>{r.value === null ? '·' : percent.format(r.value / total)}</td>
               {compare && <td>{r.previous === null ? '·' : number.format(r.previous)}</td>}
               {compare && <td><Change change={r.change} locale={t.locale} /></td>}
             </tr>

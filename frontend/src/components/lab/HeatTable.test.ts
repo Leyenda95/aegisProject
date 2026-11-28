@@ -17,12 +17,17 @@ describe('nivel de tinte (heatLevel)', () => {
 });
 
 describe('porcentajes de una fila (rowShares)', () => {
-  it('reparte sobre lo visible y deja las ocultas en null', () => {
-    expect(rowShares([1, 3, null])).toEqual([0.25, 0.75, null]);
+  it('reparte la fila entera', () => {
+    expect(rowShares([1, 3, 0])).toEqual([0.25, 0.75, 0]);
   });
 
-  it('una fila sin nada visible da ceros', () => {
-    expect(rowShares([0, 0, null])).toEqual([0, 0, null]);
+  it('una fila con alguna celda oculta no lleva porcentajes', () => {
+    expect(rowShares([1, 3, null])).toEqual([null, null, null]);
+    expect(rowShares([null])).toEqual([null]);
+  });
+
+  it('una fila a cero da ceros', () => {
+    expect(rowShares([0, 0])).toEqual([0, 0]);
     expect(rowShares([])).toEqual([]);
   });
 });

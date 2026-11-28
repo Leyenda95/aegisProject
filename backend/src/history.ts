@@ -29,11 +29,11 @@ import { ledgerCounts, unitsByDayEntries, type AegisState, type LedgerCounts } f
 import type { NetworkConfig } from './config.js';
 import {
   COUNTER_FIELDS, DAY_MS, HOUR_MS, RANGE_DAYS,
-  buildHistory, campaignPublishedAt, compactSnapshots, dayUnitsFrom, deltaCounts, fromCounts, parseSnapshots, purchaseDates, purchaseDayOf,
+  buildHistory, campaignPublishedAt, compactSnapshots, dayUnitsFrom, deltaCounts, fromCounts, parseSnapshots, periodGrid, purchaseDates, purchaseDayOf, purchaseDayStart,
   recentChanges, seededAfter, serializeSnapshots, toCounts,
   type Change, type Counts, type DayUnits, type History, type PurchaseDates, type Snapshot, type TimeRange,
 } from './series.js';
-import { crossTable, mergeRecords, parseRecords, serializeRecords, signalRecordOf, type CrossQuery, type CrossTable, type SignalRecord } from './crosses.js';
+import { MIN_SIGNALS, crossTable, mergeRecords, parseRecordsFile, serializeRecords, signalRecordOf, type CrossQuery, type CrossTable, type SignalRecord } from './crosses.js';
 
 export { COUNTER_FIELDS };
 export type { PurchaseDates, TimeRange };
@@ -97,10 +97,18 @@ const SUBSCRIPTION = `
  */
 // Lo que lee el catálogo de ofertas y no son contadores de /state: ofertas,
 // cupones emitidos y canjeados, reseñas y tiendas registradas. Se apunta al
-// leer cada estado; en directo, solo si cambia se avisa con 'action'.
+// leer cada estado; en directo, solo si cambia se avisa con 'action'. Vacía
+// mientras no se sabe (tras un reinicio sin recibir ninguna transacción, hasta
+// leer el estado actual): entonces no se compara con nada ni se avisa.
 let catalogMark = '';
+// Recibos ya usados (usedReceipts) tras la última transacción procesada, o
+// null si no se sabe: cada señal usa exactamente uno (ver signalRecordOf).
+let lastUsedReceipts: bigint | null = null;
 
-function readCounters(stateHex: string): AegisState {
+/** Lo que se lee de un estado: contadores, la marca del catálogo y los recibos usados. */
+type LedgerRead = { counters: AegisState; catalog: string; usedReceipts: bigint };
+
+function readLedger(stateHex: string): LedgerRead {
   const toFree: unknown[] = [];
   try {
     const contractState = ContractState.deserialize(new Uint8Array(Buffer.from(stateHex, 'hex')));
@@ -110,15 +118,132 @@ function readCounters(stateHex: string): AegisState {
     const l = ledger(data);
     const counters: Record<string, bigint> = {};
     for (const field of COUNTER_FIELDS) counters[field] = l[field];
-    catalogMark = [
+    const catalog = [
       l.campaignCount, l.coupons.size(), l.redeemedCoupons.size(), l.reviewed.size(), l.registeredStores.firstFree(),
     ].join(':');
-    return counters as AegisState;
+    return { counters: counters as AegisState, catalog, usedReceipts: l.usedReceipts.size() };
   } finally {
     // free() existe en tiempo de ejecución (lo genera wasm-bindgen), pero no
     // aparece en los tipos del paquete.
     for (const o of toFree) (o as { free?: () => void }).free?.();
   }
+}
+
+/** Identificador de una transacción para los cruces: bloque y huella del estado en que dejó el contrato. */
+function recordId(height: number, stateHex: string): string {
+  return `${height}:${createHash('sha256').update(stateHex).digest('hex').slice(0, 16)}`;
+}
+
+// Hasta qué bloque se han mirado todas las transacciones para apuntar las
+// señales de los cruces (null: ninguno). Se guarda con ellas.
+let coveredTo: number | null = null;
+// Si ya terminó el relleno de este arranque (ver backfillCrosses), y si en
+// directo se ha perdido alguna transacción desde entonces.
+let backfillDone = false;
+let liveGap = false;
+let stopBackfill: (() => void) | null = null;
+
+/**
+ * Relleno de los cruces. Al ponerse al día, el historial solo procesa la
+ * última transacción de cada hora (ver trackContractHistory), así que las
+ * señales de horas con varias transacciones no se apuntan. Esto vuelve a
+ * pedir al indexer todas las transacciones desde `coveredTo` hasta `target`
+ * (el bloque con el que se dio por cargado el historial) y las procesa todas,
+ * una a una, solo para apuntar señales: no guarda instantáneas. Una vez por
+ * arranque y en segundo plano: tras cada transacción se pausa la conexión y
+ * se cede el turno, para no dejar al servidor sin atender peticiones (y sin
+ * acumular en memoria estados que llegan más deprisa de lo que se leen).
+ * Habla el protocolo graphql-transport-ws directamente (graphql-ws no deja
+ * pausar). Si se corta, sigue desde la última procesada a los 30 s.
+ */
+function backfillCrosses(indexerWS: string, contractAddress: string, target: number): void {
+  if (coveredTo !== null && coveredTo >= target) {
+    backfillDone = true;
+    return;
+  }
+  let stopped = false;
+  let socket: WebSocket | null = null;
+  let retry: ReturnType<typeof setTimeout> | null = null;
+  stopBackfill = () => {
+    stopped = true;
+    if (retry) clearTimeout(retry);
+    socket?.terminate();
+  };
+  // La última procesada: sus contadores y recibos usados, su bloque y las
+  // transacciones ya vistas de ese bloque (al reanudar se vuelve a pedir).
+  let prev: LedgerRead | null = null;
+  let height = coveredTo ?? 0;
+  let seenInBlock = new Set<string>();
+  const startedAt = Date.now();
+  let processed = 0;
+
+  const finish = () => {
+    stopBackfill?.();
+    stopBackfill = null;
+    if (trackedAddress !== contractAddress) return;
+    backfillDone = true;
+    coveredTo = Math.max(coveredTo ?? 0, target);
+    crossesDirty = true;
+    saveSnapshots(contractAddress);
+    console.log(`[history] crosses backfilled up to block ${target}: ${processed} transactions in ${Math.round((Date.now() - startedAt) / 1000)} s`);
+  };
+
+  const connect = () => {
+    if (stopped || trackedAddress !== contractAddress) return;
+    const ws = socket = new WebSocket(indexerWS, 'graphql-transport-ws');
+    const fail = (why: unknown) => {
+      if (stopped || socket !== ws) return;
+      socket = null;
+      ws.terminate();
+      console.error('[history] crosses backfill interrupted, resuming in 30s:', why instanceof Error ? why.message : why);
+      retry = setTimeout(connect, 30_000);
+    };
+    ws.on('open', () => ws.send(JSON.stringify({ type: 'connection_init' })));
+    ws.on('error', fail);
+    ws.on('close', () => fail('connection closed'));
+    ws.on('message', (raw) => {
+      let message: { type?: string; payload?: { data?: ActionMessage; message?: string } | { message?: string }[] };
+      try {
+        message = JSON.parse(String(raw));
+      } catch (err) {
+        return fail(err);
+      }
+      if (message.type === 'ping') return ws.send(JSON.stringify({ type: 'pong' }));
+      if (message.type === 'connection_ack') {
+        return ws.send(JSON.stringify({
+          id: '1', type: 'subscribe', payload: { query: SUBSCRIPTION, variables: { address: contractAddress, offset: { height } } },
+        }));
+      }
+      if (message.type === 'error' || message.type === 'complete') return fail(message.type);
+      if (message.type !== 'next') return;
+      const action = (message.payload as { data?: ActionMessage }).data?.contractActions;
+      if (!action) return;
+      const { state, transaction: { block } } = action;
+      const id = recordId(block.height, state);
+      if (block.height === height && seenInBlock.has(id)) return;
+      ws.pause();
+      try {
+        const read = readLedger(state);
+        if (prev) {
+          const record = signalRecordOf(id, block.timestamp, read.counters, prev.counters, read.usedReceipts - prev.usedReceipts);
+          if (record) newRecords.push(record);
+        }
+        prev = read;
+        processed++;
+      } catch (err) {
+        // Un estado que no se puede leer: la siguiente no sería seguida.
+        console.error('[history] crosses backfill cannot read a state:', err instanceof Error ? err.message : err);
+        prev = null;
+      }
+      if (block.height !== height) seenInBlock = new Set();
+      height = block.height;
+      seenInBlock.add(id);
+      if (height >= target) return finish();
+      setImmediate(() => { if (!stopped) ws.resume(); });
+    });
+  };
+  console.log(`[history] backfilling crosses from block ${height} to ${target}`);
+  connect();
 }
 
 type ActionMessage = {
@@ -216,25 +341,35 @@ function loadSnapshots(contractAddress: string): Snapshot[] {
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+// Si ha cambiado algo desde la última vez que se guardó cada fichero: así
+// no se reescriben enteros si no hay nada nuevo.
+let snapshotsDirty = false;
+let crossesDirty = false;
 
 /** Compacta lo antiguo y guarda el historial en disco (de golpe, para no dejar nunca un fichero a medias). */
 function saveSnapshots(contractAddress: string): void {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
   if (trackedAddress !== contractAddress) return;
-  snapshots = compactSnapshots(snapshots, Date.now() - KEEP_EXACT_MS);
-  try {
-    writeFileSync(`${HISTORY_FILE}.tmp`, serializeSnapshots(contractAddress, snapshots));
-    renameSync(`${HISTORY_FILE}.tmp`, HISTORY_FILE);
-  } catch (err) {
-    console.error(`[history] cannot save ${HISTORY_FILE}:`, err);
+  if (snapshotsDirty) {
+    snapshotsDirty = false;
+    snapshots = compactSnapshots(snapshots, Date.now() - KEEP_EXACT_MS);
+    try {
+      writeFileSync(`${HISTORY_FILE}.tmp`, serializeSnapshots(contractAddress, snapshots));
+      renameSync(`${HISTORY_FILE}.tmp`, HISTORY_FILE);
+    } catch (err) {
+      console.error(`[history] cannot save ${HISTORY_FILE}:`, err);
+    }
   }
   flushRecords();
-  try {
-    writeFileSync(`${CROSSES_FILE}.tmp`, serializeRecords(contractAddress, records));
-    renameSync(`${CROSSES_FILE}.tmp`, CROSSES_FILE);
-  } catch (err) {
-    console.error(`[history] cannot save ${CROSSES_FILE}:`, err);
+  if (crossesDirty) {
+    crossesDirty = false;
+    try {
+      writeFileSync(`${CROSSES_FILE}.tmp`, serializeRecords(contractAddress, records, coveredTo));
+      renameSync(`${CROSSES_FILE}.tmp`, CROSSES_FILE);
+    } catch (err) {
+      console.error(`[history] cannot save ${CROSSES_FILE}:`, err);
+    }
   }
 }
 
@@ -243,15 +378,16 @@ function flushRecords(): void {
   if (newRecords.length === 0) return;
   records = mergeRecords(records, newRecords, Date.now());
   newRecords = [];
+  crossesDirty = true;
 }
 
 /** Las señales apuntadas de este contrato que se guardaron; vacío si no hay fichero o es de otro. */
-function loadRecords(contractAddress: string): SignalRecord[] {
+function loadRecords(contractAddress: string): { records: SignalRecord[]; coveredTo: number | null } {
   try {
-    return parseRecords(readFileSync(CROSSES_FILE, 'utf8'), contractAddress);
+    return parseRecordsFile(readFileSync(CROSSES_FILE, 'utf8'), contractAddress);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') console.error(`[history] cannot read ${CROSSES_FILE}:`, err);
-    return [];
+    return { records: [], coveredTo: null };
   }
 }
 
@@ -317,7 +453,17 @@ async function ensureLastState(indexer: string, contractAddress: string): Promis
   lastStateFetch ??= latestContractState(indexer, contractAddress)
     .then((state) => {
       // Una transacción recibida mientras tanto es más reciente: no se pisa.
-      if (trackedAddress === contractAddress) lastStateHex ??= state;
+      if (trackedAddress !== contractAddress) return;
+      lastStateHex ??= state;
+      // De paso, la marca del catálogo, para que la primera transacción en
+      // directo solo avise si de verdad cambia el catálogo.
+      if (!catalogMark) {
+        try {
+          catalogMark = readLedger(lastStateHex).catalog;
+        } catch {
+          // Un estado sin los campos de Aegis: la marca sigue sin saberse.
+        }
+      }
     })
     .catch((err) => {
       console.error('[history] cannot read the current contract state:', err instanceof Error ? err.message : err);
@@ -379,9 +525,17 @@ export function trackContractHistory(
   saveTimer = null;
   trackedAddress = contractAddress;
   snapshots = loadSnapshots(contractAddress);
-  records = loadRecords(contractAddress);
+  ({ records, coveredTo } = loadRecords(contractAddress));
   newRecords = [];
+  snapshotsDirty = false;
+  crossesDirty = false;
+  lastUsedReceipts = null;
+  backfillDone = false;
+  liveGap = false;
+  stopBackfill?.();
+  stopBackfill = null;
   lastStateHex = null;
+  catalogMark = '';
   dayUnitsCache = null;
   lastStateFetch = null;
   seen = new Set();
@@ -403,15 +557,25 @@ export function trackContractHistory(
     const processPending = (): Snapshot | null => {
       if (!pending) return null;
       const { state, transaction: { block } } = pending;
-      const counters = readCounters(state);
+      const read = readLedger(state);
+      const counters = read.counters;
+      catalogMark = read.catalog;
       lastStateHex = state;
       // Si se sabe qué hizo esta transacción sola (la anterior es la justo
       // anterior en la cadena), se apunta la señal para los cruces.
       const prev = snapshots.at(-1);
-      if (!dropped && prev) {
-        const id = `${block.height}:${createHash('sha256').update(state).digest('hex').slice(0, 16)}`;
-        const record = signalRecordOf(id, block.timestamp, counters, prev.state);
+      const contiguous = !dropped && prev !== undefined && lastUsedReceipts !== null;
+      if (contiguous) {
+        const record = signalRecordOf(recordId(block.height, state), block.timestamp, counters, prev.state, read.usedReceipts - lastUsedReceipts!);
         if (record) newRecords.push(record);
+      }
+      lastUsedReceipts = read.usedReceipts;
+      // En directo, una vez rellenado lo anterior (ver backfillCrosses), cada
+      // transacción seguida amplía lo que ya está mirado. Tras un hueco
+      // (reconexión) se deja de ampliar: el siguiente arranque lo rellena.
+      if (isCaughtUp && !liveGap) {
+        if (!contiguous) liveGap = true;
+        else if (backfillDone) { coveredTo = block.height; crossesDirty = true; }
       }
       const snapshot: Snapshot = {
         height: block.height,
@@ -421,6 +585,7 @@ export function trackContractHistory(
         exact: !dropped,
       };
       snapshots.push(snapshot);
+      snapshotsDirty = true;
       pending = null;
       dropped = false;
       scheduleSave(contractAddress);
@@ -432,10 +597,15 @@ export function trackContractHistory(
       if (lastHeight === undefined || lastHeight < targetHeight) return;
       processPending();
       isCaughtUp = true;
+      // Sin ninguna transacción recibida al cargar (tras un reinicio) no hay
+      // marca del catálogo: se lee del estado actual.
+      if (!catalogMark) void ensureLastState(indexer.indexer, contractAddress);
       saveSnapshots(contractAddress);
       console.log(`[history] caught up: ${snapshots.length} snapshots loaded`);
       const snapshot = liveSnapshot(contractAddress);
       if (snapshot) emit({ type: 'snapshot', data: snapshot });
+      const last = snapshots.at(-1);
+      if (last) backfillCrosses(indexer.indexerWS, contractAddress, last.height);
       resolve();
     };
     const fetchTarget = () => {
@@ -487,7 +657,8 @@ export function trackContractHistory(
               // alta de tienda): un aviso por cada sellado o señal serviría para
               // clasificar todas las transacciones al segundo y enlazar la caja
               // con lo que viene después.
-              if (catalogMark !== markBefore) emit({ type: 'action', data: { contractAddress } });
+              // Sin marca de antes (aún no leída) no se sabe si ha cambiado: no se avisa.
+              if (markBefore && catalogMark !== markBefore) emit({ type: 'action', data: { contractAddress } });
               return;
             }
             if (block.timestamp >= Date.now() - RECENT_MS) {
@@ -669,8 +840,14 @@ export async function readCrosses(
   if (!await waitForHistory(indexer, contractAddress, waitMs)) return null;
   flushRecords();
   const now = Date.now();
-  // El principio, en un día entero (UTC): así una señal no entra ni sale del
-  // periodo en un instante exacto que permita aislarla comparando respuestas.
-  const from = Math.floor((now - RANGE_DAYS[query.range] * DAY_MS) / DAY_MS) * DAY_MS;
-  return crossTable(records, query, from, now);
+  // El mismo principio que los contadores del periodo (ver periodGrid),
+  // llevado al principio de su día de compra (UTC+1, como las fechas de
+  // compra): así una señal no entra ni sale del periodo en un instante
+  // exacto que permita aislarla comparando respuestas.
+  const since = snapshots[0]?.timestamp ?? null;
+  const fromOf = (range: TimeRange) => purchaseDayStart(purchaseDayOf(periodGrid(since, range, now).from));
+  // Los periodos más cortos también se sirven: se tienen en cuenta para que
+  // restando dos periodos no se vean las señales de entre sus principios.
+  const shorter = (Object.keys(RANGE_DAYS) as TimeRange[]).filter(r => RANGE_DAYS[r] < RANGE_DAYS[query.range]).map(fromOf);
+  return crossTable(records, query, fromOf(query.range), now, MIN_SIGNALS, shorter);
 }

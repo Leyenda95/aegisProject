@@ -133,9 +133,9 @@ function CrossBands({ lang, range, family, category, labels }: {
   const table = cross.data;
   if (!table) return <p className={styles.empty}>{cross.isError ? t.marketUnavailable : t.marketLoading}</p>;
   const rows: BarRow[] = table.rows.map((key, i) => ({
-    key, label: labels[Number(key)] ?? key, value: table.cells[i]?.[0] ?? 0, previous: null, change: null,
+    key, label: labels[Number(key)] ?? key, value: table.cells[i]?.[0] ?? null, previous: null, change: null,
   }));
-  return <BarList rows={rows} locale={t.locale} compare={false} />;
+  return <BarList rows={rows} locale={t.locale} compare={false} unitLabel={table.unit === 'units' ? t.lab.stats.units : t.lab.stats.signals} />;
 }
 
 /**

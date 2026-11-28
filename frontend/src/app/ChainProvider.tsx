@@ -138,7 +138,8 @@ export function ChainProvider({ children }: { children: ReactNode }) {
         setRecent(prev => [{ height, timestamp, delta }, ...prev].slice(0, RECENT_LIMIT));
       },
       // Aplicar, canjear o reseñar no cambian los contadores de arriba, pero
-      // sí las ofertas y las tiendas: se vuelven a leer sin esperar al sondeo.
+      // sí las ofertas, las tiendas y los cupones emitidos y canjeados de
+      // /history (ledger): se vuelven a leer sin esperar al sondeo.
       // Varias seguidas (una ráfaga al reconectar) cuentan como una.
       onAction: action => {
         if (action.contractAddress !== contractAddress || refresh !== undefined) return;
@@ -146,6 +147,7 @@ export function ChainProvider({ children }: { children: ReactNode }) {
           refresh = undefined;
           void queryClient.invalidateQueries({ queryKey: ['campaigns'] });
           void queryClient.invalidateQueries({ queryKey: ['stores'] });
+          void queryClient.invalidateQueries({ queryKey: ['history', contractAddress] });
         }, ACTION_DEBOUNCE_MS);
       },
       onLive: setLive,

@@ -50,6 +50,7 @@ const TOO_MANY_SPONSORED = {
 const TOO_MANY_CAMPAIGNS = { error: 'Too many offers from this connection, try again later', code: 'TOO_MANY_CAMPAIGNS' };
 const TOO_MANY_INSIGHTS = { error: 'Too many reports from this connection, try again later', code: 'TOO_MANY_INSIGHTS' };
 const INSIGHTS_FAILED = { error: 'The report could not be generated, try again later', code: 'INSIGHTS_FAILED' };
+const TOO_MANY_CROSSES = { error: 'Too many lab queries from this connection, try again later', code: 'TOO_MANY_CROSSES' };
 const TOO_MANY_SUBMITS = { error: 'Too many transactions from this connection, try again later', code: 'TOO_MANY_SUBMITS' };
 // POST /submit-tx: el código HTTP y el código fijo de cada forma de no enviar
 // una transacción (ver SubmitFailure en submitTx.ts). El mensaje lo da el error.
@@ -81,6 +82,10 @@ const insightsPerIp = perIpLimit('RATE_LIMIT_INSIGHTS_PER_HOUR', HOUR_MS);
 // Transacciones firmadas por una wallet que el backend envía al nodo, por IP
 // y hora: cada una gasta una llamada al RPC del backend (Blockfrost en preprod).
 const submitsPerIp = perIpLimit('RATE_LIMIT_SUBMIT_PER_HOUR', HOUR_MS);
+// Consultas del laboratorio (GET /crosses) por IP y hora: cada una puede
+// recalcular las tablas del periodo, y muchas seguidas sirven para buscar
+// combinaciones que dejen ver celdas ocultas.
+const crossesPerIp = perIpLimit('RATE_LIMIT_CROSSES_PER_HOUR', HOUR_MS);
 
 type AppContext = {
   providers: AegisProviders;
@@ -632,6 +637,7 @@ async function handleRequest(
     // las celdas de menos de 5 señales ocultas ya aquí.
     if (method === 'GET' && url?.startsWith('/crosses')) {
       if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
+      if (!crossesPerIp.take(clientIp(req))) return json(res, 429, TOO_MANY_CROSSES);
       const query = parseCrossesQuery(new URL(url, 'http://localhost').searchParams);
       const table = await readCrosses(ctx.config, ctx.contractAddress, query, 5_000);
       if (!table) return json(res, 503, { error: 'Contract history is still loading' });

@@ -1,8 +1,7 @@
-import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Lang } from '../api.ts';
 import { useChain } from '../app/ChainProvider.tsx';
-import { useTx } from '../app/TxProvider.tsx';
+import { useTx, type Applying } from '../app/TxProvider.tsx';
 import { useWallet } from '../app/WalletProvider.tsx';
 import { addCoupon } from '../coupons.ts';
 import { T } from '../i18n.ts';
@@ -10,24 +9,24 @@ import { explainTxError, type ReceiptJSON } from '../lace.ts';
 import { applyToOffer, type CampaignJSON } from '../rewards.ts';
 import { useReportFlow } from '../routes/demoFlow.ts';
 
-export type Applying = { campaignId: string; step: 'proving' | 'confirming' };
+export type { Applying };
 
 /**
  * Aplicar a una oferta con una compra verificada: prueba (en Aegis o en el
  * equipo del cliente), paga el patrocinio o la wallet, espera al cupón y lo
  * guarda en el dispositivo. Lo usan la pestaña Ofertas del móvil y la ficha
  * de la oferta del catálogo. En la demo cuenta que hay cupón (paso `apply`
- * del tour); fuera de ella, eso no hace nada.
+ * del tour); fuera de ella, eso no hace nada. Lo que va en curso y lo que
+ * falló es de toda la página (TxProvider): con la ficha y el móvil a la vez,
+ * mientras uno solicita, el otro no puede.
  */
 export function useApplyOffer(lang: Lang, proof: { local: boolean; blocked: boolean }) {
   const t = T[lang];
   const { wallet: lace } = useWallet();
   const { sponsored, contractAddress } = useChain();
-  const { confirming } = useTx();
+  const { confirming, applying, setApplying, applyFailed: failed, setApplyFailed: setFailed } = useTx();
   const queryClient = useQueryClient();
   const reportFlow = useReportFlow();
-  const [applying, setApplying] = useState<Applying | null>(null);
-  const [failed, setFailed] = useState<{ campaignId: string; message: string } | null>(null);
   const cannotPay = !lace && !sponsored;
 
   async function apply(campaign: CampaignJSON, receipt: ReceiptJSON) {

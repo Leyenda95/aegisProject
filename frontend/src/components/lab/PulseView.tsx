@@ -25,13 +25,15 @@ type View = 'chart' | 'table';
 /**
  * La serie acumulada de un contador en el periodo y en el anterior: la del
  * total viene siempre; la de una categoría, si el backend la sirve
- * (History.counters). null si no hay.
+ * (History.counters). El backend solo sirve los contadores que se movieron:
+ * si los sirve pero falta el de la categoría, es que va a cero. null si no
+ * los sirve.
  */
 export function counterSeries(data: History, field: keyof AegisState): { current: [number, number][]; previous: [number, number][] | null } | null {
   if (field === 'totalSignals') return { current: data.current, previous: data.previous };
-  const values = data.counters?.current[field];
-  if (!values) return null;
-  const before = data.counters?.previous?.[field];
+  if (!data.counters) return null;
+  const values = data.counters.current[field] ?? [];
+  const before = data.counters.previous ? data.counters.previous[field] ?? [] : null;
   return {
     current: data.current.map(([t], i): [number, number] => [t, values[i] ?? 0]),
     previous: before ? data.current.map(([t], i): [number, number] => [t, before[i] ?? 0]) : null,
@@ -170,7 +172,7 @@ export default function PulseView({ lang, lab, data: labData }: { lang: Lang; la
         <Movers lang={lang} title={t.lab.rising} rows={rising} range={lab.range} sparks={data?.counters ? subSparks(data, bucketMs) : undefined} />
         <Movers lang={lang} title={t.lab.falling} rows={falling} range={lab.range} sparks={data?.counters ? subSparks(data, bucketMs) : undefined} />
         <section className={styles.card}>
-          <InsightsReport lang={lang} heading={t.lab.agentReport} onUseOffer={inTour ? undefined : draft => navigate(offersHref({ section: 'store' }, draftLink(draft)))} />
+          <InsightsReport lang={lang} heading={t.lab.agentReport} tour={false} onUseOffer={inTour ? undefined : draft => navigate(offersHref({ section: 'store' }, draftLink(draft)))} />
         </section>
       </div>
     </>

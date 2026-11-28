@@ -113,8 +113,8 @@ export default function CampaignTool({ lang, proposal }: {
     setRedeemedNote(false);
     try {
       await redeemCoupon(lace, campaignId, key, lang, () => setConfirmingMsg(t.confirmRedeem));
-      // En la demo el cliente es este mismo navegador: su cupón pasa a canjeado.
-      markRedeemed(campaignId);
+      // En la demo el cliente es este mismo navegador: si la llave es la de su cupón, pasa a canjeado.
+      markRedeemed(campaignId, key);
       setCode('');
       setRedeemedNote(true);
     } catch (e: any) {

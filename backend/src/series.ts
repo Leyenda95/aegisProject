@@ -183,6 +183,23 @@ function counterSeries(states: readonly AegisState[], start: AegisState): Partia
 }
 
 /**
+ * Rejilla de la serie de un periodo: su principio (`from`, desde donde
+ * cuentan los contadores del periodo), el paso entre puntos y el último
+ * punto entero. Si el contrato (desplegado en `since`) es más nuevo que el
+ * periodo, empieza en su despliegue.
+ */
+export function periodGrid(since: number | null, range: TimeRange, now: number): { from: number; step: number; gridEnd: number } {
+  const span = RANGE_DAYS[range] * DAY_MS;
+  const start = since !== null ? Math.max(since, now - span) : now - span;
+  const step = STEPS_MS.find((s) => (now - start) / s <= MAX_POINTS) ?? STEPS_MS.at(-1)!;
+  const gridEnd = Math.floor(now / step) * step;
+  const from = since !== null && since > gridEnd - span
+    ? Math.min(Math.floor(since / step) * step, gridEnd)
+    : gridEnd - span;
+  return { from, step, gridEnd };
+}
+
+/**
  * Serie de un periodo para las gráficas: las señales acumuladas desde que
  * empieza, punto a punto, y lo mismo en el periodo anterior para comparar.
  * Si el contrato es más nuevo que el periodo, la serie empieza en su despliegue.
@@ -190,12 +207,7 @@ function counterSeries(states: readonly AegisState[], start: AegisState): Partia
 export function buildHistory(snapshots: readonly Snapshot[], range: TimeRange, now: number): History {
   const span = RANGE_DAYS[range] * DAY_MS;
   const since = snapshots[0]?.timestamp ?? null;
-  const start = since !== null ? Math.max(since, now - span) : now - span;
-  const step = STEPS_MS.find((s) => (now - start) / s <= MAX_POINTS) ?? STEPS_MS.at(-1)!;
-  const gridEnd = Math.floor(now / step) * step;
-  const from = since !== null && since > gridEnd - span
-    ? Math.min(Math.floor(since / step) * step, gridEnd)
-    : gridEnd - span;
+  const { from, step, gridEnd } = periodGrid(since, range, now);
 
   const times: number[] = [];
   for (let t = from; t <= gridEnd; t += step) times.push(t);

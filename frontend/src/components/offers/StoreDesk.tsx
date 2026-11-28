@@ -98,7 +98,9 @@ export default function StoreDesk({ lang, catalog, history, onOpen, readOnly }: 
   const cannotPay = !lace && !sponsored;
   const locked = readOnly || !!busy || !!confirming || cannotPay || !contractAddress;
   const classes = { field: styles.formField, label: '' };
-  const presented = catalog.coupons.filter(c => !c.redeemedAt && c.store === storeKey);
+  // En la demo el cliente es este mismo navegador: la caja ve todos sus cupones sin canjear, sea
+  // cual sea la tienda de la oferta (el backend canjea con la tienda de la campaña).
+  const presented = catalog.coupons.filter(c => !c.redeemedAt);
 
   function pickDemand(sub: string) {
     setForm({ ...form, subcategory: sub, sizeMin: null, sizeMax: null, where: 'other' });
@@ -134,8 +136,8 @@ export default function StoreDesk({ lang, catalog, history, onOpen, readOnly }: 
     setRedeemedNote(false);
     try {
       await redeemCoupon(lace, campaignId, key, lang, () => setConfirming(t.confirmRedeem));
-      // En la demo el cliente es este mismo navegador: su cupón pasa a canjeado.
-      markRedeemed(campaignId);
+      // En la demo el cliente es este mismo navegador: si la llave es la de su cupón, pasa a canjeado.
+      markRedeemed(campaignId, key);
       setCode('');
       setRedeemedNote(true);
     } catch (e: any) {
