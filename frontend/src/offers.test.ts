@@ -3,7 +3,7 @@ import type { CampaignJSON } from '../../contract/offer.ts';
 import { COLORS, SIZE_SCALES, STORE_RULES, SUBCATEGORY_INDEX, type Counts } from './api.ts';
 import type { Coupon } from './coupons.ts';
 import {
-  averageStars, clauseParts, conditionClauses, conditionFromForm, describeCondition, describeReward, EMPTY_OFFER_FORM, latestSignalSubcategory, offerFormFromMarket,
+  averageStars, clauseParts, conditionClauses, conditionFromForm, describeCondition, describeReward, describeRewardShort, EMPTY_OFFER_FORM, latestSignalSubcategory, offerFormFromMarket,
   offerDraftFromProposal, offerStatus, purchasedAfterFor, rewardFromForm, sortOffers, trendingSubcategories,
   storeName,
   subcategoryName, type OfferForm,
@@ -226,6 +226,15 @@ describe('lo que ofrece una campaña', () => {
     expect(reward).toEqual({ subcategory: SUBCATEGORY_INDEX.indexOf('outerwear'), color: COLORS.indexOf('black') });
     expect(describeReward(reward, 'es')).toBe('En abrigos (moda) de color negro');
     expect(describeReward(reward, 'en')).toBe('On outerwear (fashion) in black');
+  });
+
+  it('en corto, para la tarjeta del catálogo: sin la categoría', () => {
+    const reward = rewardFromForm({ subcategory: 'outerwear', color: 'black' });
+    expect(describeRewardShort(reward, 'es')).toBe('En abrigos de color negro');
+    expect(describeRewardShort(reward, 'en')).toBe('On outerwear in black');
+    expect(describeRewardShort({ subcategory: SUBCATEGORY_INDEX.indexOf('shoes') }, 'es')).toBe('En calzado');
+    expect(describeRewardShort({}, 'es')).toBe('En toda la tienda');
+    expect(describeRewardShort({ subcategory: 999 }, 'es')).toBe('En toda la tienda');
   });
 });
 

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router';
+import { createPortal } from 'react-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { usePreferences } from '../app/PreferencesProvider.tsx';
 import { useChain } from '../app/ChainProvider.tsx';
 import { useWallet } from '../app/WalletProvider.tsx';
+import { useHeaderNav } from '../app/headerNav.ts';
 import { cx } from '../cx.ts';
 import LandingScreen from '../components/LandingScreen.tsx';
 import StatsRibbon from '../components/StatsRibbon.tsx';
@@ -21,6 +23,7 @@ import { TourStepContext, useTourFocus, useTourStep } from '../story/tourFocus.t
 import { cartGoal, saleStart, type TourFacts } from '../story/tour.ts';
 import { useGuidedTour, useTourRoute, type GuidedTour } from '../story/useGuidedTour.ts';
 import { useDemoIntent } from '../hooks/useDemoIntent.ts';
+import { PILLAR_PARAM, pillarForStep, pillarFromParam, withPillar, type Pillar } from '../marketPillars.ts';
 import styles from './DemoPage.module.css';
 
 type Tab = 'store' | 'user';
@@ -47,6 +50,7 @@ export default function DemoPage({ scene }: { scene: DemoScene }) {
   const { state } = useChain();
   const { wallet } = useWallet();
   const navigate = useNavigate();
+  const navSlot = useHeaderNav();
   const [tab, setTab] = useState<Tab>('store');
   const [breakdownOpen, setBreakdownOpen] = useState(false);
   // Se incrementa al cobrar un ticket y al pulsar "Ir al móvil" desde la
@@ -68,6 +72,9 @@ export default function DemoPage({ scene }: { scene: DemoScene }) {
   const tour = useGuidedTour(facts);
   const market = tour ? tour.step.view === 'market' : scene.kind === 'free' && scene.view === 'market';
   const side = tour ? tour.step.side : tab;
+  // Qué parte del Mercado se ve: en el tour, la del paso; fuera, la de la URL (/market?view=offers).
+  const [params] = useSearchParams();
+  const pillar = tour ? pillarForStep(tour.step.focus) : pillarFromParam(params.get(PILLAR_PARAM));
 
   useEffect(() => {
     if (!flow.sealedNonce) return;
@@ -119,14 +126,15 @@ export default function DemoPage({ scene }: { scene: DemoScene }) {
           </div>
         )}
 
-        {(!tour || tourDone) && <DemoTabs market={market} tab={side} onTab={showTab} />}
+        {/* Las pestañas van en la cabecera, entre el logo y la wallet. */}
+        {(!tour || tourDone) && navSlot && createPortal(<DemoTabs market={market} pillar={pillar} tab={side} onTab={showTab} />, navSlot)}
 
         {/* La caja y el móvil se quedan montados siempre (solo se oculta lo que
             no toca): así una acción en curso (un cobro esperando confirmación,
             p. ej.) no se pierde al cambiar de pestaña, y la cesta o el ticket
             abierto siguen como estaban al volver. */}
-        <main className={cx(styles.main, !market && styles.mainDemo, tour && styles.tourMain)}>
-          {market && <MarketView lang={lang} />}
+        <main className={cx(styles.main, market ? styles.mainMarket : styles.mainDemo, tour && styles.tourMain)}>
+          {market && <MarketView lang={lang} pillar={pillar} />}
           <div hidden={market}>
             {(!tour || tourDone) && <DemoProgress lang={lang} flow={flow} onViewMarket={() => navigate('/market')} />}
             <div className={styles.split} data-tab={side}>
@@ -180,19 +188,24 @@ function SceneContent({ scene, tour, facts }: { scene: DemoScene; tour: GuidedTo
 }
 
 /**
- * Pestañas de la demo libre: primero el Mercado (el laboratorio de datos),
- * luego la demo. En escritorio, "Demo" enseña la caja y el móvil
+ * Pestañas de la demo libre: primero las dos partes del Mercado, la
+ * inteligencia de mercado (el laboratorio de datos) y el catálogo de
+ * ofertas, y luego la demo. En escritorio, "Demo" enseña la caja y el móvil
  * a la vez; en tableta y móvil, cada uno tiene su pestaña (ver .wideOnly y
- * .narrowOnly). Al lado, la entrada al tour guiado.
+ * .narrowOnly). Al lado, la entrada al tour guiado. Van en la cabecera.
  */
-function DemoTabs({ market, tab, onTab }: { market: boolean; tab: Tab; onTab: (tab: Tab) => void }) {
+function DemoTabs({ market, pillar, tab, onTab }: { market: boolean; pillar: Pillar; tab: Tab; onTab: (tab: Tab) => void }) {
   const { t } = usePreferences();
   const navigate = useNavigate();
+  const openMarket = (next: Pillar) => navigate({ pathname: '/market', search: withPillar(new URLSearchParams(), next).toString() });
   return (
     <div className={styles.tabsWrap}>
       <div className={styles.tabs}>
-        <button className={styles.tab} onClick={() => navigate('/market')} aria-pressed={market}>
-          {t.tabMarket}
+        <button className={styles.tab} onClick={() => openMarket('insights')} aria-pressed={market && pillar === 'insights'}>
+          {t.insightsTitle}
+        </button>
+        <button className={styles.tab} onClick={() => openMarket('offers')} aria-pressed={market && pillar === 'offers'}>
+          {t.marketOffers}
         </button>
         <button className={cx(styles.tab, styles.wideOnly)} onClick={() => onTab(tab)} aria-pressed={!market}>
           {t.tabDemo}

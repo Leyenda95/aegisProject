@@ -102,7 +102,8 @@ export const SUBCAT_TO_CATEGORY: Record<string, Category> = Object.fromEntries(
   CATEGORIES.flatMap(c => (SUBCATEGORIES[c] as readonly string[]).map(s => [s, c] as const)),
 ) as Record<string, Category>;
 
-function hashId(s: string): number {
+/** Un número estable a partir de un texto (para elegir siempre lo mismo para lo mismo). */
+export function hashId(s: string): number {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
   return Math.abs(h);

@@ -1,13 +1,10 @@
-// Lógica pura del catálogo de ofertas del Mercado (components/offers): qué
-// ofertas salen con los filtros elegidos y en qué orden, las cifras de
-// arriba, a cuánta compra verificada llega una condición, en qué paso del
-// recorrido está una oferta para este cliente y qué ha cambiado entre dos
-// lecturas del catálogo. Sin red ni React.
+// Lógica pura del catálogo de ofertas del Mercado (components/offers): la
+// categoría de una oferta, a cuánta compra verificada llega una condición,
+// en qué paso del recorrido está una oferta para este cliente y qué ha
+// cambiado entre dos lecturas del catálogo. Sin red ni React.
 import { AMOUNT_FIELDS, SUBCATEGORY_INDEX, type AegisState, type Category, type History } from './api.ts';
 import { SUBCAT_TO_CATEGORY } from './catalog.ts';
-import { isActive } from './demand.ts';
-import type { CatalogSort, Fit } from './offersHub.ts';
-import { sortOffers, type OfferForm, type OfferStatus } from './offers.ts';
+import type { OfferForm, OfferStatus } from './offers.ts';
 import { comparable, counterChange, subcategoryField } from './sectors.ts';
 
 /** Lo que hace falta de una oferta publicada (ver CampaignJSON en contract/offer.ts). */
@@ -26,78 +23,6 @@ export type CatalogOffer<C extends CatalogCampaign = CatalogCampaign> = { campai
 export function offerCategory(campaign: Pick<CatalogCampaign, 'reward'>): Category | null {
   const sub = campaign.reward.subcategory === undefined ? undefined : SUBCATEGORY_INDEX[campaign.reward.subcategory];
   return sub ? SUBCAT_TO_CATEGORY[sub] ?? null : null;
-}
-
-// Qué estados entran en cada opción del filtro «Para ti».
-const FIT_STATUSES: Record<Fit, readonly OfferStatus[] | null> = {
-  all: null,
-  met: ['eligible', 'publishFirst'],
-  coupon: ['coupon', 'redeemed'],
-};
-
-/**
- * Las ofertas que pasan los filtros: «Para ti», categoría de lo que ofrecen
- * (una oferta de toda la tienda sale en todas) y tienda (por su clave).
- */
-export function filterOffers<O extends CatalogOffer>(
-  offers: readonly O[],
-  filters: { fit: Fit; category: Category | null; storeKey: string | null },
-): O[] {
-  const statuses = FIT_STATUSES[filters.fit];
-  return offers.filter(({ campaign, status }) => {
-    if (statuses && !statuses.includes(status)) return false;
-    if (filters.storeKey !== null && campaign.store !== filters.storeKey) return false;
-    if (filters.category !== null) {
-      const category = offerCategory(campaign);
-      if (category !== null && category !== filters.category) return false;
-    }
-    return true;
-  });
-}
-
-/**
- * Ordena el catálogo: «Para ti primero» es el orden de la pestaña Ofertas
- * del móvil (sortOffers); los demás, por solicitudes, descuento o id, y a
- * igualdad, la más nueva primero.
- */
-export function sortCatalog<O extends CatalogOffer>(offers: readonly O[], sort: CatalogSort): O[] {
-  if (sort === 'you') return sortOffers(offers);
-  const newer = (a: O, b: O) => Number(b.campaign.id) - Number(a.campaign.id);
-  const by: Record<Exclude<CatalogSort, 'you'>, (a: O, b: O) => number> = {
-    apps: (a, b) => (b.campaign.applications - a.campaign.applications) || newer(a, b),
-    discount: (a, b) => (b.campaign.discount - a.campaign.discount) || newer(a, b),
-    new: newer,
-  };
-  return [...offers].sort(by[sort]);
-}
-
-export type HubFigures = {
-  /** Ofertas activas (no caducadas). */
-  active: number;
-  /** Tiendas distintas con alguna oferta activa. */
-  publishing: number;
-  /** Solicitudes de todas las ofertas (cada una emitió un cupón). */
-  applications: number;
-  /** Reseñas verificadas de las tiendas conocidas. */
-  reviews: number;
-  /** Ofertas en las que este cliente puede hacer algo ya: aplicar o enseñar su cupón. Lo sabe solo su dispositivo. */
-  forYou: number;
-};
-
-/** Las cifras de arriba del catálogo. */
-export function hubFigures(
-  offers: readonly CatalogOffer[],
-  stores: readonly { reviews: number }[],
-  now: number,
-): HubFigures {
-  const active = offers.filter(o => isActive(o.campaign, now));
-  return {
-    active: active.length,
-    publishing: new Set(active.map(o => o.campaign.store)).size,
-    applications: offers.reduce((sum, o) => sum + o.campaign.applications, 0),
-    reviews: stores.reduce((sum, s) => sum + s.reviews, 0),
-    forYou: offers.filter(o => o.status === 'eligible' || o.status === 'coupon').length,
-  };
 }
 
 /** Cuándo caduca una oferta (milisegundos), o null si no caduca. */

@@ -6,7 +6,7 @@ import { T } from '../../i18n.ts';
 import { averageStars, storeName } from '../../offers.ts';
 import { Badge, Source } from '../lab/parts.tsx';
 import lab from '../lab/Lab.module.css';
-import { StoreMark } from './OfferCard.tsx';
+import { StoreMark } from './OfferBadges.tsx';
 import styles from './Offers.module.css';
 
 type Key = 'name' | 'offers' | 'applications' | 'rating' | 'reviews';

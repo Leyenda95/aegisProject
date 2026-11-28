@@ -41,14 +41,19 @@ export default function CalendarHeat({ lang, dates }: { lang: Lang; dates: Purch
   const values = [...dates.previous.daily, ...dates.current.daily];
   const today = dates.current.lastDay;
   const weeks = Math.max(4, Math.min(53, Math.floor((width - LEFT) / (CELL + GAP))));
-  // Empieza en el lunes de la primera semana que cabe.
-  const start = Math.max(first, today - mondayIndex(today) - (weeks - 1) * 7);
+  // Empieza en el lunes de la primera semana que cabe. Como en la maqueta, la
+  // rejilla va entera: los días de antes de los dos periodos no se conocen y
+  // salen vacíos y atenuados, sin cuadro de valores.
+  const start = today - mondayIndex(today) - (weeks - 1) * 7;
   const levels = quantileLevels(values);
-  const cells: { day: number; value: number; level: number; out: boolean; col: number; row: number }[] = [];
+  const cells: { day: number; value: number | null; level: number; out: boolean; col: number; row: number }[] = [];
   for (let day = start; day <= today; day++) {
     const i = day - first;
-    const col = Math.floor((day - (today - mondayIndex(today) - (weeks - 1) * 7)) / 7);
-    cells.push({ day, value: values[i] ?? 0, level: levels[i] ?? 0, out: day < dates.current.firstDay, col, row: mondayIndex(day) });
+    const known = i >= 0;
+    cells.push({
+      day, value: known ? values[i] ?? 0 : null, level: known ? levels[i] ?? 0 : 0,
+      out: day < dates.current.firstDay, col: Math.floor((day - start) / 7), row: mondayIndex(day),
+    });
   }
   const dateOf = (day: number) => day * DAY_MS;
   const w = LEFT + weeks * (CELL + GAP);
@@ -69,10 +74,11 @@ export default function CalendarHeat({ lang, dates }: { lang: Lang; dates: Purch
             return (
               <g key={c.day}>
                 {c.row === 0 && date.getUTCDate() <= 7 && <text className={styles.tick} x={x} y="10">{month.format(date)}</text>}
+                {/* El color va en style: var() en el atributo fill no lo leen todos los navegadores. */}
                 <rect
                   x={x} y={y} width={CELL} height={CELL} rx="2"
-                  fill={FILL[c.level]} className={c.out ? styles.calOut : undefined}
-                  {...bind({ title: long.format(date), rows: [{ value: number.format(c.value), label: t.lab.stats.units }] })}
+                  style={{ fill: FILL[c.level] }} className={c.out ? styles.calOut : undefined}
+                  {...(c.value === null ? {} : bind({ title: long.format(date), rows: [{ value: number.format(c.value), label: t.lab.stats.units }] }))}
                 />
               </g>
             );

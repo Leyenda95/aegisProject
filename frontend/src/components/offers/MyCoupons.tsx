@@ -10,7 +10,7 @@ import lab from '../lab/Lab.module.css';
 import StoreReview from '../StoreReview.tsx';
 import CouponPass from './CouponPass.tsx';
 import { ProofBlockedNote, type FlowActions } from './OfferFlow.tsx';
-import { StatusPill } from './OfferCard.tsx';
+import { StatusPill } from './OfferBadges.tsx';
 import styles from './Offers.module.css';
 
 type Props = {

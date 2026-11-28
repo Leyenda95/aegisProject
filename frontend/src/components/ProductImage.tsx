@@ -12,16 +12,17 @@ import styles from './ProductImage.module.css';
  *
  * La imagen se muestra entera dentro de un recuadro cuadrado (object-fit:
  * contain), sin recortar ni deformar, sobre un fondo neutro. Así da igual
- * el tamaño o la proporción del fichero que se suba.
+ * el tamaño o la proporción del fichero que se suba. `className` cambia el
+ * recuadro (su tamaño, su fondo) donde hace falta otro.
  */
-export default function ProductImage({ product }: { product: Product }) {
+export default function ProductImage({ product, className }: { product: Product; className?: string }) {
   const candidates = productImageCandidates(product);
   const [idx, setIdx] = useState(0);
   const src = candidates[idx];
 
   if (!src) {
     return (
-      <div className={cx(styles.frame, styles.emoji)}>
+      <div className={cx(styles.frame, styles.emoji, className)}>
         {SUBCATEGORY_ICONS[product.subcategory] ?? '📦'}
       </div>
     );
@@ -29,7 +30,7 @@ export default function ProductImage({ product }: { product: Product }) {
 
   return (
     <img
-      className={cx(styles.frame, styles.photo)}
+      className={cx(styles.frame, styles.photo, className)}
       src={src}
       alt=""
       loading="lazy"

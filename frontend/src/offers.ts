@@ -192,6 +192,20 @@ export function describeReward(r: RewardJSON, lang: Lang): string {
   return t.offerRewardOn(subcategoryName(r.subcategory, lang), color);
 }
 
+/**
+ * Lo que ofrece, en corto, para la tarjeta del catálogo: como describeReward
+ * pero sin la categoría entre paréntesis («En abrigos»); la tarjeta ya lleva
+ * la foto de lo que ofrece.
+ */
+export function describeRewardShort(r: RewardJSON, lang: Lang): string {
+  const t = T[lang];
+  const sub = r.subcategory === undefined ? undefined : SUBCATEGORY_INDEX[r.subcategory];
+  if (sub === undefined) return t.offerRewardWhole;
+  const color = r.color === undefined ? null : COLOR_LABELS[lang][COLORS[r.color] ?? 'none'];
+  const label = sub === 'other' ? CATEGORY_LABELS[lang].other : SUBCATEGORY_LABELS[lang][sub];
+  return t.offerRewardOn(label, color);
+}
+
 /** El rango de tallas del formulario, si la subcategoría tiene tallas y se ha elegido algún lado. */
 function sizeRange(form: OfferForm): ConditionJSON['size'] {
   const kind = sizeKindOf(form.subcategory);

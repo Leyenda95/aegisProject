@@ -111,10 +111,9 @@ describe('nivel de cada valor del calendario (quantileLevels)', () => {
     expect(quantileLevels([0, 0, 0])).toEqual([0, 0, 0]);
   });
 
-  it('con todos los positivos iguales, el mismo nivel', () => {
-    const out = quantileLevels([4, 4, 4, 4]);
-    expect(new Set(out).size).toBe(1);
-    expect(out[0]).toBeGreaterThanOrEqual(1);
+  it('con todos los positivos iguales, el último nivel (son el máximo)', () => {
+    expect(quantileLevels([4, 4, 4, 4])).toEqual([5, 5, 5, 5]);
+    expect(quantileLevels([0, 1, 0, 1], 3)).toEqual([0, 3, 0, 3]);
   });
 
   it('los ceros siguen en 0 y el resto queda entre 1 y 5', () => {

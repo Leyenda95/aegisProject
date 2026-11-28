@@ -21,7 +21,7 @@ import { useReportFlow } from '../../routes/demoFlow.ts';
 import { sectorRows } from '../../sectors.ts';
 import { Badge, Change, Source } from '../lab/parts.tsx';
 import lab from '../lab/Lab.module.css';
-import OfferCard from './OfferCard.tsx';
+import { OfferFace } from './OfferCard.tsx';
 import { ConditionFields, DiscountField, RewardFields } from './OfferComposer.tsx';
 import styles from './Offers.module.css';
 
@@ -230,7 +230,7 @@ export default function StoreDesk({ lang, catalog, history, onOpen, readOnly }: 
         <div className={styles.side}>
           <section className={lab.card}>
             <div className={lab.cardHead}><h3 className={lab.cardTitle}>{h.preview}</h3></div>
-            <OfferCard lang={lang} campaign={preview} stores={catalog.stores} />
+            <div className={styles.previewPoster}><OfferFace lang={lang} campaign={preview} stores={catalog.stores} /></div>
             <div className={`${styles.formField} ${styles.previewChecks}`}>
               <span>{t.campaignPreview}</span>
               <ul className={styles.checks}>

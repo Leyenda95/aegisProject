@@ -166,7 +166,7 @@ for (const theme of ['light', 'dark'] as const) {
     test('mercado', async ({ page }) => {
       await open(page, theme);
       await enter(page);
-      await page.getByRole('button', { name: 'Mercado', exact: true }).click();
+      await page.getByRole('button', { name: 'Inteligencia de mercado', exact: true }).click();
       await expect(page).toHaveURL(/\/market$/);
       // El Mercado abre la inteligencia de mercado; el catálogo de ofertas es la otra parte.
       await expect(page.getByRole('heading', { name: 'Unidades verificadas' })).toBeVisible();

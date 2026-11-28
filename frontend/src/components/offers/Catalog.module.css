@@ -1,0 +1,719 @@
+/* Catálogo de ofertas, vista del cliente (CatalogSection, OfferCard,
+   CatalogPop, OfferSheet), como en docs/maqueta-ofertas-streaming.html:
+   filas tipo plataforma de vídeo, tarjetas 16:9 con la foto de lo que se
+   ofrece, el panel que se amplía al pasar el ratón y la ficha. Sobrias, con
+   las superficies, la tinta, las líneas y el acento de la web (index.css),
+   en claro y en oscuro. Lo que cambia con el ancho mira el
+   sitio del catálogo (contenedor `hub`, en Offers.module.css), no la ventana:
+   en el tour el panel le quita ancho. */
+
+.catalog,
+.pop,
+.sheet {
+  --btn-bg: var(--accent-fill);
+  --btn-ink: var(--on-accent);
+  --round-line: var(--accent-line);
+}
+
+.catalog {
+  --card-w: 296px;
+  --rank-size: 168px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+}
+
+@container hub (max-width: 900px) {
+  .catalog { --card-w: 250px; --rank-size: 132px; }
+}
+
+@container hub (max-width: 640px) {
+  .catalog { --card-w: 212px; --rank-size: 108px; gap: 22px; }
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Pastillas: una por fila */
+.pills {
+  display: flex;
+  gap: 8px;
+  margin: -2px;
+  padding: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pills::-webkit-scrollbar { display: none; }
+
+.pill {
+  flex: 0 0 auto;
+  padding: 7px 14px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.pill[aria-pressed="true"] {
+  font-weight: 600;
+  color: var(--btn-ink);
+  background: var(--btn-bg);
+  border-color: transparent;
+}
+
+/* La imagen: la foto de lo que se ofrece sobre la superficie de la web, con
+   una luz suave detrás. Las fotos son recortes de fondo transparente de 256
+   px como mucho; se ven enteras (contain) y nunca más grandes que el fichero,
+   así que no se pixelan. Todo en unidades del ancho (cqw): se ve igual a
+   cualquier tamaño, así que el panel ampliado es la misma tarjeta escalada. */
+.face {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  container-type: inline-size;
+  aspect-ratio: 16 / 9;
+  color: var(--ink);
+  text-align: left;
+  background:
+    radial-gradient(42% 70% at 76% 50%, var(--raised) 0%, transparent 100%),
+    var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.photos {
+  position: absolute;
+  top: 7cqw;
+  right: 5cqw;
+  bottom: 7cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38cqw;
+}
+
+.photos img {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+
+/* Toda la tienda: tres productos suyos, el primero más grande. */
+.mosaic {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 2cqw;
+  width: 44cqw;
+}
+
+.mosaic img { place-self: center; }
+.mosaic img:first-child { grid-row: 1 / 3; }
+
+.faceTxt {
+  position: absolute;
+  left: 6cqw;
+  top: 50%;
+  translate: 0 -62%;
+  display: flex;
+  flex-direction: column;
+  gap: 1.4cqw;
+  max-width: 48cqw;
+}
+
+.disc {
+  font-size: 12cqw;
+  font-weight: 750;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  color: var(--ink-bright);
+}
+
+.what {
+  font-size: max(4.4cqw, 11px);
+  font-weight: 550;
+  line-height: 1.2;
+  color: var(--ink-soft);
+}
+
+.mark {
+  position: absolute;
+  left: 6cqw;
+  bottom: 5cqw;
+  display: inline-flex;
+  align-items: center;
+  gap: 1.6cqw;
+  max-width: 48cqw;
+  font-size: max(3.6cqw, 9px);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ink-soft);
+}
+
+.mark i {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 5.6cqw;
+  height: 5.6cqw;
+  font-size: 3.2cqw;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 1.4cqw;
+}
+
+.tag {
+  position: absolute;
+  top: 3.4cqw;
+  right: 3.4cqw;
+  padding: 0.8cqw 2.2cqw;
+  font-size: max(3cqw, 9px);
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+/* Tarjeta: la imagen, que es el botón */
+.card {
+  display: block;
+  flex: 0 0 var(--card-w);
+  width: var(--card-w);
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  scroll-snap-align: start;
+  cursor: pointer;
+}
+
+.card .face { transition: border-color 0.15s; }
+.card:hover .face { border-color: var(--accent-line); }
+
+/* Tapada por su panel ampliado: no se ve, pero sigue recibiendo el ratón. */
+.card[data-popped] { opacity: 0; }
+
+/* Filas */
+.shelves {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+
+.shelf {
+  position: relative;
+  min-width: 0;
+}
+
+.shelfHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin-bottom: 10px;
+}
+
+.shelfHead h3 {
+  font-size: var(--text-2xl);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--ink-bright);
+}
+
+.shelfSub {
+  font-size: var(--text-xs);
+  color: var(--ink-faint);
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink-soft);
+  background: none;
+}
+
+.more:hover { color: var(--ink-bright); }
+.more svg { width: 14px; height: 14px; }
+
+.track {
+  display: flex;
+  gap: 12px;
+  margin: 0 -4px;
+  padding: 4px 4px 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 4px;
+  scrollbar-width: none;
+}
+
+.track::-webkit-scrollbar { display: none; }
+
+.arrow {
+  position: absolute;
+  /* A media altura de las tarjetas (la cabecera de la fila ocupa unos 48 px). */
+  top: calc(48px + var(--card-w) * 9 / 32 - 20px);
+  z-index: 5;
+  display: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  box-shadow: var(--shadow-xs);
+}
+
+.arrowPrev { left: 4px; }
+.arrowNext { right: 4px; }
+.arrow:hover { border-color: var(--accent-line); }
+.arrow svg { width: 20px; height: 20px; }
+
+@media (hover: hover) and (pointer: fine) {
+  .shelf:hover .arrow { display: grid; }
+}
+
+/* Top 10: número grande en un gris neutro, detrás de la tarjeta */
+.rank {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-end;
+  scroll-snap-align: start;
+}
+
+.rankN {
+  padding-left: 0.04em;
+  margin-right: -0.14em;
+  font-size: var(--rank-size);
+  font-weight: 800;
+  line-height: 0.74;
+  letter-spacing: -0.1em;
+  color: var(--gray-800);
+  user-select: none;
+}
+
+.rank .card {
+  position: relative;
+  z-index: 1;
+}
+
+/* Una fila sola (su pastilla o «Ver más») y las ofertas de una tienda en la ficha */
+.gridCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 16px 12px;
+}
+
+.storeGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 10px;
+}
+
+.gridCards .card,
+.storeGrid .card { width: auto; }
+
+/* La oferta destacada: el texto a la izquierda y la foto a la derecha, sobre
+   la misma superficie que las tarjetas */
+.hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.heroFace {
+  height: 420px;
+  aspect-ratio: auto;
+  border: none;
+  border-radius: 0;
+}
+
+.heroFace .photos { right: 6cqw; width: 36cqw; }
+.heroFace .mosaic { width: 40cqw; }
+.heroFace .tag { top: 16px; right: 16px; padding: 4px 10px; font-size: var(--text-2xs); }
+.heroFace .mark { left: auto; right: 20px; bottom: 16px; gap: 8px; font-size: var(--text-sm); }
+.heroFace .mark i { width: 22px; height: 22px; font-size: var(--text-2xs); border-radius: 5px; }
+
+.heroTxt {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  width: min(560px, 54%);
+  padding: 36px 40px;
+  color: var(--ink);
+}
+
+.heroEyebrow {
+  font-size: var(--text-xs);
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+}
+
+.heroDisc {
+  font-size: 80px;
+  font-weight: 750;
+  line-height: 0.9;
+  letter-spacing: -0.045em;
+  color: var(--ink-bright);
+}
+
+.heroWhat {
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink-bright);
+}
+
+.heroTxt .primary { flex: 0 1 auto; min-width: 200px; }
+
+@container hub (max-width: 900px) {
+  .heroDisc { font-size: 64px; }
+}
+
+/* Estrecho: la imagen arriba y el texto debajo */
+@container hub (max-width: 640px) {
+  .shelves { gap: 24px; }
+  .shelfHead h3 { font-size: var(--text-lg); }
+  .track { gap: 8px; }
+  .heroFace { height: auto; aspect-ratio: 16 / 9; border-bottom: 1px solid var(--line-soft); }
+  .heroFace .photos { right: 25cqw; width: 50cqw; }
+  .heroFace .mosaic { right: 22cqw; width: 56cqw; }
+  .heroFace .mark { left: 6cqw; right: auto; }
+  .heroTxt {
+    position: static;
+    width: auto;
+    padding: 16px;
+  }
+  .heroTxt .primary { flex: 1; min-width: 0; }
+  .heroDisc { font-size: 56px; }
+  .heroWhat { font-size: var(--text-lg); }
+}
+
+/* Panel que se despliega al pasar el ratón (CatalogPop): flota en su capa;
+   solo se animan transform y opacity. El fondo y la sombra van en su propia
+   capa (popShade) para aparecer con un fundido mientras la imagen crece. */
+.pop {
+  position: absolute;
+  z-index: 60;
+  isolation: isolate;
+  transform-origin: 0 0;
+  will-change: transform;
+  border-radius: 8px;
+}
+
+.popShade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--surface);
+  border-radius: 8px;
+  outline: 1px solid var(--line);
+  box-shadow: var(--offer-pop-shadow);
+}
+
+.popFace {
+  display: block;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.popFace .face { border-width: 0 0 1px; border-color: var(--line-soft); border-radius: 8px 8px 0 0; }
+
+.popBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px;
+  color: var(--ink);
+}
+
+.popTitle {
+  font-size: var(--text-lg);
+  font-weight: 650;
+  line-height: 1.25;
+  color: var(--ink-bright);
+}
+
+/* Piezas del panel, la destacada y la ficha */
+.storeLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+}
+
+.storeLine b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.star {
+  width: 13px;
+  height: 13px;
+  color: var(--warn-ink);
+}
+
+.state {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: var(--text-sm);
+  font-weight: 550;
+  line-height: 1.35;
+}
+
+.state svg { flex: 0 0 auto; width: 17px; height: 17px; margin-top: 1px; }
+.stateWarn { color: var(--warn-ink); }
+.stateDim { color: var(--ink-soft); }
+.stateOk { color: var(--success); }
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.primary {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 16px;
+  font-size: var(--text-base);
+  font-weight: 650;
+  white-space: nowrap;
+  color: var(--btn-ink);
+  background: var(--btn-bg);
+  border-radius: 8px;
+}
+
+.primary svg { flex: 0 0 auto; width: 17px; height: 17px; }
+.primary:hover:not(:disabled) { filter: brightness(0.92); }
+.primary:disabled { opacity: 0.45; cursor: default; }
+.primary.busy { opacity: 0.8; cursor: progress; }
+
+.round {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 1.5px solid var(--round-line);
+  border-radius: 50%;
+}
+
+.round:hover { border-color: currentColor; }
+.round svg { width: 18px; height: 18px; }
+
+/* Abajo: los avisos encima del botón principal y los redondos */
+.foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Arriba, en pequeño: la tienda y la caducidad si quedan pocos días */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.soon {
+  font-size: var(--text-2xs);
+  font-weight: 550;
+  color: var(--warn-ink);
+}
+
+.conds {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* En el panel y la ficha los requisitos son lo principal: más grandes y con aire */
+.popBody .conds,
+.sheetBody .conds {
+  gap: 8px;
+  padding: 12px 0;
+  border-block: 1px solid var(--line-soft);
+}
+
+.popBody .conds ul,
+.sheetBody .conds ul { gap: 7px; }
+
+.popBody .conds li,
+.sheetBody .conds li {
+  gap: 9px;
+  font-size: var(--text-base);
+  color: var(--ink);
+}
+
+.popBody .conds li svg,
+.sheetBody .conds li svg { width: 17px; height: 17px; margin-top: 1px; }
+
+.popBody .conds .state,
+.sheetBody .conds .state {
+  margin-top: 4px;
+  font-size: var(--text-base);
+  font-weight: 650;
+}
+
+.condsHead {
+  font-size: var(--text-2xs);
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.conds ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+}
+
+.conds li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+}
+
+.conds li svg { flex: 0 0 auto; width: 15px; height: 15px; margin-top: 2px; }
+.condMet { color: var(--ink-pale); }
+.condMet svg { color: var(--success); }
+.condUnmet { color: var(--ink-soft); }
+.condUnmet svg { color: var(--ink-faint); }
+
+.error {
+  font-size: var(--text-xs);
+  color: var(--danger);
+}
+
+.note {
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+}
+
+.hiddenNote {
+  padding-top: 12px;
+  font-size: var(--text-xs);
+  color: var(--ink-faint);
+  border-top: 1px solid var(--line-soft);
+}
+
+/* Ficha: ventana centrada; en estrecho, hoja que sube desde abajo */
+.sheet {
+  width: min(560px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  color: var(--ink);
+  background: var(--surface);
+  border: none;
+  border-radius: 12px;
+  outline: 1px solid var(--line);
+  box-shadow: var(--offer-pop-shadow);
+}
+
+.sheet::backdrop { background: var(--scrim); }
+
+.sheetArt { position: relative; }
+.sheetArt .face { border-width: 0 0 1px; border-color: var(--line-soft); border-radius: 0; }
+
+.close {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+
+.close svg { width: 18px; height: 18px; }
+
+.sheetBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 22px;
+}
+
+.sheetBody h2 {
+  font-size: var(--text-2xl);
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--ink-bright);
+}
+
+@media (max-width: 640px) {
+  .sheet {
+    width: 100vw;
+    max-height: 92dvh;
+    margin: auto 0 0;
+    border-radius: 14px 14px 0 0;
+  }
+}

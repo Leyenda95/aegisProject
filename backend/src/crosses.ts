@@ -31,6 +31,9 @@ const WEEKDAY = ['buysSunday', 'buysMonday', 'buysTuesday', 'buysWednesday', 'bu
 const AGE = ['age18to24', 'age25to34', 'age35to44', 'age45to54', 'age55to64', 'age65plus'] as const;
 const AVG = ['avgUnder20', 'avg20to50', 'avg50to100', 'avg100to300', 'avgOver300'] as const;
 
+/** Los contadores de cada familia, por la posición de su tramo (la de SignalRecord). */
+export const BAND_FIELDS = { amount: AMOUNT, weekday: WEEKDAY, age: AGE, avg: AVG } as const;
+
 /** Categorías y la primera y última subcategoría de cada una, por su índice en SUBCATEGORY_FIELDS (el del enum del contrato). */
 export const CATEGORY_RANGES = [
   ['signalsElectronics', 0, 5], ['signalsFashion', 6, 10], ['signalsFood', 11, 15],

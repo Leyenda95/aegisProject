@@ -167,6 +167,8 @@
   color: var(--ink-dim);
   background: transparent;
   border-bottom: 2px solid transparent;
+  /* Sin el radio de los botones (index.css): la raya de la elegida, recta como en la maqueta. */
+  border-radius: 0;
 }
 
 .tab[aria-selected="true"] {
@@ -711,6 +713,7 @@
   text-transform: inherit;
   color: inherit;
   background: transparent;
+  padding: 0;
 }
 
 .table th[aria-sort] button {
@@ -745,6 +748,7 @@
   font-weight: 600;
   color: var(--ink);
   background: transparent;
+  padding: 0;
 }
 
 .toggle svg {
@@ -799,9 +803,14 @@
   width: 100%;
 }
 
+/* Es un botón: sin el relleno ni el radio de index.css (11px 22px), que lo
+   hacían más alto que sus 16px y lo metían bajo las celdas de debajo. */
 .mapCat {
   position: absolute;
+  z-index: 1;
   height: 16px;
+  padding: 0;
+  border-radius: 0;
   overflow: hidden;
   font-size: var(--text-2xs);
   font-weight: 600;

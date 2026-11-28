@@ -107,10 +107,13 @@ export function mondayIndex(day: number): number {
  * Nivel de cada valor para teñir un calendario o un mapa de calor: 0 si es
  * cero y, si no, de 1 a `levels` según sus cuantiles entre los que no son
  * cero (así unos pocos días muy altos no dejan todo lo demás en blanco).
+ * Si todos los que no son cero valen lo mismo, todos son el máximo y van al
+ * último nivel: con pocos datos, en el primero apenas se distinguían del cero.
  */
 export function quantileLevels(values: readonly number[], levels = 5): number[] {
   const sorted = values.filter(v => v > 0).sort((a, b) => a - b);
   if (sorted.length === 0) return values.map(() => 0);
+  if (sorted[0] === sorted[sorted.length - 1]) return values.map(v => (v <= 0 ? 0 : levels));
   const cuts = Array.from({ length: levels - 1 }, (_, i) => sorted[Math.floor(((i + 1) / levels) * (sorted.length - 1))]);
   return values.map(v => (v <= 0 ? 0 : 1 + cuts.filter(c => v > c).length));
 }

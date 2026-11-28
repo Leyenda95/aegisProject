@@ -12,13 +12,13 @@ describe('lo elegido en la URL (hubFromParams)', () => {
   });
 
   it('lee cada parámetro válido', () => {
-    expect(hubFromParams(params('section=mine&offer=12&fit=met&cat=fashion&store=c&sort=discount&list=table'))).toEqual({
-      section: 'mine', offer: '12', fit: 'met', category: 'fashion', store: 'c', sort: 'discount', list: 'table',
+    expect(hubFromParams(params('section=mine&offer=12&row=top&cat=fashion&store=c'))).toEqual({
+      section: 'mine', offer: '12', row: 'top', category: 'fashion', store: 'c',
     });
   });
 
   it('los valores que no se entienden vuelven al valor por defecto', () => {
-    expect(hubFromParams(params('section=x&offer=abc&fit=none&cat=cars&store=z&sort=price&list=grid'))).toEqual(DEFAULT_HUB);
+    expect(hubFromParams(params('section=x&offer=abc&row=none&cat=cars&store=z'))).toEqual(DEFAULT_HUB);
   });
 
   it('un id de oferta es un entero sin signo: sin decimales, sin signo ni demasiado largo', () => {
@@ -43,29 +43,29 @@ describe('lo elegido en la URL (hubFromParams)', () => {
 describe('escribir un cambio en la URL (withHub)', () => {
   it('solo escribe lo que no va por defecto', () => {
     expect(withHub(params(''), {}).toString()).toBe('');
-    expect(withHub(params(''), { section: 'mine', sort: 'new' }).toString()).toBe('section=mine&sort=new');
-    expect(withHub(params(''), { section: 'catalog', fit: 'all', sort: 'you', list: 'cards' }).toString()).toBe('');
+    expect(withHub(params(''), { section: 'mine', row: 'whole' }).toString()).toBe('section=mine&row=whole');
+    expect(withHub(params(''), { section: 'catalog', row: null }).toString()).toBe('');
   });
 
   it('volver al valor por defecto borra el parámetro', () => {
-    const next = withHub(params('section=mine&fit=met&offer=3'), { section: 'catalog', fit: 'all', offer: null });
+    const next = withHub(params('section=mine&row=forYou&offer=3'), { section: 'catalog', row: null, offer: null });
     expect(next.toString()).toBe('');
   });
 
   it('ida y vuelta: lo escrito se lee igual', () => {
-    const state: HubState = { section: 'stores', offer: '9', fit: 'coupon', category: 'sports', store: 'e', sort: 'apps', list: 'table' };
+    const state: HubState = { section: 'stores', offer: '9', row: 'forYou', category: 'sports', store: 'e' };
     expect(hubFromParams(withHub(params(''), state))).toEqual(state);
     expect(hubFromParams(withHub(params(''), DEFAULT_HUB))).toEqual(DEFAULT_HUB);
   });
 
   it('un cambio parcial conserva lo ya elegido', () => {
-    const next = withHub(params('fit=met&cat=food'), { sort: 'new' });
-    expect(hubFromParams(next)).toEqual({ ...DEFAULT_HUB, fit: 'met', category: 'food', sort: 'new' });
+    const next = withHub(params('row=top&cat=food'), { store: 'b' });
+    expect(hubFromParams(next)).toEqual({ ...DEFAULT_HUB, row: 'top', category: 'food', store: 'b' });
   });
 
   it('no pisa el pilar, la pestaña, el periodo, la comparación ni el borrador', () => {
     const url = params('view=offers&tab=sectors&range=30d&cmp=prev&bought=shoes&where=other&offered=tops&discount=20');
-    const next = withHub(url, { section: 'mine', offer: '4', fit: 'met', category: 'fashion', store: 'a', sort: 'apps', list: 'table' });
+    const next = withHub(url, { section: 'mine', offer: '4', row: 'whole', category: 'fashion', store: 'a' });
     for (const key of ['view', 'tab', 'range', 'cmp', 'bought', 'where', 'offered', 'discount']) {
       expect(next.get(key)).toBe(url.get(key));
     }
@@ -86,7 +86,7 @@ describe('escribir un cambio en la URL (withHub)', () => {
 describe('el borrador de oferta de la URL (draftFromParams)', () => {
   it('sin nada de borrador, null', () => {
     expect(draftFromParams(params(''))).toBeNull();
-    expect(draftFromParams(params('view=offers&section=mine&fit=met'))).toBeNull();
+    expect(draftFromParams(params('view=offers&section=mine&row=top'))).toBeNull();
   });
 
   it('con todos los campos, rellena el formulario', () => {
@@ -157,10 +157,10 @@ describe('enlaces al catálogo (offersHref)', () => {
   });
 
   it('lleva solo lo que no va por defecto', () => {
-    const url = params(offersHref({ section: 'store', offer: '3', sort: 'new', fit: 'all' }).split('?')[1]);
+    const url = params(offersHref({ section: 'store', offer: '3', row: null }).split('?')[1]);
     expect(url.get('view')).toBe('offers');
-    expect(hubFromParams(url)).toEqual({ ...DEFAULT_HUB, section: 'store', offer: '3', sort: 'new' });
-    expect(url.has('fit')).toBe(false);
+    expect(hubFromParams(url)).toEqual({ ...DEFAULT_HUB, section: 'store', offer: '3' });
+    expect(url.has('row')).toBe(false);
   });
 
   it('con borrador, lo escribe', () => {

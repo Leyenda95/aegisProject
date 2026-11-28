@@ -15,7 +15,7 @@ import styles from './Lab.module.css';
 const DAY_MS = 86_400_000;
 
 // Las pestañas, en su orden.
-const TABS: LabTab[] = ['pulse', 'sectors', 'buyers', 'lab', 'offers'];
+const TABS: LabTab[] = ['pulse', 'buyers', 'sectors', 'lab', 'offers'];
 
 /**
  * El laboratorio de inteligencia de mercado: presentación con la red, el

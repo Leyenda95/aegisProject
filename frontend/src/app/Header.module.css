@@ -93,6 +93,77 @@
   background: var(--accent-mark);
 }
 
+/* Navegación de la página, en medio: se queda con el sitio que dejan el logo
+   y los controles. Si aun así no cabe, la fila se desplaza en horizontal
+   (sin barra, como las pestañas del laboratorio) en vez de ensanchar la
+   página. Vacía (en /setup), no ocupa sitio. */
+.nav {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.nav::-webkit-scrollbar { display: none; }
+
+.nav:empty { display: none; }
+
+/* Centradas en su hueco; si no caben, los márgenes automáticos se quedan en
+   0 y la fila se desplaza desde el principio sin recortar la primera. */
+.nav > * { margin-inline: auto; }
+
+/* Con sitio de sobra, centradas en la página y no solo entre el logo y los
+   controles: tres columnas, las de los lados iguales. */
+@media (min-width: 1600px) {
+  .header:has(> .nav:not(:empty)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  .header:has(> .nav:not(:empty)) .controls {
+    justify-self: end;
+    margin-left: 0;
+  }
+}
+
+/* Con las pestañas en la cabecera, salvo en pantallas muy anchas, el logo
+   se queda como en tableta: sin el lema y con las píldoras de red y
+   patrocinio alternándose (ver la regla de tableta más abajo). Así todo cabe
+   en una línea desde 1360 px. */
+@media (max-width: 1599px) {
+  .header:has(> .nav:not(:empty)) .brandTagline { display: none; }
+
+  .header:has(> .nav:not(:empty)) .headerPills {
+    display: grid;
+    justify-items: stretch;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+  }
+
+  .header:has(> .nav:not(:empty)) .headerPills > * {
+    grid-area: 1 / 1;
+    justify-content: center;
+    border-color: transparent !important;
+    animation: pillSwap 10s ease-in-out infinite;
+  }
+
+  .header:has(> .nav:not(:empty)) .headerPills > :nth-child(2) {
+    animation-delay: -5s;
+  }
+}
+
+/* Por debajo de esto el logo, las pestañas y los controles no caben en una
+   línea: las pestañas bajan a una segunda línea de la cabecera, a lo ancho. */
+@media (max-width: 1359px) {
+  .header { flex-wrap: wrap; row-gap: 8px; }
+
+  .nav {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
+
 /* Puede encogerse: si lo de la wallet no cabe, pasa a otra línea en vez de
    salirse de la pantalla. */
 .controls {

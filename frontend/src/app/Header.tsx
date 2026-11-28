@@ -9,7 +9,7 @@ import AegisMark from '../components/AegisMark.tsx';
 import { useRouteTourFocus } from '../story/tourFocus.ts';
 import styles from './Header.module.css';
 
-export default function Header() {
+export default function Header({ navRef }: { navRef: (el: HTMLElement | null) => void }) {
   const { t, theme, toggleTheme, lang, chooseLang } = usePreferences();
   const { wallet, address, choices, connecting, slow, error, connect } = useWallet();
   const { sponsored, contractAddress, storeRegistered, storeChecked, state } = useChain();
@@ -51,6 +51,9 @@ export default function Header() {
           </span>
         </span>
       </div>
+
+      {/* Navegación de la página (ver headerNav.ts); vacía, no se ve. */}
+      <nav ref={navRef} className={styles.nav} />
 
       <div className={styles.controls}>
         <div className={styles.controlsSecondary}>

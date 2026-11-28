@@ -10,53 +10,55 @@
   margin: 0 auto;
 }
 
+/* Pestañas de la demo, en la cabecera (ver .nav en Header.module.css).
+   Centradas en el hueco con margen automático y no con justify-content:
+   así, si no caben y la fila se desplaza, no se corta el principio. */
 .tabsWrap {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px 12px;
-  padding: 20px 16px 0;
+  align-items: center;
+  gap: 12px;
+  margin-inline: auto;
 }
 
 .tabs {
-  display: inline-flex;
-  gap: 3px;
-  padding: 3px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  display: flex;
+  gap: 2px;
 }
 
+/* Como las pestañas del laboratorio: raya recta bajo la elegida (sin el
+   relleno ni el radio de los botones de index.css). */
 .tab {
-  padding: 8px 28px;
+  padding: 8px 10px;
   font-family: var(--font-display);
   font-size: var(--text-sm);
   font-weight: 600;
+  white-space: nowrap;
   color: var(--ink-dim);
   background: transparent;
-  border: 1px solid transparent;
-  border-radius: 7px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
   cursor: pointer;
 }
 
+.tab[aria-pressed="true"] {
+  color: var(--ink-bright);
+  border-bottom-color: var(--accent-mark);
+}
+
 .tourLink {
-  align-self: center;
+  flex: none;
   padding: 7px 14px;
   border: 1px solid var(--accent-line);
   border-radius: 999px;
   font-size: var(--text-sm);
   font-weight: 600;
+  white-space: nowrap;
   color: var(--accent-strong);
   text-decoration: none;
 }
 
 .tourLink:hover { background: var(--accent-wash); }
-
-.tab[aria-pressed="true"] {
-  color: var(--ink-bright);
-  background: var(--accent-wash);
-  border-color: var(--accent-strong);
-}
 
 .main {
   flex: 1;
@@ -65,6 +67,13 @@
   margin: 0 auto;
   width: 100%;
   box-sizing: border-box;
+}
+
+/* El Mercado, con el ancho de la maqueta (docs/maqueta-laboratorio.html):
+   1240px y 24px de margen. En tableta y móvil manda el margen de .main. */
+.mainMarket {
+  max-width: 1240px;
+  padding: 22px 24px 64px;
 }
 
 .storeCol,

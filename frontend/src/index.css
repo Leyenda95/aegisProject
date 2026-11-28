@@ -220,6 +220,17 @@
   --art-glow: rgba(0, 0, 0, 0.45);
 }
 
+/* Catálogo de ofertas (components/offers): la sombra del panel que se
+   despliega al pasar el ratón y de la ficha. Lo demás sale de los tokens de
+   la web. */
+:root {
+  --offer-pop-shadow: 0 24px 60px rgba(24, 37, 49, 0.28), 0 2px 8px rgba(24, 37, 49, 0.12);
+}
+
+:root[data-theme="dark"] {
+  --offer-pop-shadow: 0 24px 60px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+
 /* Colores fijos de la demo guiada (story/): iguales en claro y en oscuro,
    porque el mazo, el panel del tour y las texturas llevan su propia paleta. */
 :root {

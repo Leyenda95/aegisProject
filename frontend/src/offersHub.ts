@@ -1,5 +1,5 @@
 // Lógica pura del catálogo de ofertas del Mercado (components/offers): qué
-// sección, oferta, filtros y orden están elegidos, y el borrador de oferta
+// sección, oferta y filtros están elegidos, y el borrador de oferta
 // que llega de fuera (la «Demanda sin oferta» del laboratorio o la propuesta
 // del agente). Todo va en la URL, para poder enlazar una vista concreta, y
 // convive con los parámetros del laboratorio: `cat` es el mismo a propósito
@@ -14,16 +14,13 @@ import type { StoreId } from './rewards.ts';
 export const HUB_SECTIONS = ['catalog', 'mine', 'stores', 'store'] as const;
 export type HubSection = typeof HUB_SECTIONS[number];
 
-/** Filtro «Para ti»: todas, las que cumple (con la señal publicada o pendiente) o las que ya dieron cupón. */
-export const FITS = ['all', 'met', 'coupon'] as const;
-export type Fit = typeof FITS[number];
-
-/** Orden del catálogo: lo accionable primero, más solicitudes, mayor descuento o las más nuevas. */
-export const CATALOG_SORTS = ['you', 'apps', 'discount', 'new'] as const;
-export type CatalogSort = typeof CATALOG_SORTS[number];
-
-export const LIST_MODES = ['cards', 'table'] as const;
-export type ListMode = typeof LIST_MODES[number];
+/**
+ * Las filas del catálogo que no son de una categoría y se eligen solas con
+ * su pastilla: «Para ti», «Las 10 más pedidas» y «En toda la tienda». Las de
+ * una categoría se eligen con `category`.
+ */
+export const CATALOG_ROWS = ['forYou', 'top', 'whole'] as const;
+export type CatalogRow = typeof CATALOG_ROWS[number];
 
 const STORE_IDS = ['a', 'b', 'c', 'd', 'e'] as const satisfies readonly StoreId[];
 
@@ -31,22 +28,21 @@ export type HubState = {
   section: HubSection;
   /** La oferta con la ficha abierta (su id), o null. */
   offer: string | null;
-  fit: Fit;
-  /** Categoría de lo que ofrece; las ofertas de toda la tienda salen en todas. */
+  /** La fila elegida con su pastilla cuando no es de una categoría; manda sobre `category`. */
+  row: CatalogRow | null;
+  /** La fila de esta categoría (de lo que ofrecen), sola. */
   category: Category | null;
   /** Solo las ofertas de esta tienda. */
   store: StoreId | null;
-  sort: CatalogSort;
-  list: ListMode;
 };
 
 export const DEFAULT_HUB: HubState = {
-  section: 'catalog', offer: null, fit: 'all', category: null, store: null, sort: 'you', list: 'cards',
+  section: 'catalog', offer: null, row: null, category: null, store: null,
 };
 
 // Nombres de los parámetros (/market?view=offers&section=mine&offer=3...).
 const PARAM = {
-  section: 'section', offer: 'offer', fit: 'fit', category: 'cat', store: 'store', sort: 'sort', list: 'list',
+  section: 'section', offer: 'offer', row: 'row', category: 'cat', store: 'store',
 } as const;
 
 // El borrador de oferta que rellena el formulario de Mi tienda.
@@ -66,11 +62,9 @@ export function hubFromParams(params: URLSearchParams): HubState {
   return {
     section: oneOf(HUB_SECTIONS, params.get(PARAM.section)) ?? DEFAULT_HUB.section,
     offer: offerId(params.get(PARAM.offer)),
-    fit: oneOf(FITS, params.get(PARAM.fit)) ?? DEFAULT_HUB.fit,
+    row: oneOf(CATALOG_ROWS, params.get(PARAM.row)),
     category: oneOf(CATEGORIES, params.get(PARAM.category)),
     store: oneOf(STORE_IDS, params.get(PARAM.store)),
-    sort: oneOf(CATALOG_SORTS, params.get(PARAM.sort)) ?? DEFAULT_HUB.sort,
-    list: oneOf(LIST_MODES, params.get(PARAM.list)) ?? DEFAULT_HUB.list,
   };
 }
 
@@ -86,11 +80,9 @@ export function withHub(params: URLSearchParams, patch: Partial<HubState>): URLS
     (value === null || value === fallback ? next.delete(key) : next.set(key, value));
   put(PARAM.section, state.section, DEFAULT_HUB.section);
   put(PARAM.offer, state.offer, null);
-  put(PARAM.fit, state.fit, DEFAULT_HUB.fit);
+  put(PARAM.row, state.row, null);
   put(PARAM.category, state.category, null);
   put(PARAM.store, state.store, null);
-  put(PARAM.sort, state.sort, DEFAULT_HUB.sort);
-  put(PARAM.list, state.list, DEFAULT_HUB.list);
   return next;
 }
 

@@ -1,18 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { SUBCATEGORY_INDEX, type History } from './api.ts';
 import {
-  audienceFor, catalogActivity, expiryOf, filterOffers, flowOf, hubFigures, offerCategory, reviewableReceipt, sortCatalog,
-  type CatalogCampaign, type CatalogOffer, type CatalogSnapshot,
+  audienceFor, catalogActivity, expiryOf, flowOf, offerCategory, reviewableReceipt,
+  type CatalogSnapshot,
 } from './offerCatalog.ts';
-import { sortOffers, type OfferStatus } from './offers.ts';
 
 const sub = (name: string) => SUBCATEGORY_INDEX.indexOf(name);
-
-const campaign = (id: string, extra: Partial<CatalogCampaign> = {}): CatalogCampaign =>
-  ({ id, store: 'aa', reward: {}, discount: 10, expiry: '0', applications: 0, ...extra });
-const offer = (id: string, status: OfferStatus = 'notYet', extra: Partial<CatalogCampaign> = {}): CatalogOffer =>
-  ({ campaign: campaign(id, extra), status });
-const ids = (list: readonly CatalogOffer[]) => list.map(o => o.campaign.id);
 
 describe('la categoría de lo que ofrece una oferta (offerCategory)', () => {
   it('de toda la tienda, ninguna', () => {
@@ -27,111 +20,6 @@ describe('la categoría de lo que ofrece una oferta (offerCategory)', () => {
 
   it('una posición fuera de rango no tiene categoría', () => {
     expect(offerCategory({ reward: { subcategory: 999 } })).toBeNull();
-  });
-});
-
-describe('los filtros del catálogo (filterOffers)', () => {
-  const none = { fit: 'all', category: null, storeKey: null } as const;
-  const wholeStore = offer('1', 'notYet');
-  const fashion = offer('2', 'eligible', { reward: { subcategory: sub('shoes') } });
-  const sports = offer('3', 'coupon', { reward: { subcategory: sub('footwear') }, store: 'bb' });
-  const all = [wholeStore, fashion, sports, offer('4', 'publishFirst'), offer('5', 'redeemed'), offer('6', 'expired')];
-
-  it('sin ofertas, nada', () => {
-    expect(filterOffers([], none)).toEqual([]);
-  });
-
-  it('sin filtros, todas y en el mismo orden', () => {
-    expect(ids(filterOffers(all, none))).toEqual(['1', '2', '3', '4', '5', '6']);
-  });
-
-  it('una oferta de toda la tienda sale igual con un filtro de categoría', () => {
-    expect(ids(filterOffers(all, { ...none, category: 'fashion' }))).toEqual(['1', '2', '4', '5', '6']);
-    expect(ids(filterOffers(all, { ...none, category: 'sports' }))).toEqual(['1', '3', '4', '5', '6']);
-  });
-
-  it('"las que cumples" son las elegibles y las que falta publicar', () => {
-    expect(ids(filterOffers(all, { ...none, fit: 'met' }))).toEqual(['2', '4']);
-  });
-
-  it('"con cupón" son las que dieron cupón, canjeado o no', () => {
-    expect(ids(filterOffers(all, { ...none, fit: 'coupon' }))).toEqual(['3', '5']);
-  });
-
-  it('el filtro de tienda compara por clave', () => {
-    expect(ids(filterOffers(all, { ...none, storeKey: 'bb' }))).toEqual(['3']);
-    expect(filterOffers(all, { ...none, storeKey: 'zz' })).toEqual([]);
-  });
-
-  it('los filtros se suman', () => {
-    expect(ids(filterOffers(all, { fit: 'met', category: 'sports', storeKey: 'aa' }))).toEqual(['4']);
-  });
-});
-
-describe('el orden del catálogo (sortCatalog)', () => {
-  const list = [
-    offer('1', 'notYet', { applications: 5, discount: 10 }),
-    offer('2', 'coupon', { applications: 9, discount: 30 }),
-    offer('3', 'eligible', { applications: 5, discount: 30 }),
-    offer('4', 'redeemed', { applications: 0, discount: 10 }),
-  ];
-
-  it('"para ti" es el orden de sortOffers', () => {
-    expect(sortCatalog(list, 'you')).toEqual(sortOffers(list));
-    expect(ids(sortCatalog(list, 'you'))).toEqual(['2', '3', '1', '4']);
-  });
-
-  it('por solicitudes, y a igualdad la más nueva primero', () => {
-    expect(ids(sortCatalog(list, 'apps'))).toEqual(['2', '3', '1', '4']);
-  });
-
-  it('por descuento, y a igualdad la más nueva primero', () => {
-    expect(ids(sortCatalog(list, 'discount'))).toEqual(['3', '2', '4', '1']);
-  });
-
-  it('por novedad, el id mayor primero (numérico, no de texto)', () => {
-    expect(ids(sortCatalog([offer('9'), offer('10'), offer('2')], 'new'))).toEqual(['10', '9', '2']);
-  });
-
-  it('no modifica la lista original', () => {
-    const before = ids(list);
-    sortCatalog(list, 'new');
-    expect(ids(list)).toEqual(before);
-  });
-});
-
-describe('las cifras de arriba (hubFigures)', () => {
-  const now = 1000;
-
-  it('sin nada, todo a cero', () => {
-    expect(hubFigures([], [], now)).toEqual({ active: 0, publishing: 0, applications: 0, reviews: 0, forYou: 0 });
-  });
-
-  it('las caducadas no cuentan como activas ni para las tiendas que publican', () => {
-    const offers = [
-      offer('1', 'notYet', { store: 'aa', applications: 2 }),
-      offer('2', 'notYet', { store: 'aa', expiry: '2000', applications: 1 }),
-      offer('3', 'expired', { store: 'bb', expiry: '500', applications: 4 }),
-    ];
-    const figures = hubFigures(offers, [], now);
-    expect(figures.active).toBe(2);
-    expect(figures.publishing).toBe(1);
-    // las solicitudes sí cuentan de todas: ya emitieron cupón
-    expect(figures.applications).toBe(7);
-  });
-
-  it('las tiendas distintas con oferta activa se cuentan una vez', () => {
-    const offers = [offer('1', 'notYet', { store: 'aa' }), offer('2', 'notYet', { store: 'bb' }), offer('3', 'notYet', { store: 'aa' })];
-    expect(hubFigures(offers, [], now).publishing).toBe(2);
-  });
-
-  it('suma las reseñas de las tiendas, también las que no tienen', () => {
-    expect(hubFigures([], [{ reviews: 3 }, { reviews: 0 }, { reviews: 2 }], now).reviews).toBe(5);
-  });
-
-  it('"para ti" son las elegibles y las que tienen cupón', () => {
-    const offers = ['notYet', 'eligible', 'coupon', 'publishFirst', 'redeemed', 'expired'].map((s, i) => offer(String(i), s as OfferStatus));
-    expect(hubFigures(offers, [], now).forYou).toBe(2);
   });
 });
 

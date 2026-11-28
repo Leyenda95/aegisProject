@@ -50,10 +50,8 @@ export default function OffersHub({ lang, catalog, onLeave }: Props) {
   const filterStore = (publicKey: string) => {
     set({ section: 'catalog', store: catalog.stores.find(s => s.publicKey === publicKey)?.id ?? null, offer: null });
   };
-  const open = (id: string) => {
-    set({ section: 'catalog', offer: id, list: 'cards' });
-    if (window.matchMedia('(max-width: 1100px)').matches) window.scrollTo({ top: 0 });
-  };
+  // La ficha se abre como ventana encima del catálogo.
+  const open = (id: string) => set({ section: 'catalog', offer: id });
 
   return (
     <section className={styles.hub} data-tour={useTourFocus('board')}>
@@ -91,8 +89,7 @@ export default function OffersHub({ lang, catalog, onLeave }: Props) {
       <div className={lab.view} role="tabpanel">
         {section === 'catalog' && (
           <CatalogSection
-            lang={lang} catalog={catalog} hub={hub} set={set} history={history} range={range}
-            actions={actions} onOpen={open} onFilterStore={filterStore}
+            lang={lang} catalog={catalog} hub={hub} set={set} history={history} actions={actions}
           />
         )}
         {section === 'mine' && <MyCoupons lang={lang} catalog={catalog} onOpen={open} actions={actions} />}
