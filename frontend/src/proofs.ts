@@ -22,8 +22,8 @@ export async function buyerKeys(receipt: ReceiptJSON, secretHex: string): Promis
 
 /**
  * Anulador de un recibo, en hex: lo que deja on-chain su señal. Con él (y
- * nunca con el sello, que uniría la señal con el sellado) pregunta el móvil
- * si la señal ya está publicada.
+ * nunca con el sello, que uniría la señal con el sellado) mira el móvil, en
+ * los conjuntos públicos que descarga, si la señal ya está publicada.
  */
 export function nullifierOf(receipt: ReceiptJSON): string {
   return toHex(pureCircuits.receiptNullifier(receiptFromJSON(receipt)));
@@ -62,4 +62,13 @@ export function clauseChecks(receipts: readonly ReceiptJSON[], campaign: Campaig
 /** La llave del cupón de este cliente para una campaña: lo que enseña en la tienda para canjear. */
 export function couponKey(secretHex: string, campaignId: string): string {
   return toHex(pureCircuits.couponKey(fromHex(secretHex), BigInt(campaignId)));
+}
+
+/**
+ * El id público del cupón de esa llave en esa campaña: lo que guarda el
+ * contrato en coupons y redeemedCoupons. Con él el dispositivo busca su
+ * cupón en los conjuntos públicos sin preguntar por él al backend.
+ */
+export function couponIdOf(campaignId: string, keyHex: string): string {
+  return toHex(pureCircuits.couponId(BigInt(campaignId), fromHex(keyHex)));
 }

@@ -297,25 +297,18 @@ export async function checkStoreRegistered({ fresh = false } = {}): Promise<bool
 }
 
 /**
- * Consultas baratas del estado de un recibo, según lo que ve el backend por
- * el indexer, con un solo identificador cada una. Por el sello (compromiso)
- * pregunta solo la caja, que ya conoce el recibo: ¿está sellado
- * (attestReceipt confirmado)? Por el anulador pregunta el móvil, y solo
- * después de enviar la señal: ¿está publicada (submitPurchase confirmado)?
- * El móvil nunca manda el sello, que uniría el sellado con la señal.
+ * Consulta barata del estado de un recibo por su sello (compromiso), según
+ * lo que ve el backend por el indexer. Pregunta solo la caja, que ya conoce
+ * el recibo: ¿está sellado (attestReceipt confirmado)? El móvil no pregunta
+ * por su recibo: mira su anulador en los conjuntos públicos que descarga
+ * enteros (ver getPublicSets en rewards.ts), y nunca manda el sello, que
+ * uniría el sellado con la señal.
  */
 export async function isReceiptSealed(commitmentHex: string): Promise<boolean> {
   const r = await fetch(`${API_BASE}/receipt-status?commitment=${commitmentHex}`);
   if (!r.ok) return false;
   const { sealed } = await r.json() as { sealed?: unknown };
   return sealed === true;
-}
-
-export async function isReceiptUsed(nullifierHex: string): Promise<boolean> {
-  const r = await fetch(`${API_BASE}/receipt-status?nullifier=${nullifierHex}`);
-  if (!r.ok) return false;
-  const { used } = await r.json() as { used?: unknown };
-  return used === true;
 }
 
 /**

@@ -6,7 +6,7 @@ import {
   readState, buildDeployTx, buildSignalTx, buildSeedTx, buildSetupDataTx,
   buildRegisterStoreTx, buildRegisterStoresTx, buildAttestReceiptTx, areStoresRegistered, newReceipt, readStores,
   buildCreateCampaignTx, buildApplyOfferTx, buildRedeemCouponTx, buildReviewTx, campaignStore, readCampaigns,
-  getCouponStatus, getReceiptStatus, getContractStatesHex, invalidateLedgerCache, isCustomerTx, OPEN_STORE_IDS,
+  getCouponStatus, getReceiptStatus, getContractStatesHex, readPublicSets, invalidateLedgerCache, isCustomerTx, OPEN_STORE_IDS,
 } from './contract.js';
 import { generateInsights, insightsCache, insightsCacheKey } from './agent.js';
 import {
@@ -498,6 +498,15 @@ async function handleRequest(
       if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
       const query = parseReceiptStatusQuery(new URL(url, 'http://localhost').searchParams);
       return json(res, 200, await getReceiptStatus(ctx.providers, ctx.contractAddress, query));
+    }
+
+    // Los conjuntos públicos de anuladores de señales, cupones emitidos y
+    // cupones canjeados, completos y sin parámetros: el móvil comprueba en
+    // el dispositivo si están los suyos, así que el backend no ve qué señal
+    // ni qué cupón le interesa a cada cliente (ver publicSetsOf).
+    if (method === 'GET' && url === '/public-sets') {
+      if (!ctx.contractAddress) return json(res, 200, { usedReceipts: [], coupons: [], redeemedCoupons: [] });
+      return json(res, 200, await readPublicSets(ctx.providers, ctx.contractAddress));
     }
 
     // Las ofertas publicadas en el contrato, de la más nueva a la más antigua.

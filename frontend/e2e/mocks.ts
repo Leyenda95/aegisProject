@@ -281,16 +281,16 @@ export async function mockBackend(page: Page, { fresh = false } = {}) {
       });
       case '/sponsor-status': return json({ available: true });
       case '/store-registered': return json({ registered: !fresh });
-      // Una pregunta por petición: la caja por el sello, el móvil por el anulador.
-      case '/receipt-status': return url.searchParams.has('nullifier') ? json({ used: false }) : json({ sealed: true });
+      // Solo pregunta la caja, por el sello; el móvil mira su anulador en /public-sets.
+      case '/receipt-status': return json({ sealed: true });
       case '/attest-receipt': return json({ receipt: RECEIPT, commitmentHex: 'ab'.repeat(32), sponsored: true });
       case '/build-tx/signal': return json({ sponsored: true, nullifierHex: 'cd'.repeat(32) });
       // Lo que firma la wallet lo envía a la red el backend.
       case '/submit-tx': return json({ txId: null, txHash: null });
       case '/stores': return json({ stores: STORES });
       case '/campaigns': return json({ campaigns: CAMPAIGNS });
-      // Ningún cupón pedido todavía: el Mercado solo lo consulta si el dispositivo guarda alguno.
-      case '/coupon-status': return json({ issued: false, redeemed: false });
+      // Ningún cupón ni señal todavía: el Mercado solo lo descarga si el dispositivo guarda algún cupón.
+      case '/public-sets': return json({ usedReceipts: [], coupons: [], redeemedCoupons: [] });
       case '/crosses': return json(crossesFor(url.searchParams.get('a') ?? 'cat', url.searchParams.get('b'), url.searchParams.get('cat')));
       case '/insights': return json(INSIGHTS);
       default: return json({ error: 'Not found' }, 404);

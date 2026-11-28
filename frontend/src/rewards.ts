@@ -10,8 +10,9 @@ import { requestError, retryIfOvertaken } from './backendError.ts';
 import { customerSecret } from './customer.ts';
 import { T } from './i18n.ts';
 import {
-  isReceiptUsed, payIfNotSponsored, payLocallyProven, pollUntil, sealedPart, type ConnectedAPI, type ReceiptJSON,
+  payIfNotSponsored, payLocallyProven, pollUntil, sealedPart, type ConnectedAPI, type ReceiptJSON,
 } from './lace.ts';
+import { hasId, publicSetsFromJSON, type PublicSets } from './publicSets.ts';
 import { setupAuthHeader } from './setupToken.ts';
 
 export type { ConditionJSON, RewardJSON };
@@ -59,8 +60,44 @@ export async function getCampaigns(): Promise<CampaignJSON[]> {
   return (await getJson<{ campaigns: CampaignJSON[] }>('/campaigns')).campaigns;
 }
 
-export function getCouponStatus(campaignId: string, key: string): Promise<{ issued: boolean; redeemed: boolean }> {
-  return getJson(`/coupon-status?campaign=${campaignId}&key=${key}`);
+/** Clave de TanStack Query de la descarga de los conjuntos públicos, la misma para todas las comprobaciones. */
+export const PUBLIC_SETS_KEY = ['public-sets'] as const;
+
+// Cuánto se reutiliza una descarga de GET /public-sets: las esperas de
+// pollUntil (cada 1,5 s) y el sondeo de los cupones que coinciden en ese
+// rato comparten una sola petición.
+const PUBLIC_SETS_FRESH_MS = 1_000;
+let lastPublicSets: { at: number; sets: Promise<PublicSets> } | null = null;
+
+/**
+ * Los conjuntos públicos del contrato (anuladores de señales, cupones
+ * emitidos y canjeados), enteros. La petición no lleva nada del cliente: si
+ * su señal o su cupón está, lo mira el dispositivo (ver publicSets.ts).
+ */
+export function getPublicSets(): Promise<PublicSets> {
+  const now = Date.now();
+  if (lastPublicSets && now - lastPublicSets.at < PUBLIC_SETS_FRESH_MS) return lastPublicSets.sets;
+  const sets = getJson<unknown>('/public-sets').then(publicSetsFromJSON);
+  const entry = { at: now, sets };
+  lastPublicSets = entry;
+  sets.catch(() => { if (lastPublicSets === entry) lastPublicSets = null; });
+  return sets;
+}
+
+/** Si el cupón de esa llave está emitido y si ya se canjeó, mirado en el dispositivo. */
+async function couponStatus(campaignId: string, key: string): Promise<{ issued: boolean; redeemed: boolean }> {
+  const [{ couponIdOf }, sets] = await Promise.all([import('./proofs.ts'), getPublicSets()]);
+  const id = couponIdOf(campaignId, key);
+  return { issued: hasId(sets.coupons, id), redeemed: hasId(sets.redeemedCoupons, id) };
+}
+
+/** Para las esperas: un fallo de red cuenta como "todavía no", y pollUntil vuelve a probar. */
+async function orFalse(check: () => Promise<boolean>): Promise<boolean> {
+  try {
+    return await check();
+  } catch {
+    return false;
+  }
 }
 
 type Built = { sponsored?: boolean; tx?: string };
@@ -109,7 +146,7 @@ async function proveAndPay(
 async function untilCredited(receipt: ReceiptJSON, lang: Lang): Promise<void> {
   const { nullifierOf } = await import('./proofs.ts');
   const nullifier = nullifierOf(sealedPart(receipt));
-  await pollUntil(() => isReceiptUsed(nullifier), lang);
+  await pollUntil(() => orFalse(async () => hasId((await getPublicSets()).usedReceipts, nullifier)), lang);
 }
 
 /**
@@ -153,7 +190,7 @@ export async function applyToOffer(
 ): Promise<string> {
   const { couponKey } = await import('./proofs.ts');
   const key = couponKey(customerSecret(), campaignId);
-  if ((await getCouponStatus(campaignId, key)).issued) return key;
+  if ((await couponStatus(campaignId, key)).issued) return key;
 
   await untilCredited(receipt, lang);
   await proveAndPay(
@@ -165,7 +202,7 @@ export async function applyToOffer(
     T[lang].offerError,
   );
   options.onWaiting?.();
-  await pollUntil(async () => (await getCouponStatus(campaignId, key)).issued, lang);
+  await pollUntil(() => orFalse(async () => (await couponStatus(campaignId, key)).issued), lang);
   return key;
 }
 
@@ -180,7 +217,7 @@ export async function redeemCoupon(
   const built = await postJson<Built>('/redeem-coupon', { campaignId, key, sponsor: lace === null });
   await payIfNotSponsored(lace, built, lang);
   onWaiting?.();
-  await pollUntil(async () => (await getCouponStatus(campaignId, key)).redeemed, lang);
+  await pollUntil(() => orFalse(async () => (await couponStatus(campaignId, key)).redeemed), lang);
 }
 
 /**

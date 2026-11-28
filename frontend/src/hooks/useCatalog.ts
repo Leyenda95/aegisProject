@@ -11,7 +11,7 @@ const REFRESH_MS = 15_000;
  * Las ofertas publicadas con el estado de cada una para este cliente. Hace
  * las mismas consultas que la pestaña Ofertas del móvil y el laboratorio, con
  * su misma clave (GET /campaigns, GET /stores y, si hay cupones sin canjear,
- * GET /coupon-status), y el estado lo calcula este dispositivo con sus
+ * GET /public-sets, sin nada del cliente), y el estado lo calcula este dispositivo con sus
  * tickets y cupones (offerMatches.ts): del dispositivo no sale nada.
  */
 export function useCatalog() {

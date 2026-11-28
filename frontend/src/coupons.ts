@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { deviceList } from './deviceList.ts';
-import { getCouponStatus } from './rewards.ts';
+import { redeemedCampaigns } from './publicSets.ts';
+import { getPublicSets, PUBLIC_SETS_KEY } from './rewards.ts';
 
 // Los cupones del cliente, guardados solo en este dispositivo, igual que sus
 // tickets (ver vault.ts). La llave de un cupón se puede volver a calcular con
@@ -51,26 +52,37 @@ export const useCoupons = coupons.use;
 const REFRESH_MS = 15_000;
 
 /**
- * useCoupons, y además pregunta por los que siguen sin canjear: un cupón
- * enseñado en otra caja se canjea sin que este móvil se entere. Solo envía
- * la campaña y la llave de cada cupón abierto a GET /coupon-status. La
- * pestaña Ofertas y el catálogo del Mercado comparten la clave de la
- * consulta, así que se pregunta una vez aunque estén los dos a la vista.
+ * useCoupons, y además mira si se han canjeado los que siguen abiertos: un
+ * cupón enseñado en otra caja se canjea sin que este móvil se entere. No
+ * pregunta por ninguno: descarga los conjuntos públicos del contrato enteros
+ * (GET /public-sets, sin nada del cliente) y busca en el dispositivo el id de
+ * cada cupón entre los canjeados. La pestaña Ofertas y el catálogo del
+ * Mercado comparten la clave de la consulta, así que se descarga una vez
+ * aunque estén los dos a la vista.
  */
 export function useSyncedCoupons(): Coupon[] {
   const list = coupons.use();
   const open = list.filter(c => !c.redeemedAt);
-  const redeemed = useQuery({
-    queryKey: ['coupons-redeemed', open.map(c => c.campaignId).join(',')],
-    queryFn: async () => {
-      const states = await Promise.all(open.map(async c => [c.campaignId, (await getCouponStatus(c.campaignId, c.key)).redeemed] as const));
-      return states.filter(([, done]) => done).map(([id]) => id);
-    },
+  const sets = useQuery({
+    queryKey: PUBLIC_SETS_KEY,
+    queryFn: getPublicSets,
     refetchInterval: REFRESH_MS,
     enabled: open.length > 0,
   });
+  // El id público de cada cupón abierto sale de su campaña y su llave, sin
+  // red; carga el runtime de Compact, así que solo cuando hay cupones abiertos.
+  const ids = useQuery({
+    queryKey: ['coupon-ids', open.map(c => `${c.campaignId}:${c.key}`).join(',')],
+    queryFn: async () => {
+      const { couponIdOf } = await import('./proofs.ts');
+      return open.map(c => ({ campaignId: c.campaignId, couponId: couponIdOf(c.campaignId, c.key) }));
+    },
+    staleTime: Infinity,
+    enabled: open.length > 0,
+  });
   useEffect(() => {
-    redeemed.data?.forEach(id => markRedeemed(id));
-  }, [redeemed.data]);
+    if (!sets.data || !ids.data) return;
+    redeemedCampaigns(ids.data, sets.data).forEach(id => markRedeemed(id));
+  }, [sets.data, ids.data]);
   return list;
 }

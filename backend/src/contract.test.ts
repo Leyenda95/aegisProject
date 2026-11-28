@@ -10,7 +10,7 @@ import { toHex } from '../../contract/receipt.js';
 import { ageBand, dayKey, purchaseDay } from '../../contract/signal.js';
 import { AegisSimulator } from '../../contract/simulator.js';
 import {
-  campaignsOf, couponStatusOf, getAdminKey, ledgerCounts, getStoreKey, getStorePublicKey, newReceipt, receiptStatusOf, STORE_IDS, storesOf,
+  campaignsOf, couponStatusOf, getAdminKey, ledgerCounts, getStoreKey, getStorePublicKey, newReceipt, publicSetsOf, receiptStatusOf, STORE_IDS, storesOf,
   unitsByDayEntries,
   type StoreId,
 } from './contract.js';
@@ -149,6 +149,29 @@ describe('estado de un recibo', () => {
     expect(receiptStatusOf(sim.ledger, { nullifier })).toEqual({ used: true });
     // La señal no publica el sello: por el sello no se ve que esté usado.
     expect(sim.ledger.usedReceipts.member(commitment)).toBe(false);
+  });
+});
+
+describe('conjuntos públicos', () => {
+  it('llevan en hex los anuladores de las señales y los cupones emitidos y canjeados, y nada más', async () => {
+    const sim = await withStores();
+    expect(publicSetsOf(sim.ledger)).toEqual({ usedReceipts: [], coupons: [], redeemedCoupons: [] });
+
+    const receipt = await purchase(sim, 'a');
+    const id = await sim.asStore(getStoreKey('a')).createCampaign(buildCondition(), 15n, 0n);
+    const key = pureCircuits.couponKey(ANA, id);
+    const coupon = toHex(pureCircuits.couponId(id, key));
+    await sim.asHolder(receipt, ANA).applyOffer(id);
+    expect(publicSetsOf(sim.ledger)).toEqual({
+      usedReceipts: [toHex(pureCircuits.receiptNullifier(receipt))], coupons: [coupon], redeemedCoupons: [],
+    });
+
+    await sim.asStore(getStoreKey('a')).redeemCoupon(id, key);
+    const sets = publicSetsOf(sim.ledger);
+    expect(sets.redeemedCoupons).toEqual([coupon]);
+    // Ni el sello ni la llave del cupón aparecen.
+    expect(sets.usedReceipts).not.toContain(toHex(pureCircuits.receiptCommitment(receipt)));
+    expect(sets.coupons).not.toContain(toHex(key));
   });
 });
 

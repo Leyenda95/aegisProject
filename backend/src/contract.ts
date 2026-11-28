@@ -849,6 +849,35 @@ export async function getCouponStatus(
 }
 
 /**
+ * Los conjuntos públicos del contrato con los que el dispositivo comprueba
+ * por su cuenta si su señal está publicada (anuladores en usedReceipts) y
+ * si sus cupones están emitidos o canjeados (coupons, redeemedCoupons). Van
+ * completos, en hex, y la petición no lleva nada del cliente: el backend no
+ * sabe por qué anulador ni por qué cupón pregunta nadie.
+ */
+export type PublicSets = { usedReceipts: string[]; coupons: string[]; redeemedCoupons: string[] };
+
+export function publicSetsOf(l: Pick<Ledger, 'usedReceipts' | 'coupons' | 'redeemedCoupons'>): PublicSets {
+  return {
+    usedReceipts: [...l.usedReceipts].map(toHex),
+    coupons: [...l.coupons].map(toHex),
+    redeemedCoupons: [...l.redeemedCoupons].map(toHex),
+  };
+}
+
+// Los conjuntos de cada ledger leído, para no recorrerlos en cada petición
+// mientras dura la caché corta de readLedgerShared.
+const publicSetsCache = new WeakMap<Ledger, PublicSets>();
+
+export async function readPublicSets(providers: AegisProviders, contractAddress: ContractAddress): Promise<PublicSets> {
+  const l = await readLedgerShared(providers, contractAddress);
+  if (!l) return { usedReceipts: [], coupons: [], redeemedCoupons: [] };
+  let sets = publicSetsCache.get(l);
+  if (!sets) publicSetsCache.set(l, (sets = publicSetsOf(l)));
+  return sets;
+}
+
+/**
  * Estado público que necesita quien construye una llamada al contrato por su
  * cuenta (el navegador, cuando el usuario prueba su señal con su propio proof
  * server). Es lo mismo que el SDK pide al indexer en createUnprovenCallTx,
