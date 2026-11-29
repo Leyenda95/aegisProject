@@ -1,4 +1,4 @@
-// Las transacciones por lotes de /setup (todas las altas de tienda en una, y
+// Las transacciones por lotes de /setup (las altas de tienda, de cinco en cinco, y
 // las ofertas de muestra con seed en otra), construidas de verdad y aplicadas
 // a un ledger en memoria: el mismo código de ledger-v9 con el que el nodo
 // valida y ejecuta, sin red. Lo único que no se hace es probar: el proof
@@ -23,7 +23,7 @@ import { buildCondition, buildReward } from '../../contract/offer.js';
 import { toHex } from '../../contract/receipt.js';
 import {
   buildRegisterStoresTx, buildSetupDataTx, CompiledAegisContract, decodeAegisState, fitsDismissTime, getAdminKey, getStoreKey,
-  getStorePublicKey, STORE_IDS, unprovenBatch, unregisteredStores, zkConfigPath,
+  getStorePublicKey, MAX_STORES_PER_TX, STORE_IDS, unprovenBatch, unregisteredStores, zkConfigPath,
   type BatchCall, type SeedData, type SetupOffer, type StoreId,
 } from './contract.js';
 import type { AegisCircuits, AegisProviders } from './providers.js';
@@ -167,29 +167,45 @@ const OFFERS: SetupOffer[] = [
   { store: 'a', condition: buildCondition({ minAmount: 5000n, store: StoreRule.same }), reward: buildReward(), discount: 5n, expiry: 0n },
 ];
 
-describe('alta de las tiendas de demo en una sola transacción', () => {
-  it('registra las diez con una transacción que el ledger acepta', async () => {
+/** Las tiendas que da de alta cada transacción, hasta que no falta ninguna; aplica cada una y comprueba que cabe. */
+async function registerAll(chain: LocalChain, seedData: SeedData | null, offers: readonly SetupOffer[]): Promise<number[]> {
+  const perTx: number[] = [];
+  for (;;) {
+    const states = chain.states();
+    const built = await buildRegisterStoresTx(chain.providers, chain.address, seedData, offers);
+    if (!built) return perTx;
+    const tx = fromHex(built.tx);
+    expect(fitsDismissTime(tx, states)).toBe(true);
+    expect(chain.apply(tx).type).toBe('success');
+    perTx.push(built.stores);
+  }
+}
+
+describe('alta de las tiendas de demo, de cinco en cinco', () => {
+  it('registra las cinco primeras con una transacción que el ledger acepta', async () => {
     const chain = await LocalChain.deployed();
     expect(unregisteredStores(chain.state())).toEqual([...STORE_IDS]);
 
-    const tx = fromHex(await registerTx(chain.providers, chain.address));
-    expect(segments(tx)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    const built = await buildRegisterStoresTx(chain.providers, chain.address);
+    expect(built?.stores).toBe(MAX_STORES_PER_TX);
+    const tx = fromHex(built!.tx);
+    expect(segments(tx)).toEqual([1, 2, 3, 4, 5]);
     expect(chain.apply(tx).type).toBe('success');
 
     const l = chain.state();
-    expect(unregisteredStores(l)).toEqual([]);
+    expect(unregisteredStores(l)).toEqual(STORE_IDS.slice(MAX_STORES_PER_TX));
     // registerStore también estrena los contadores de reseñas de cada tienda.
-    for (const id of STORE_IDS) expect(l.storeReviews.member(getStorePublicKey(id))).toBe(true);
+    for (const id of STORE_IDS.slice(0, MAX_STORES_PER_TX)) expect(l.storeReviews.member(getStorePublicKey(id))).toBe(true);
   });
 
-  it('con los contadores de partida en la misma transacción: las diez altas y seed, que va el último', async () => {
+  it('con los contadores de partida en la misma transacción: cinco altas y seed, que va el último', async () => {
     const chain = await LocalChain.deployed();
     const tx = fromHex(await registerTx(chain.providers, chain.address, SEED));
-    expect(segments(tx)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(segments(tx)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(chain.apply(tx).type).toBe('success');
 
     const l = chain.state();
-    expect(unregisteredStores(l)).toEqual([]);
+    expect(unregisteredStores(l)).toEqual(STORE_IDS.slice(MAX_STORES_PER_TX));
     expect(l.isSeeded).toBe(1n);
     expect(l.signalsMobile).toBe(100n);
     expect(l.avgOver300).toBe(147n);
@@ -200,11 +216,12 @@ describe('alta de las tiendas de demo en una sola transacción', () => {
     expect(chain.apply(await chain.unproven([register('a'), seed(SEED_ARGS)])).type).toBe('success');
 
     const tx = fromHex(await registerTx(chain.providers, chain.address, SEED));
-    // Las nueve altas que faltan, sin seed: repetirlo duplicaría los contadores.
-    expect(segments(tx)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    // Cinco de las altas que faltan, sin seed: repetirlo duplicaría los contadores.
+    expect(segments(tx)).toEqual([1, 2, 3, 4, 5]);
     expect(chain.apply(tx).type).toBe('success');
     expect(chain.state().isSeeded).toBe(1n);
 
+    expect(chain.apply(await chain.unproven(STORE_IDS.slice(6).map(register))).type).toBe('success');
     // Todas dadas de alta: aunque llegue seed, aquí no se manda solo (lo carga /build-tx/setup-data).
     expect(await registerTx(chain.providers, chain.address, SEED)).toBeNull();
   });
@@ -212,13 +229,14 @@ describe('alta de las tiendas de demo en una sola transacción', () => {
   it('retoma un alta a medias: solo las que faltan, y nada si ya están todas', async () => {
     const chain = await LocalChain.deployed();
     expect(chain.apply(await chain.unproven([register('a'), register('c')])).type).toBe('success');
-    expect(unregisteredStores(chain.state())).toEqual(['b', 'd', 'e', 'f', 'g', 'h', 'i', 'j']);
+    expect(unregisteredStores(chain.state())).toEqual(STORE_IDS.filter((id) => id !== 'a' && id !== 'c'));
 
     const tx = fromHex(await registerTx(chain.providers, chain.address));
-    expect(segments(tx)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(segments(tx)).toEqual([1, 2, 3, 4, 5]);
     expect(chain.apply(tx).type).toBe('success');
-    expect(unregisteredStores(chain.state())).toEqual([]);
+    expect(unregisteredStores(chain.state())).toEqual(STORE_IDS.slice(7));
 
+    expect(chain.apply(await chain.unproven(STORE_IDS.slice(7).map(register))).type).toBe('success');
     expect(await registerTx(chain.providers, chain.address)).toBeNull();
   });
 
@@ -242,23 +260,53 @@ describe('alta de las tiendas de demo en una sola transacción', () => {
     expect(chain.apply(tx).type).toBe('success');
 
     const l = chain.state();
-    expect(unregisteredStores(l)).toEqual([]);
+    expect(unregisteredStores(l)).toEqual(STORE_IDS.slice(10));
     expect(l.campaignCount).toBe(2n);
     expect(toHex(l.campaigns.lookup(0n).store)).toBe(toHex(getStorePublicKey('f')));
     expect(toHex(l.campaigns.lookup(1n).store)).toBe(toHex(getStorePublicKey('g')));
     expect(l.signalsMobile).toBe(1n);
   });
 
+  it('se salta las ofertas de las tiendas que se dan de alta en otra transacción', async () => {
+    const chain = await LocalChain.deployed();
+    expect(chain.apply(await chain.unproven([...STORE_IDS.slice(0, 5).map(register), seed(SEED_ARGS)])).type).toBe('success');
+    // La q y la p se quedan para otra transacción: sus ofertas aún no pueden ir.
+    const offers: SetupOffer[] = (['q', 'p', 'a', 'f'] as const).map((store, i) => ({
+      store, condition: buildCondition({ subcategory: Subcategory.restaurant }),
+      reward: buildReward({ subcategory: Subcategory.cafes }), discount: BigInt(10 + i), expiry: 1_800_000_000_000n,
+    }));
+
+    const built = await buildRegisterStoresTx(chain.providers, chain.address, SEED, offers);
+    expect(built?.offers).toBe(2);
+    expect(chain.apply(fromHex(built!.tx)).type).toBe('success');
+    const l = chain.state();
+    expect(toHex(l.campaigns.lookup(0n).store)).toBe(toHex(getStorePublicKey('a')));
+    expect(toHex(l.campaigns.lookup(1n).store)).toBe(toHex(getStorePublicKey('f')));
+  });
+
+  it('las diecisiete, repitiendo la petición: cinco, cinco, cinco y dos, y cada transacción cabe', async () => {
+    const chain = await LocalChain.deployed();
+    // Como /setup: los contadores con la primera y, en las demás, las ofertas que hagan falta.
+    const offers: SetupOffer[] = STORE_IDS.map((store, i) => ({
+      store, condition: buildCondition({ subcategory: Subcategory.groceries, minAmount: 1000n }),
+      reward: buildReward({ subcategory: Subcategory.localshops }), discount: BigInt(5 + i), expiry: 1_800_000_000_000n,
+    }));
+    expect(await registerAll(chain, SEED, offers)).toEqual([5, 5, 5, 2]);
+    expect(unregisteredStores(chain.state())).toEqual([]);
+    expect(chain.state().isSeeded).toBe(1n);
+    expect(warned).not.toHaveBeenCalled();
+  });
+
   it('si ya caben, las altas no llevan ninguna oferta', async () => {
     const chain = await LocalChain.deployed();
     const built = await buildRegisterStoresTx(chain.providers, chain.address, SEED, OFFERS);
     expect(built?.offers).toBe(0);
-    expect(segments(fromHex(built!.tx))).toHaveLength(STORE_IDS.length + 1);
+    expect(segments(fromHex(built!.tx))).toHaveLength(MAX_STORES_PER_TX + 1);
   });
 });
 
 describe('datos de partida en una sola transacción', () => {
-  /** Contrato desplegado con las diez tiendas ya dadas de alta. */
+  /** Contrato desplegado con las diecisiete tiendas ya dadas de alta. */
   async function withStores(): Promise<LocalChain> {
     const chain = await LocalChain.deployed();
     expect(chain.apply(await chain.unproven(STORE_IDS.map(register))).type).toBe('success');

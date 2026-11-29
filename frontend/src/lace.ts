@@ -239,7 +239,7 @@ type SetupOffer = { store: string; condition: unknown; reward: unknown; discount
 export const SETUP_OFFERS_PER_TX = 10;
 
 // Vueltas como mucho al cargar las ofertas: más de las que hacen falta, por si una se queda a medias.
-const MAX_SETUP_ROUNDS = 8;
+const MAX_SETUP_ROUNDS = 10;
 
 /**
  * Los datos de partida de la demo: las ofertas que devuelve `missingOffers`
@@ -343,7 +343,7 @@ export async function pollUntil(check: () => Promise<boolean>, lang: Lang, { int
 }
 
 /**
- * Alta única de las tiendas de demo en el árbol de tiendas registradas.
+ * Alta de las tiendas de demo en el árbol de tiendas registradas.
  * El backend prueba; la wallet conectada balancea y firma.
  *
  * No resuelve hasta que el backend ve todas las tiendas dadas de alta (ver
@@ -356,24 +356,45 @@ export async function registerStoreViaLace(
   lace: ConnectedAPI, lang: Lang, setupToken: string | null,
   missingOffers: () => Promise<readonly SetupOffer[]>, onWaiting?: () => void,
 ): Promise<void> {
-  // La demo tiene diez tiendas: la de la caja y nueve que publican ofertas.
-  // Sus claves las guarda el backend, que da de alta en UNA transacción todas
-  // las que falten en el árbol: la wallet firma una sola vez. Con ellas van
+  // La demo tiene diecisiete tiendas: la de la caja y dieciséis que publican
+  // ofertas. Sus claves las guarda el backend, que da de alta las que falten
+  // en el árbol de cinco en cinco, una transacción (una firma) por tanda:
+  // cada tanda espera a que la anterior se vea en el contrato. Con ellas van
   // los contadores de partida, si el contrato aún no los tiene, o si no las
-  // primeras ofertas de muestra que hagan falta: las altas solas no caben en
-  // el tiempo de validación que el nodo da a una transacción (ver
+  // ofertas de muestra que hagan falta: las altas solas no caben en el tiempo
+  // de validación que el nodo da a una transacción (ver
   // buildRegisterStoresTx en el backend).
-  const offers = (await missingOffers()).slice(0, SETUP_OFFERS_PER_TX);
-  const tx = await buildSetupTx('/register-stores', { seed: DEFAULT_SEED, offers }, setupToken);
-  // Sin transacción, ya estaban todas: se comprueba igual abajo.
-  if (tx) await laceBalanceAndSubmit(lace, tx);
-  onWaiting?.();
-  await pollUntil(async () => {
-    const r = await fetch(`${API_BASE}/stores`).catch(() => null);
-    if (!r?.ok) return false;
-    const { stores } = await r.json() as { stores: { registered: boolean }[] };
-    return stores.length > 0 && stores.every(s => s.registered);
-  }, lang);
+  for (let round = 0; round < MAX_REGISTER_ROUNDS; round++) {
+    const before = await registeredStores();
+    if (before.total > 0 && before.registered === before.total) return;
+    // Primero las ofertas de tiendas ya dadas de alta: las de las que aún
+    // faltan solo valen si su alta va en la misma tanda.
+    const offers = [...await missingOffers()]
+      .sort((x, y) => Number(!before.ids.has(x.store)) - Number(!before.ids.has(y.store)))
+      .slice(0, SETUP_OFFERS_PER_TX);
+    const tx = await buildSetupTx('/register-stores', { seed: DEFAULT_SEED, offers }, setupToken);
+    // Sin transacción, ya estaban todas: se comprueba igual en la vuelta siguiente.
+    if (tx) await laceBalanceAndSubmit(lace, tx);
+    onWaiting?.();
+    // Una transacción da de alta todas sus tiendas a la vez: basta con que suba la cuenta.
+    await pollUntil(async () => {
+      const now = await registeredStores();
+      return now.total > 0 && (now.registered > before.registered || now.registered === now.total);
+    }, lang);
+  }
+  throw new Error('Setup: demo stores still missing after several transactions');
+}
+
+// Vueltas como mucho al dar de alta las tiendas: más de las que hacen falta (cinco por transacción).
+const MAX_REGISTER_ROUNDS = 8;
+
+/** Cuántas tiendas de demo hay, cuántas están dadas de alta y cuáles, según el backend (0 de 0 si no contesta). */
+async function registeredStores(): Promise<{ total: number; registered: number; ids: Set<string> }> {
+  const r = await fetch(`${API_BASE}/stores`).catch(() => null);
+  if (!r?.ok) return { total: 0, registered: 0, ids: new Set() };
+  const { stores } = await r.json() as { stores: { id: string; registered: boolean }[] };
+  const ids = new Set(stores.filter(s => s.registered).map(s => s.id));
+  return { total: stores.length, registered: ids.size, ids };
 }
 
 /**

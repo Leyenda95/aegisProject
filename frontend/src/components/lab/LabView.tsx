@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { CATEGORIES, CATEGORY_LABELS, type Category, type Lang } from '../../api.ts';
 import { T } from '../../i18n.ts';
@@ -9,6 +10,8 @@ import SectorsView from './SectorsView.tsx';
 import OffersDataView from './OffersDataView.tsx';
 import BuilderView from './BuilderView.tsx';
 import { useLabData } from './useLabData.ts';
+import { useTourStep } from '../../story/tourFocus.ts';
+import { labTabShown } from '../../story/tour.ts';
 import { ChainBand } from './parts.tsx';
 import styles from './Lab.module.css';
 
@@ -26,9 +29,20 @@ const TABS: LabTab[] = ['pulse', 'buyers', 'sectors', 'lab', 'offers'];
 export default function LabView({ lang }: { lang: Lang }) {
   const t = T[lang];
   const [params, setParams] = useSearchParams();
-  const lab = labFromParams(params);
+  const step = useTourStep();
+  // En un paso del tour que abre una pestaña, la que se elija vale solo
+  // mientras dura ese paso: al cambiar de paso se olvida.
+  const [picked, setPicked] = useState<LabTab | null>(null);
+  const [pickedIn, setPickedIn] = useState(step?.id);
+  if (pickedIn !== step?.id) {
+    setPickedIn(step?.id);
+    setPicked(null);
+  }
+  const fromUrl = labFromParams(params);
+  const lab = { ...fromUrl, tab: labTabShown(step, pickedIn === step?.id ? picked : null, fromUrl.tab) };
   const tab = TABS.includes(lab.tab) ? lab.tab : 'pulse';
   const set = (patch: Partial<LabState>) => setParams(prev => withLab(prev, patch), { replace: true });
+  const pick = (id: LabTab) => (step?.lab !== undefined ? setPicked(id) : set({ tab: id }));
   const data = useLabData(lab.range);
 
   return (
@@ -66,7 +80,7 @@ export default function LabView({ lang }: { lang: Lang }) {
 
       <div className={styles.tabs} role="tablist">
         {TABS.map(id => (
-          <button key={id} type="button" role="tab" className={styles.tab} aria-selected={tab === id} onClick={() => set({ tab: id })}>
+          <button key={id} type="button" role="tab" className={styles.tab} aria-selected={tab === id} onClick={() => pick(id)}>
             {t.lab.tabs[id]}
           </button>
         ))}

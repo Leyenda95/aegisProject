@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advanceDelay, advancesOn, blocksNext, retreatsOn, cartGoal, focusState, isComplete, isDone, parseStep, parseTourPath, revealScroll, saleStart, TOURS, type TourFacts, type TourStep } from './tour.ts';
+import { advanceDelay, advancesOn, blocksNext, retreatsOn, cartGoal, focusState, isComplete, isDone, labTabShown, parseStep, parseTourPath, revealScroll, saleStart, TOURS, type TourFacts, type TourStep } from './tour.ts';
 
 const TOUR: readonly TourStep[] = TOURS.tour;
 
@@ -43,7 +43,7 @@ describe('resaltado del tour', () => {
 });
 
 const facts = (patch: Partial<TourFacts>): TourFacts => ({
-  stage: 'shop', wallet: false, storeChecked: false, cartCount: 0, cartGoal: 1,
+  stage: 'shop', wallet: false, cartCount: 0, cartGoal: 1,
   offerPublished: false, couponIssued: false, nothingToApply: false, ...patch,
 });
 
@@ -120,12 +120,6 @@ describe('avance automático', () => {
     expect(advancesOn(wallet, facts({}), facts({ wallet: true }))).toBe(true);
     expect(advancesOn(wallet, facts({}), facts({ stage: 'cart' }))).toBe(false);
   });
-
-  it('avanza al comprobar que la tienda está registrada', () => {
-    const registry = step({ waitFor: 'storeChecked' });
-    expect(advancesOn(registry, facts({}), facts({ storeChecked: true }))).toBe(true);
-    expect(advancesOn(registry, facts({}), facts({ stage: 'cart' }))).toBe(false);
-  });
 });
 
 describe('«Siguiente» bloqueado', () => {
@@ -171,24 +165,22 @@ describe('publicar la señal', () => {
 });
 
 describe('espera antes de avanzar', () => {
-  it('tras comprobar el registro espera, para que se vea la insignia de verificado', () => {
-    expect(advanceDelay(step({ waitFor: 'storeChecked' }))).toBeGreaterThanOrEqual(1500);
-  });
-
-  it('en el resto de pasos con acción avanza al momento', () => {
+  it('solo espera tras enviar la señal: el resto de pasos con acción avanza al momento', () => {
+    expect(advanceDelay(step({ waitFor: 'sent' }))).toBeGreaterThan(0);
     expect(advanceDelay(step({ waitFor: 'sealed' }))).toBe(0);
+    expect(advanceDelay(step({ waitFor: 'wallet' }))).toBe(0);
     expect(advanceDelay(step({}))).toBe(0);
   });
 });
 
 describe('paso hecho', () => {
   it('un paso sin acción nunca está hecho', () => {
-    expect(isDone(step({}), facts({ stage: 'aggregated', storeChecked: true }))).toBe(false);
+    expect(isDone(step({}), facts({ stage: 'aggregated', wallet: true }))).toBe(false);
   });
 
-  it('con la tienda comprobada, el paso del registro está hecho', () => {
-    expect(isDone(step({ waitFor: 'storeChecked' }), facts({ storeChecked: true }))).toBe(true);
-    expect(isDone(step({ waitFor: 'storeChecked' }), facts({}))).toBe(false);
+  it('con la wallet conectada, el paso de la wallet está hecho', () => {
+    expect(isDone(step({ waitFor: 'wallet' }), facts({ wallet: true }))).toBe(true);
+    expect(isDone(step({ waitFor: 'wallet' }), facts({}))).toBe(false);
   });
 });
 
@@ -253,42 +245,87 @@ describe('poner a la vista lo resaltado', () => {
 });
 
 describe('el recorrido del tour', () => {
-  it('empieza por la wallet: al conectarla avanza, pero no la exige porque Aegis patrocina', () => {
-    expect(TOUR[0].focus).toEqual(['wallet']);
-    expect(TOUR[0].waitFor).toBe('wallet');
-    expect(blocksNext(TOUR[0], facts({}))).toBe(false);
+  const ids = TOUR.map(s => s.id);
+
+  it('el tour tiene 11 pasos, en su orden', () => {
+    expect(ids).toEqual([
+      'market', 'buyers', 'board', 'wallet', 'addToCart', 'charge', 'ticket', 'share', 'offer', 'apply', 'explore',
+    ]);
   });
 
-  it('tras cobrar enseña el recibo antes de ir al móvil', () => {
-    const charge = TOUR.findIndex(s => s.waitFor === 'sealed');
-    expect(TOUR[charge + 1].focus).toEqual(['receipt']);
+  it('empieza por los dos pilares del Mercado, solo mirando, y luego va a la compra', () => {
+    const pillars = TOUR.slice(0, 3);
+    expect(pillars.map(s => [s.view, s.focus])).toEqual([
+      ['market', ['market']], ['market', ['market']], ['market', ['board']],
+    ]);
+    expect(pillars.every(s => s.waitFor === undefined)).toBe(true);
+    expect(TOUR.slice(3).every(s => s.view === 'demo')).toBe(true);
   });
 
-  it('tras la wallet comprueba el registro, antes de comprar', () => {
-    expect(TOUR[1].focus).toEqual(['registry']);
+  it('la wallet abre la compra: al conectarla avanza, pero no la exige porque Aegis patrocina', () => {
+    const wallet = TOUR[ids.indexOf('wallet')];
+    expect(ids[ids.indexOf('wallet') + 1]).toBe('addToCart');
+    expect(wallet.focus).toEqual(['wallet']);
+    expect(wallet.waitFor).toBe('wallet');
+    expect(blocksNext(wallet, facts({}))).toBe(false);
   });
 
-  it('no resalta dos pasos seguidos en la misma zona', () => {
-    for (let i = 1; i < TOUR.length; i++) expect(TOUR[i].focus).not.toEqual(TOUR[i - 1].focus);
+  it('cobrar sella el recibo sin pasar antes por el registro, y luego va al móvil', () => {
+    const charge = ids.indexOf('charge');
+    expect(TOUR[charge].focus).toEqual(['basket']);
+    expect(TOUR[charge].waitFor).toBe('sealed');
+    expect(TOUR[charge + 1].focus).toEqual(['phone']);
+    expect(TOUR.some(s => s.focus.some(f => f === 'registry' || f === 'receipt' || f === 'report'))).toBe(false);
   });
 
-  it('tras enviar la señal, enseña el mercado', () => {
+  it('no resalta dos pasos seguidos en la misma zona, salvo en otra pestaña del mercado', () => {
+    for (let i = 1; i < TOUR.length; i++) {
+      const [before, now] = [TOUR[i - 1], TOUR[i]];
+      if (now.lab !== undefined && before.lab !== undefined) expect(now.lab).not.toBe(before.lab);
+      else expect(now.focus).not.toEqual(before.focus);
+    }
+  });
+
+  it('tras enviar la señal, una tienda publica su oferta', () => {
     const publish = TOUR.findIndex(s => s.waitFor === 'sent');
-    expect(TOUR[publish + 1].view).toBe('market');
+    expect(TOUR[publish + 1].id).toBe('offer');
   });
 
-  it('vuelve arriba del todo en la wallet, el mercado y el final', () => {
-    expect(TOUR.filter(s => s.top).map(s => s.id)).toEqual(['wallet', 'market', 'explore']);
+  it('vuelve arriba del todo en cada paso del Mercado, en la wallet y al final', () => {
+    expect(TOUR.filter(s => s.top).map(s => s.id)).toEqual(['market', 'buyers', 'board', 'wallet', 'explore']);
+  });
+});
+
+describe('el mercado en el tour', () => {
+  const ids = TOUR.map(s => s.id);
+
+  it('recorre la actividad y quién compra, cada uno en su pestaña, y luego el catálogo de ofertas', () => {
+    expect(ids.slice(0, 3)).toEqual(['market', 'buyers', 'board']);
+    expect(TOUR.slice(0, 2).map(s => [s.view, s.lab])).toEqual([['market', 'pulse'], ['market', 'buyers']]);
+  });
+
+  it('solo los pasos de la inteligencia de mercado abren una pestaña', () => {
+    expect(TOUR.filter(s => s.lab !== undefined).map(s => s.id)).toEqual(['market', 'buyers']);
+  });
+
+  it('en un paso que abre pestaña se ve la suya, aunque la URL diga otra', () => {
+    const buyers = TOUR[ids.indexOf('buyers')];
+    expect(labTabShown(buyers, null, 'sectors')).toBe('buyers');
+  });
+
+  it('dentro de ese paso, la pestaña que se elija manda sobre la del paso', () => {
+    const buyers = TOUR[ids.indexOf('buyers')];
+    expect(labTabShown(buyers, 'lab', 'pulse')).toBe('lab');
+  });
+
+  it('fuera del tour, o en un paso sin pestaña, manda la URL', () => {
+    expect(labTabShown(null, null, 'sectors')).toBe('sectors');
+    expect(labTabShown(TOUR[ids.indexOf('board')], null, 'sectors')).toBe('sectors');
   });
 });
 
 describe('las recompensas en el tour', () => {
   const ids = TOUR.map(s => s.id);
-
-  it('el tour tiene 13 pasos y acaba en informe, oferta, catálogo, aplicar y explorar', () => {
-    expect(TOUR).toHaveLength(13);
-    expect(ids.slice(-5)).toEqual(['report', 'offer', 'board', 'apply', 'explore']);
-  });
 
   it('el catálogo se ve en el mercado, con el catálogo resaltado y el resto del mercado sin apagar', () => {
     const board = TOUR[ids.indexOf('board')];
@@ -321,18 +358,12 @@ describe('las recompensas en el tour', () => {
     expect(advancesOn(apply, facts({}), facts({ nothingToApply: true }))).toBe(false);
   });
 
-  it('el informe resalta solo el informe, no todas las herramientas', () => {
-    const report = TOUR[ids.indexOf('report')];
-    expect(focusState(report, 'report')).toBe('selected');
-    expect(focusState(report, 'tools')).toBeUndefined();
-    expect(focusState(report, 'campaign')).toBe('muted');
-  });
-
-  it('crear oferta va dentro de las herramientas y las ofertas dentro del móvil: su contenedor no se apaga', () => {
+  it('la oferta resalta las herramientas enteras: el informe del agente y crear oferta, sin apagar ninguno', () => {
     const offer = TOUR[ids.indexOf('offer')];
     const apply = TOUR[ids.indexOf('apply')];
-    expect(focusState(offer, 'campaign')).toBe('selected');
-    expect(focusState(offer, 'tools')).toBeUndefined();
+    expect(focusState(offer, 'tools')).toBe('selected');
+    expect(focusState(offer, 'report')).toBeUndefined();
+    expect(focusState(offer, 'campaign')).toBeUndefined();
     expect(focusState(offer, 'phone')).toBe('muted');
     expect(focusState(apply, 'offers')).toBe('selected');
     expect(focusState(apply, 'phone')).toBeUndefined();

@@ -38,7 +38,7 @@ describe('las fotos de una oferta (offerPhotos)', () => {
     for (let i = 0; i < 30; i++) {
       expect(ids(offerPhotos({ subcategory: sub('other') }, 'a', String(i)))).toEqual(['articulo-vario']);
     }
-    for (const store of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] as const) {
+    for (const store of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q'] as const) {
       for (let i = 0; i < 10; i++) expect(ids(offerPhotos({}, store, String(i)))).not.toContain('tarjeta-regalo');
     }
   });
@@ -51,7 +51,7 @@ describe('las fotos de una oferta (offerPhotos)', () => {
   });
 
   it('cada tienda demo tiene sus tres fotos', () => {
-    for (const store of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] satisfies StoreId[]) expect(offerPhotos({}, store, '1')).toHaveLength(3);
+    for (const store of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q'] satisfies StoreId[]) expect(offerPhotos({}, store, '1')).toHaveLength(3);
   });
 
   it('de una tienda que no es de la demo: la foto de un comercio', () => {

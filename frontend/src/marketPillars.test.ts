@@ -19,9 +19,9 @@ describe('qué parte del Mercado está abierta', () => {
     expect(pillarForStep([])).toBe('insights');
   });
 
-  it('en el tour, el paso del Mercado abre la inteligencia de mercado y el del catálogo, las ofertas', () => {
+  it('en el tour, los pasos de los datos abren la inteligencia de mercado y el del catálogo, las ofertas', () => {
     const opened = TOURS.tour.filter(step => step.view === 'market').map(step => [step.id, pillarForStep(step.focus)]);
-    expect(opened).toEqual([['market', 'insights'], ['board', 'offers']]);
+    expect(opened).toEqual([['market', 'insights'], ['buyers', 'insights'], ['board', 'offers']]);
   });
 
   it('al elegir una parte va en la URL solo la que no es por defecto, y se conserva el resto', () => {

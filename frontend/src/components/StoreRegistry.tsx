@@ -3,7 +3,6 @@ import type { Lang } from '../api.ts';
 import { cx } from '../cx.ts';
 import { T } from '../i18n.ts';
 import { checkStoreRegistered } from '../lace.ts';
-import { useReportFlow } from '../routes/demoFlow.ts';
 import { useTourFocus } from '../story/tourFocus.ts';
 import styles from './StoreRegistry.module.css';
 import VerifiedMark from './VerifiedMark.tsx';
@@ -15,11 +14,10 @@ type Check = 'idle' | 'checking' | 'registered' | 'missing' | 'error';
  * está en el registro de tiendas (su clave pública es una hoja del árbol de
  * Merkle del contrato; ver GET /store-registered en el backend). Es la misma
  * pertenencia que la tienda demuestra, sin decir cuál es, al sellar cada
- * recibo. Con la tienda dentro, se lo cuenta a la demo (el tour lo espera).
+ * recibo.
  */
 export default function StoreRegistry({ lang }: { lang: Lang }) {
   const t = T[lang];
-  const reportFlow = useReportFlow();
   const [check, setCheck] = useState<Check>('idle');
 
   async function run() {
@@ -27,7 +25,6 @@ export default function StoreRegistry({ lang }: { lang: Lang }) {
     try {
       const registered = await checkStoreRegistered({ fresh: true });
       setCheck(registered ? 'registered' : 'missing');
-      if (registered) reportFlow({ storeChecked: true });
     } catch {
       setCheck('error');
     }

@@ -8,7 +8,8 @@
 export type ArtId =
   | 'disclaimer' | 'problem' | 'idea' | 'players' | 'flow' | 'ready' | 'beyond'
   | 'repo' | 'docs' | 'wallet' | 'registry' | 'counters' | 'vault' | 'cart' | 'seal' | 'qr' | 'disclosure' | 'proof' | 'market' | 'agent'
-  | 'offer' | 'credential' | 'coupon' | 'explore';
+  | 'offer' | 'credential' | 'coupon' | 'explore'
+  | 'buyers' | 'crosses' | 'shelf';
 
 /** Iconos de línea (ver story/Icon.tsx). */
 export type IconId =

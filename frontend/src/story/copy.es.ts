@@ -92,11 +92,11 @@ export const storyEs: StoryCopy = {
     },
     mission: {
       title: 'Tu misión en esta demo',
-      body: 'Compra, publica una **señal anónima** y consigue una oferta sin revelar quién eres. Por el camino verás qué pasa detrás de cada paso.',
+      body: 'Explora el mercado público, compra, publica una **señal anónima** y consigue una oferta sin revelar quién eres. Por el camino verás qué pasa detrás de cada paso.',
     },
     ready: {
       title: '¿Empezamos?',
-      body: 'La demo guiada arranca por tu wallet de Midnight y avanza sola a medida que completas cada paso.',
+      body: 'La demo guiada arranca por el mercado público y avanza sola a medida que completas cada paso.',
     },
   },
 
@@ -105,11 +105,11 @@ export const storyEs: StoryCopy = {
       title: 'Lo que acabas de hacer',
       body: 'Has convertido una compra en dato de mercado y en credencial, sin dar tus datos. Así los pequeños comercios compiten con los grandes, y tú conservas la propiedad de tu información:',
       steps: [
-        'Comprobaste en Midnight que la tienda está registrada',
+        'Recorriste los dos pilares: la base de datos pública del mercado y el catálogo de ofertas',
         'La tienda selló tu recibo sin decir cuál es, y te lo llevaste al móvil',
         'Elegiste qué compartir y una prueba ZK publicó la señal',
-        'Tu señal sumó a las cifras públicas, y el agente solo leyó el conjunto',
-        'Otra tienda publicó una oferta, y demostraste que la cumplías sin enseñar tu compra',
+        'El agente leyó solo el conjunto, y una tienda publicó su oferta en el catálogo',
+        'Demostraste que la cumplías sin enseñar tu compra',
       ],
     },
     flow: {
@@ -165,7 +165,7 @@ export const storyEs: StoryCopy = {
     },
     disclaimer: {
       title: 'Antes de empezar',
-      body: 'Esto es una **demo** sobre **Preprod**, la red de pruebas de Midnight. La tienda y los productos son inventados y las señales no tienen valor real. Lo que sí es real: cada paso es una **transacción de verdad**, con una prueba de conocimiento cero que cualquiera puede verificar.',
+      body: 'Esto es una **demo** sobre **Preprod**, la red de pruebas de Midnight. Las tiendas y los productos son inventados y las señales no tienen valor real. Lo que sí es real: cada paso es una **transacción de verdad**, con una prueba de conocimiento cero que cualquiera puede verificar.',
     },
     start: {
       title: 'Sigue por tu cuenta',
@@ -187,7 +187,7 @@ export const storyEs: StoryCopy = {
   mission: {
     buy: { title: 'Compra', text: 'en la caja de la tienda' },
     choose: { title: 'Elige qué compartir', text: 'y publica la señal' },
-    watch: { title: 'Mira el mercado', text: 'con tu compra dentro' },
+    watch: { title: 'Explora el mercado', text: 'y su catálogo de ofertas' },
     offer: { title: 'Consigue una oferta', text: 'demostrando que la cumples' },
   },
 
@@ -198,14 +198,21 @@ export const storyEs: StoryCopy = {
   },
 
   tour: {
+    market: {
+      title: 'Una base de datos pública del mercado',
+      body: 'Esto es lo que *Aegis* pone al alcance de cualquier tienda: qué se vende, qué sube y qué baja, y qué días se compra. Cifras que viven en Midnight y cualquiera puede comprobar.\n\nCada una sale de una **compra verificada**. Ninguna dice quién compró.',
+    },
+    buyers: {
+      title: 'Quién compra, sin saber quién',
+      body: 'Los clientes deciden qué compartir de cada compra: cuánto gastan, qué día compran, su franja de edad. Siempre en **franjas**, nunca la cifra exacta. El importe y el día están **probados** con el recibo; la edad y el ticket medio, **declarados**.\n\nEn el **laboratorio** cualquiera cruza estos datos, y las celdas con muy pocas compras se ocultan para que nadie quede señalado.',
+    },
+    board: {
+      title: 'Un catálogo público de ofertas',
+      body: 'Y el otro pilar: las ofertas de todas las tiendas del barrio, a la vista de cualquiera. Para pedir una no hace falta dar tus datos: tu móvil **demuestra** que cumples sus condiciones.\n\nUna tienda pequeña llega así a clientes que no son los suyos, sin comprar listas a nadie.',
+    },
     wallet: {
       title: 'Conecta tu wallet (opcional)',
-      body: 'Vas a seguir una compra desde la caja de una tienda hasta el mercado público, y cada paso será una **transacción real** en Midnight.\n\nPuedes firmarlas tú con **Lace** o **1AM** desde el ordenador, o seguir sin conectar nada: *Aegis* paga las comisiones por ti.',
-    },
-    registry: {
-      title: 'Un registro de confianza',
-      body: 'Si cualquiera pudiera sellar recibos, cualquiera podría inventarse compras y falsear el mercado. Por eso las tiendas se dan de alta, y su **clave pública** entra en un **árbol de Merkle**, una lista compacta guardada en el contrato.\n\nAsí, cada pequeño comercio sabe que las cifras que consulta salen de compras de verdad.',
-      todo: 'Pulsa «Comprobar registro»',
+      body: '¿De dónde sale todo esto? De compras como la que vas a hacer ahora, desde la caja de una tienda hasta el mercado. Cada paso será una **transacción real** en Midnight.\n\nPuedes firmarlas tú con **Lace** o **1AM** desde el ordenador, o seguir sin conectar nada: *Aegis* paga las comisiones por ti.',
     },
     addToCart: {
       title: 'Añade algo a la cesta',
@@ -213,40 +220,24 @@ export const storyEs: StoryCopy = {
       todo: 'Añade un producto a la cesta',
     },
     charge: {
-      title: 'La tienda emite el recibo',
-      body: 'Al cobrar, la tienda no sube el recibo a la cadena. Publica un **compromiso**: un sobre cerrado que prueba que el recibo existe, sin dejar ver lo que hay dentro.\n\nA la vez, con una **prueba ZK**, demuestra que está en el registro **sin decir qué tienda es**. Midnight lo comprueba y el sobre queda sellado.',
+      title: 'La tienda sella el recibo',
+      body: 'Al cobrar, la tienda no sube el recibo a la cadena. Publica un **compromiso**: un sobre cerrado que prueba que el recibo existe, sin dejar ver lo que hay dentro.\n\nY con una **prueba ZK** demuestra que está en el **registro de tiendas** sin decir cuál es. Así nadie puede inventarse compras y falsear el mercado.',
       todo: 'Pulsa «Cobrar y generar QR»',
     },
-    receipt: {
-      title: 'El recibo viaja contigo',
-      body: 'El recibo completo no está en ninguna base de datos. Viaja dentro de este **QR**, y ningún servidor llega a leerlo.\n\nEscanéalo con tu móvil para vivir el flujo real, o sigue aquí. En los dos casos el recibo ya es tuyo, y más adelante elegirás qué información de él quieres compartir.',
-    },
     ticket: {
-      title: 'El ticket, en tu móvil',
-      body: 'La app de *Aegis* guarda los tickets **solo en tu dispositivo**, sin cuenta ni servidor detrás. Arriba está el que acabas de recibir. Debajo, tus compras anteriores.\n\nLa tienda ya ha sellado el sobre. Ahora decides tú qué hacer con él.',
+      title: 'El recibo viaja contigo',
+      body: 'El recibo completo no está en ninguna base de datos: viaja en un **QR** y se guarda **solo en tu móvil**, sin cuenta ni servidor detrás. Puedes escanearlo con tu móvil de verdad o seguir aquí.\n\nLa tienda ya ha sellado el sobre. Ahora decides tú qué hacer con él.',
       todo: 'Pulsa «Publicar señal» en el ticket nuevo',
     },
     share: {
       title: 'Tus datos, tu decisión',
-      body: 'Hoy, otros deciden qué se sabe de tus compras. Aquí decides **tú**: es la **revelación selectiva**, y lo que no compartas se queda en tu móvil.\n\nA Midnight no llega tu recibo, sino una **prueba ZK** de que lo selló una tienda registrada y nadie lo ha usado. Midnight la verifica sin ver nada más, y desde ese momento la compra es también tu **credencial** para conseguir ofertas.',
+      body: 'Hoy, otros deciden qué se sabe de tus compras. Aquí decides **tú**: es la **revelación selectiva**. La subcategoría y las unidades van siempre. La franja de importe, el día de compra, tu edad y tu ticket medio, solo si los marcas.\n\nA Midnight no llega tu recibo, sino una **prueba ZK** de que lo selló una tienda registrada y nadie lo ha usado. Desde ese momento la compra es también tu **credencial** para conseguir ofertas.',
       todo: 'Publica la señal',
-    },
-    market: {
-      title: 'Tu señal ya cuenta',
-      body: 'En unos segundos, tu señal formará parte de las **cifras públicas**, que viven en Midnight y cualquiera puede comprobar. Aquí puedes comparar por periodos y ver las últimas señales en directo.\n\nCualquiera ve que ha llegado una señal más. Nadie sabe que fuiste tú. Y una tienda pequeña, en algún sitio, sabe un poco mejor qué vender.',
-    },
-    report: {
-      title: 'Una tienda pequeña, con la visión de una grande',
-      body: 'Para esto sirve todo lo anterior. Un **agente de IA** lee las cifras públicas y le explica a cada tienda qué sube, qué baja y qué hacer para vender más.\n\nLo que antes solo podían permitirse las grandes cadenas, ahora está al alcance de cualquier tienda. Y sin que ningún cliente renuncie a su privacidad.',
     },
     offer: {
       title: 'Del informe a la oferta',
-      body: 'Saber qué se vende es la mitad. La otra mitad es **llegar a quien lo compra**.\n\nPonte en la piel de **Bazar Olmo**, una tienda local que quiere clientes nuevos. Mira qué sube en el mercado público y elige a quién busca: por ejemplo, quien compró eso mismo **en otra tienda**. No recibirá ninguna lista. Los clientes demostrarán que cumplen.',
+      body: 'Ponte en la piel de **Bazar Olmo**, una tienda local. Su **agente de IA** lee las cifras públicas, le explica qué sube y qué baja y le propone una oferta.\n\nBazar Olmo elige a quién busca: por ejemplo, quien compró eso mismo **en otra tienda**. No recibirá ninguna lista. Los clientes demostrarán que cumplen.',
       todo: 'Pulsa «Publicar oferta»',
-    },
-    board: {
-      title: 'Un catálogo público de ofertas',
-      body: 'Aquí están las ofertas de todas las tiendas, a la vista de cualquiera. La marca verde la pone **tu móvil**. No se revela nada.\n\nBazar Olmo no sabe que existes. Tú ya sabes que cumples su oferta.',
     },
     apply: {
       title: 'Tu recibo es tu credencial',
@@ -255,7 +246,7 @@ export const storyEs: StoryCopy = {
     },
     explore: {
       title: 'Ahora, por tu cuenta',
-      body: 'Ya has seguido el recorrido completo. Ahora la demo es tuya: canjea tu cupón en la tienda, publica otra oferta, valora la tienda con una reseña verificada o haz más compras.\n\nCuando quieras, el resumen repasa todo lo que has visto.',
+      body: 'Ya has seguido el recorrido completo. Ahora la demo es tuya: canjea tu cupón en **Mi tienda**, recorre el catálogo y los sectores, publica otra oferta, deja una reseña verificada o haz más compras.\n\nCuando quieras, el resumen repasa todo lo que has visto.',
     },
   },
 };

@@ -1,3 +1,4 @@
+import type { LabTab } from '../lab.ts';
 import { reached, type Stage } from '../routes/demoFlow.ts';
 import type { ArtId } from './ids.ts';
 import { parsePosition } from './position.ts';
@@ -22,8 +23,7 @@ const PARENT: Partial<Record<TourTarget, TourTarget>> = {
 
 /**
  * Lo que la demo ya ha hecho y que un paso con acción puede esperar: llegar
- * a una etapa de la compra, tener una wallet conectada o haber comprobado en
- * Midnight que la tienda está registrada. El patrocinio no cuenta como
+ * a una etapa de la compra o tener una wallet conectada. El patrocinio no cuenta como
  * wallet: llega al poco de cargar y haría saltar el primer paso sin leerlo.
  * La cesta cuenta unidades, y cartGoal es cuántas la dan por llena (ver cartGoal).
  * Las recompensas tienen sus dos hitos: oferta publicada y cupón obtenido.
@@ -31,10 +31,10 @@ const PARENT: Partial<Record<TourTarget, TourTarget>> = {
  * tiene el cupón de todas las que cumple, o no se han podido cargar).
  */
 export type TourFacts = {
-  stage: Stage; wallet: boolean; storeChecked: boolean; cartCount: number; cartGoal: number;
+  stage: Stage; wallet: boolean; cartCount: number; cartGoal: number;
   offerPublished: boolean; couponIssued: boolean; nothingToApply: boolean;
 };
-export type Milestone = Stage | 'wallet' | 'storeChecked' | 'offerPublished' | 'couponIssued' | 'nothingToApply';
+export type Milestone = Stage | 'wallet' | 'offerPublished' | 'couponIssued' | 'nothingToApply';
 
 export type TourStep = {
   id: string;
@@ -60,37 +60,41 @@ export type TourStep = {
   needs?: Stage;
   /** Al entrar, la página vuelve arriba del todo en vez de encuadrar lo resaltado. */
   top?: boolean;
+  /** En el mercado: la pestaña de la inteligencia de mercado que abre el paso. */
+  lab?: LabTab;
   art: ArtId;
 };
 
 /**
- * El tour empieza por la wallet, comprueba el registro de la tienda antes
- * de vender, enseña el recibo antes de ir al móvil y lleva la compra al
- * mercado. Publicar la señal es un solo paso: «Siguiente» se desbloquea en
- * cuanto empieza la prueba, y el paso avanza solo cuando llega la señal.
- * Después, la misma compra sirve de credencial: una tienda publica una
- * oferta, el catálogo de ofertas la enseña junto a las de las demás
- * tiendas y el cliente demuestra que cumple una. Publicar y aplicar son
- * obligatorios, como publicar la señal: si la transacción falla, se
- * reintenta. Para que aplicar no deje el tour sin salida, «Siguiente» se
- * desbloquea si al móvil no le queda ninguna oferta a la que aplicar (la
- * oferta de muestra de Bazar Olmo pide solo una compra verificada en otra
- * tienda, así que tras la compra del tour casi siempre hay una). Canjear el
- * cupón queda para la demo libre.
+ * El tour va en dos partes, como la cabecera. Primero, solo mirando, los dos
+ * pilares del Mercado: la inteligencia de mercado, en dos pestañas (la
+ * actividad: qué se vende; y quién compra: lo que los clientes eligieron
+ * compartir, en franjas), y el catálogo de ofertas. Después, la compra de la
+ * que sale todo: la wallet (opcional, porque Aegis patrocina), la cesta,
+ * cobrar (la tienda sella el recibo y demuestra que está en el registro, sin
+ * pulsar nada más), el ticket en el móvil y publicar la señal. Publicar es un
+ * solo paso: «Siguiente» se desbloquea en cuanto empieza la prueba, y el
+ * paso avanza solo cuando llega la señal.
+ * Luego la misma compra sirve de credencial: una tienda lee el informe del
+ * agente y publica una oferta, y el cliente demuestra que la cumple.
+ * Publicar la oferta y aplicar son obligatorios, como publicar la señal: si
+ * la transacción falla, se reintenta. Para que aplicar no deje el tour sin
+ * salida, «Siguiente» se desbloquea si al móvil no le queda ninguna oferta a
+ * la que aplicar (la oferta de muestra de Bazar Olmo pide solo una compra
+ * verificada en otra tienda, así que tras la compra del tour casi siempre
+ * hay una). Canjear el cupón queda para la demo libre.
  */
 export const TOURS = {
   tour: [
+    { id: 'market', view: 'market', side: 'store', focus: ['market'], top: true, art: 'market', lab: 'pulse' },
+    { id: 'buyers', view: 'market', side: 'store', focus: ['market'], top: true, art: 'buyers', lab: 'buyers' },
+    { id: 'board', view: 'market', side: 'user', focus: ['board'], top: true, art: 'shelf' },
     { id: 'wallet', view: 'demo', side: 'store', focus: ['wallet'], waitFor: 'wallet', optional: true, top: true, art: 'wallet' },
-    { id: 'registry', view: 'demo', side: 'store', focus: ['registry'], waitFor: 'storeChecked', art: 'registry' },
     { id: 'addToCart', view: 'demo', side: 'store', focus: ['catalog'], waitFor: 'cart', art: 'cart' },
     { id: 'charge', view: 'demo', side: 'store', focus: ['basket'], waitFor: 'sealed', art: 'seal' },
-    { id: 'receipt', view: 'demo', side: 'store', focus: ['receipt'], art: 'qr' },
-    { id: 'ticket', view: 'demo', side: 'user', focus: ['phone'], waitFor: 'sharing', art: 'vault' },
+    { id: 'ticket', view: 'demo', side: 'user', focus: ['phone'], waitFor: 'sharing', art: 'qr' },
     { id: 'share', view: 'demo', side: 'user', focus: ['sheet'], waitFor: 'sent', nextFrom: 'proving', needs: 'sharing', art: 'disclosure' },
-    { id: 'market', view: 'market', side: 'store', focus: ['market'], top: true, art: 'market' },
-    { id: 'report', view: 'demo', side: 'store', focus: ['report'], art: 'agent' },
-    { id: 'offer', view: 'demo', side: 'store', focus: ['campaign'], waitFor: 'offerPublished', art: 'offer' },
-    { id: 'board', view: 'market', side: 'user', focus: ['board'], art: 'credential' },
+    { id: 'offer', view: 'demo', side: 'store', focus: ['tools'], waitFor: 'offerPublished', art: 'offer' },
     { id: 'apply', view: 'demo', side: 'user', focus: ['offers'], waitFor: 'couponIssued', nextFrom: 'nothingToApply', art: 'coupon' },
     { id: 'explore', view: 'demo', side: 'store', focus: [], top: true, art: 'explore' },
   ],
@@ -112,6 +116,16 @@ export function focusState(step: TourStep, target: TourTarget): 'selected' | 'mu
   return insideFocus || aroundFocus ? undefined : 'muted';
 }
 
+/**
+ * La pestaña de la inteligencia de mercado que se ve. En un paso del tour
+ * que abre una, esa, o la que se haya elegido sin salir del paso; fuera del
+ * tour, o en un paso que no abre ninguna, la de la URL.
+ */
+export function labTabShown(step: TourStep | null, picked: LabTab | null, fromUrl: LabTab): LabTab {
+  if (step?.lab === undefined) return fromUrl;
+  return picked ?? step.lab;
+}
+
 /** Si la demo ya ha hecho lo que pide el paso (un paso sin acción nunca lo está). */
 export function isDone(step: TourStep, facts: TourFacts): boolean {
   return step.waitFor !== undefined && hasReached(step.waitFor, facts);
@@ -120,7 +134,6 @@ export function isDone(step: TourStep, facts: TourFacts): boolean {
 function hasReached(milestone: Milestone, facts: TourFacts): boolean {
   switch (milestone) {
     case 'wallet': return facts.wallet;
-    case 'storeChecked': return facts.storeChecked;
     case 'offerPublished': return facts.offerPublished;
     case 'couponIssued': return facts.couponIssued;
     case 'nothingToApply': return facts.nothingToApply;
@@ -174,11 +187,10 @@ export function blocksNext(step: TourStep, facts: TourFacts): boolean {
 
 /**
  * Cuánto espera el paso, en ms, desde que la demo hace lo que pide hasta
- * avanzar: lo justo en el registro para ver la insignia de verificado, y
- * unos segundos tras enviar la señal para ver cómo se suma al agregado (sin
- * esperar a que llegue: el mercado la recibe en directo).
+ * avanzar: unos segundos tras enviar la señal para ver cómo se suma al
+ * agregado (sin esperar a que llegue: el mercado la recibe en directo).
  */
-const ADVANCE_DELAY: Partial<Record<Milestone, number>> = { storeChecked: 1800, sent: 3500 };
+const ADVANCE_DELAY: Partial<Record<Milestone, number>> = { sent: 3500 };
 
 export function advanceDelay(step: TourStep): number {
   return (step.waitFor && ADVANCE_DELAY[step.waitFor]) ?? 0;

@@ -82,6 +82,13 @@ describe('tiendas de demo', () => {
       { id: 'h', registered: false },
       { id: 'i', registered: false },
       { id: 'j', registered: false },
+      { id: 'k', registered: false },
+      { id: 'l', registered: false },
+      { id: 'm', registered: false },
+      { id: 'n', registered: false },
+      { id: 'o', registered: false },
+      { id: 'p', registered: false },
+      { id: 'q', registered: false },
     ]);
   });
 });

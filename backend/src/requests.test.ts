@@ -33,11 +33,11 @@ describe('parseRegisterStoreRequest', () => {
     expect(parseRegisterStoreRequest(body)).toEqual({ store: 'a' });
   });
 
-  it.each(['b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'])('acepta la tienda %s', (store) => {
+  it.each(['b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q'])('acepta la tienda %s', (store) => {
     expect(parseRegisterStoreRequest({ store })).toEqual({ store });
   });
 
-  it.each(['k', 'A', 0, null, ['a']])('rechaza la tienda %j', (store) => {
+  it.each(['r', 'A', 0, null, ['a']])('rechaza la tienda %j', (store) => {
     expect(() => parseRegisterStoreRequest({ store })).toThrow(RequestError);
   });
 });

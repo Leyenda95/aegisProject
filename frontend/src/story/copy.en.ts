@@ -92,11 +92,11 @@ export const storyEn: StoryCopy = {
     },
     mission: {
       title: 'Your mission in this demo',
-      body: 'Buy, publish an **anonymous signal** and get an offer without revealing who you are. Along the way you will see what happens behind each step.',
+      body: 'Explore the public market, buy, publish an **anonymous signal** and get an offer without revealing who you are. Along the way you will see what happens behind each step.',
     },
     ready: {
       title: 'Ready to begin?',
-      body: 'The guided demo starts with your Midnight wallet and moves on by itself as you complete each step.',
+      body: 'The guided demo starts with the public market and moves on by itself as you complete each step.',
     },
   },
 
@@ -105,11 +105,11 @@ export const storyEn: StoryCopy = {
       title: 'What you just did',
       body: 'You turned a purchase into market data and into a credential, without giving away your data. That is how small shops compete with the big ones, and you keep ownership of your information:',
       steps: [
-        'You checked on Midnight that the store is registered',
+        'You walked through both pillars: the public market database and the offers catalog',
         'The store sealed your receipt without saying which one it is, and you took it to your phone',
         'You chose what to share and a ZK proof published the signal',
-        'Your signal added to the public figures, and the agent only read the whole',
-        'Another store published an offer, and you proved you met it without showing your purchase',
+        'The agent read only the whole, and a store published its offer in the catalog',
+        'You proved you met it without showing your purchase',
       ],
     },
     flow: {
@@ -165,7 +165,7 @@ export const storyEn: StoryCopy = {
     },
     disclaimer: {
       title: 'Before we start',
-      body: 'This is a **demo** on **Preprod**, the Midnight test network. The store and the products are made up and the signals have no real value. What is real: every step is an **actual transaction**, with a zero-knowledge proof anyone can verify.',
+      body: 'This is a **demo** on **Preprod**, the Midnight test network. The stores and the products are made up and the signals have no real value. What is real: every step is an **actual transaction**, with a zero-knowledge proof anyone can verify.',
     },
     start: {
       title: 'Carry on by yourself',
@@ -187,7 +187,7 @@ export const storyEn: StoryCopy = {
   mission: {
     buy: { title: 'Buy', text: 'at the store till' },
     choose: { title: 'Choose what to share', text: 'and publish the signal' },
-    watch: { title: 'Watch the market', text: 'with your purchase in it' },
+    watch: { title: 'Explore the market', text: 'and its offers catalog' },
     offer: { title: 'Get an offer', text: 'by proving you qualify' },
   },
 
@@ -198,14 +198,21 @@ export const storyEn: StoryCopy = {
   },
 
   tour: {
+    market: {
+      title: 'A public market database',
+      body: 'This is what *Aegis* puts within reach of any store: what sells, what is rising and what is falling, and which days people buy. Figures that live on Midnight and anyone can check.\n\nEach one comes from a **verified purchase**. None of them says who bought.',
+    },
+    buyers: {
+      title: 'Who buys, without knowing who',
+      body: 'Customers decide what to share from each purchase: how much they spend, which day they buy, their age band. Always in **bands**, never the exact figure. The amount and the day are **proven** with the receipt; age and average ticket are **declared**.\n\nIn the **lab** anyone can cross this data, and cells with very few purchases are hidden so that nobody gets singled out.',
+    },
+    board: {
+      title: 'A public offers catalog',
+      body: 'And the other pillar: the offers from every store in the neighbourhood, for anyone to see. To claim one you don\'t have to hand over your data: your phone **proves** you meet its conditions.\n\nThat is how a small shop reaches customers who are not its own, without buying lists from anyone.',
+    },
     wallet: {
       title: 'Connect your wallet (optional)',
-      body: 'You are about to follow a purchase from a store\'s till all the way to the public market, and every step will be a **real transaction** on Midnight.\n\nYou can sign them yourself with **Lace** or **1AM** on a computer, or carry on without connecting anything: *Aegis* pays the fees for you.',
-    },
-    registry: {
-      title: 'A registry you can trust',
-      body: 'If anyone could seal receipts, anyone could make up purchases and fake the market. That is why stores sign up, and their **public key** goes into a **Merkle tree**, a compact list kept in the contract.\n\nThat way, every small shop knows the figures it reads come from real purchases.',
-      todo: 'Press "Check registry"',
+      body: 'Where does all this come from? From purchases like the one you are about to make, from a store\'s till all the way to the market. Every step will be a **real transaction** on Midnight.\n\nYou can sign them yourself with **Lace** or **1AM** on a computer, or carry on without connecting anything: *Aegis* pays the fees for you.',
     },
     addToCart: {
       title: 'Add something to the basket',
@@ -213,40 +220,24 @@ export const storyEn: StoryCopy = {
       todo: 'Add a product to the basket',
     },
     charge: {
-      title: 'The store issues the receipt',
-      body: 'At checkout, the store does not put the receipt on-chain. It publishes a **commitment**: a sealed envelope that proves the receipt exists without showing what is inside.\n\nAt the same time, with a **ZK proof**, it shows it is in the registry **without saying which store it is**. Midnight checks it and the envelope is sealed.',
+      title: 'The store seals the receipt',
+      body: 'At checkout, the store does not put the receipt on-chain. It publishes a **commitment**: a sealed envelope that proves the receipt exists without showing what is inside.\n\nAnd with a **ZK proof** it shows it is in the **store registry** without saying which store it is. That way nobody can make up purchases and fake the market.',
       todo: 'Press "Charge & generate QR"',
     },
-    receipt: {
-      title: 'The receipt travels with you',
-      body: 'The full receipt is not in any database. It travels inside this **QR**, and no server ever reads it.\n\nScan it with your phone to live the real flow, or carry on here. Either way the receipt is already yours, and later you will choose which information from it you want to share.',
-    },
     ticket: {
-      title: 'The receipt, on your phone',
-      body: 'The *Aegis* app keeps receipts **only on your device**, with no account or server behind it. At the top is the one you just received. Below, your earlier purchases.\n\nThe store has already sealed the envelope. Now you decide what to do with it.',
+      title: 'The receipt travels with you',
+      body: 'The full receipt is not in any database: it travels in a **QR** and is kept **only on your phone**, with no account or server behind it. You can scan it with your real phone or carry on here.\n\nThe store has already sealed the envelope. Now you decide what to do with it.',
       todo: 'Press "Publish signal" on the new receipt',
     },
     share: {
       title: 'Your data, your decision',
-      body: 'Today, others decide what is known about your purchases. Here **you** decide: this is **selective disclosure**, and whatever you do not share stays on your phone.\n\nWhat reaches Midnight is not your receipt but a **ZK proof** that a registered store sealed it and nobody has used it. Midnight verifies it without seeing anything else, and from then on the purchase is also your **credential** for offers.',
+      body: 'Today, others decide what is known about your purchases. Here **you** decide: this is **selective disclosure**. The subcategory and the units always go. The amount band, the purchase day, your age and your average ticket, only if you tick them.\n\nWhat reaches Midnight is not your receipt but a **ZK proof** that a registered store sealed it and nobody has used it. From then on the purchase is also your **credential** for offers.',
       todo: 'Publish the signal',
-    },
-    market: {
-      title: 'Your signal now counts',
-      body: 'In a few seconds, your signal will be part of the **public figures**, which live on Midnight and anyone can check. Here you can compare periods and watch the latest signals live.\n\nAnyone can see that one more signal has arrived. Nobody knows it was you. And a small shop, somewhere, knows a little better what to sell.',
-    },
-    report: {
-      title: 'A small store, with the vision of a big one',
-      body: 'This is what everything before is for. An **AI agent** reads the public figures and tells each store what is rising, what is falling and what to do to sell more.\n\nWhat only the big chains could afford before is now within reach of any store. And without any customer giving up their privacy.',
     },
     offer: {
       title: 'From the report to the offer',
-      body: 'Knowing what sells is half of it. The other half is **reaching whoever buys it**.\n\nStep into the shoes of **Elm Bazaar**, a local shop that wants new customers. Look at what is rising in the public market and choose who it is looking for: for example, anyone who bought that same thing **at another store**. It won\'t receive a list. Customers will prove they qualify.',
+      body: 'Step into the shoes of **Elm Bazaar**, a local shop. Its **AI agent** reads the public figures, tells it what is rising and what is falling, and suggests an offer.\n\nElm Bazaar chooses who it is looking for: for example, anyone who bought that same thing **at another store**. It won\'t receive a list. Customers will prove they qualify.',
       todo: 'Press "Publish offer"',
-    },
-    board: {
-      title: 'A public offers catalog',
-      body: 'Here are the offers from every store, for anyone to see. The green mark comes from **your phone**. Nothing is revealed.\n\nElm Bazaar does not know you exist. You already know you qualify for its offer.',
     },
     apply: {
       title: 'Your receipt is your credential',
@@ -255,7 +246,7 @@ export const storyEn: StoryCopy = {
     },
     explore: {
       title: 'Now, on your own',
-      body: 'You have followed the whole journey. Now the demo is yours: redeem your coupon at the store, publish another offer, rate the store with a verified review or make more purchases.\n\nWhenever you want, the recap goes over everything you saw.',
+      body: 'You have followed the whole journey. Now the demo is yours: redeem your coupon in **My store**, browse the catalog and the sectors, publish another offer, leave a verified review or make more purchases.\n\nWhenever you want, the recap goes over everything you saw.',
     },
   },
 };

@@ -117,7 +117,7 @@ export default function SetupPage() {
       }),
     },
     {
-      // Las ofertas de muestra son de las diez tiendas: hace falta que ya estén registradas.
+      // Las ofertas de muestra son de las diecisiete tiendas: hace falta que ya estén registradas.
       key: 'data', title: t.setupData, hint: t.setupDataHint, ready: done.wallet && done.contract && done.store,
       label: running === 'data' ? t.seeding : t.seedData,
       onClick: () => void run('data', async () => {

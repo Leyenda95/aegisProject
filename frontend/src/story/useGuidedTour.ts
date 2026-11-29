@@ -46,12 +46,12 @@ function useAutoAdvance(tour: { index: number; step: TourStep } | null, facts: T
   const before = useRef(facts);
   const step = tour?.step;
   const index = tour?.index ?? 0;
-  const { stage, wallet, storeChecked, cartCount, cartGoal, offerPublished, couponIssued, nothingToApply } = facts;
+  const { stage, wallet, cartCount, cartGoal, offerPublished, couponIssued, nothingToApply } = facts;
   const timer = useRef<number | undefined>(undefined);
   // Si se sale del paso (o de la página) antes de tiempo, no se avanza.
   useEffect(() => () => window.clearTimeout(timer.current), [index]);
   useEffect(() => {
-    const now = { stage, wallet, storeChecked, cartCount, cartGoal, offerPublished, couponIssued, nothingToApply };
+    const now = { stage, wallet, cartCount, cartGoal, offerPublished, couponIssued, nothingToApply };
     const prev = before.current;
     before.current = now;
     if (!step) return;
@@ -63,7 +63,7 @@ function useAutoAdvance(tour: { index: number; step: TourStep } | null, facts: T
     const delay = advanceDelay(step);
     if (delay === 0) go(index + 1);
     else timer.current = window.setTimeout(() => go(index + 1), delay);
-  }, [stage, wallet, storeChecked, cartCount, cartGoal, offerPublished, couponIssued, nothingToApply, step, index, go]);
+  }, [stage, wallet, cartCount, cartGoal, offerPublished, couponIssued, nothingToApply, step, index, go]);
 }
 
 /** Mientras dura el tour, la página deja sitio al panel (ver html.tour-open en index.css). */

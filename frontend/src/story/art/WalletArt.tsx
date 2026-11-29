@@ -1,7 +1,7 @@
 import { Arrow, Bar, Canvas, Label, Node } from './kit.tsx';
 
 /**
- * Conecta tu wallet (tour 2): la cabecera de la web con su botón de conectar
+ * Conecta tu wallet (tour, "wallet"): la cabecera de la web con su botón de conectar
  * y las dos wallets de Midnight a las que llega, Lace y 1AM.
  *
  * Logos (public/images/wallets/), marcas de sus dueños, usados solo para

@@ -33,9 +33,9 @@ describe('lo elegido en la URL (hubFromParams)', () => {
     expect(hubFromParams(params('offer=0')).offer).toBe('0');
   });
 
-  it('solo valen las tiendas de la a a la j', () => {
-    for (const id of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']) expect(hubFromParams(params(`store=${id}`)).store).toBe(id);
-    expect(hubFromParams(params('store=k')).store).toBeNull();
+  it('solo valen las tiendas de la a a la q', () => {
+    for (const id of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q']) expect(hubFromParams(params(`store=${id}`)).store).toBe(id);
+    expect(hubFromParams(params('store=r')).store).toBeNull();
     expect(hubFromParams(params('store=A')).store).toBeNull();
   });
 });

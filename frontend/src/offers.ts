@@ -194,6 +194,8 @@ export function storeName(
   const names = {
     a: t.storeNameA, b: t.storeNameB, c: t.storeNameC, d: t.storeNameD, e: t.storeNameE,
     f: t.storeNameF, g: t.storeNameG, h: t.storeNameH, i: t.storeNameI, j: t.storeNameJ,
+    k: t.storeNameK, l: t.storeNameL, m: t.storeNameM, n: t.storeNameN, o: t.storeNameO,
+    p: t.storeNameP, q: t.storeNameQ,
   };
   return names[known.id];
 }

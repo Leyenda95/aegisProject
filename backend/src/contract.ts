@@ -191,11 +191,11 @@ export function getAdminKey(): Uint8Array {
 }
 
 /**
- * Las tiendas de demo que gestiona el backend, diez comercios de barrio:
+ * Las tiendas de demo que gestiona el backend, diecisiete comercios de barrio:
  * `a` es la de la caja (Galerías Robles) y las demás publican ofertas para
  * llegar a clientes nuevos (los nombres los pone la web).
  */
-export const STORE_IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] as const;
+export const STORE_IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q'] as const;
 export type StoreId = (typeof STORE_IDS)[number];
 
 export function isStoreId(value: unknown): value is StoreId {
@@ -221,6 +221,13 @@ const STORE_KEY_FILES: Record<StoreId, string> = {
   h: `.store-key-h-${NETWORK}`,
   i: `.store-key-i-${NETWORK}`,
   j: `.store-key-j-${NETWORK}`,
+  k: `.store-key-k-${NETWORK}`,
+  l: `.store-key-l-${NETWORK}`,
+  m: `.store-key-m-${NETWORK}`,
+  n: `.store-key-n-${NETWORK}`,
+  o: `.store-key-o-${NETWORK}`,
+  p: `.store-key-p-${NETWORK}`,
+  q: `.store-key-q-${NETWORK}`,
 };
 
 export function getStoreKey(id: StoreId): Uint8Array {
@@ -644,12 +651,21 @@ export function unregisteredStores(l: Ledger): StoreId[] {
 }
 
 /**
- * El alta de todas las tiendas de demo que falten, en una sola transacción
- * (ver unprovenBatch), o null si ya están todas. Como en
- * buildRegisterStoreTx, prueba el backend con el secreto de admin y la paga
- * la wallet conectada.
+ * Altas de tienda que van como mucho en una transacción. Cinco caben con
+ * seed o con dos ofertas detrás (ver buildRegisterStoresTx y batch.test.ts);
+ * con más, cada transacción es otra prueba de más en la misma petición y se
+ * acerca al límite de lo que el nodo valida. Si faltan más, /setup repite la
+ * petición hasta que no falte ninguna (ver registerStoreViaLace en la web).
+ */
+export const MAX_STORES_PER_TX = 5;
+
+/**
+ * El alta de las tiendas de demo que falten, MAX_STORES_PER_TX como mucho,
+ * en una sola transacción (ver unprovenBatch), o null si ya están todas.
+ * Como en buildRegisterStoreTx, prueba el backend con el secreto de admin y
+ * la paga la wallet conectada.
  *
- * Con `seed`, y si el contrato aún no tiene contadores, seed va en la misma
+ * Con , y si el contrato aún no tiene contadores, seed va en la misma
  * transacción: es la otra llamada del admin, y hace falta. registerStore es
  * cara de validar para lo que ocupa (11,2 ms y 5,7 KB, cuando el nodo da
  * 2 µs por byte): cinco altas solas se pasan del tiempo que el nodo permite
@@ -659,19 +675,19 @@ export function unregisteredStores(l: Ledger): StoreId[] {
  * wallet. Ver fitsDismissTime y batch.test.ts.
  *
  * Con el contrato ya cargado no hay seed que añadir, y ni dos altas solas
- * caben. Para eso están las `offers` (las de muestra que falten): se añaden
+ * caben. Para eso están las  (las de muestra que falten): se añaden
  * detrás de las altas, una a una, solo hasta que la transacción cabe (con
- * cinco altas bastan dos). Son baratas de validar para lo que ocupan, y una
- * oferta de una tienda que se da de alta en el mismo lote vale, porque el
- * lote ejecuta sus llamadas en orden. Devuelve también cuántas ofertas
- * lleva (las primeras de la lista).
+ * cinco altas bastan dos). Son baratas de validar para lo que ocupan. Solo
+ * valen las de tiendas ya dadas de alta o que se dan de alta en este lote
+ * (el lote ejecuta sus llamadas en orden): las demás se saltan. Devuelve
+ * también cuántas ofertas lleva y cuántas tiendas da de alta.
  */
 export async function buildRegisterStoresTx(
   providers: AegisProviders,
   contractAddress: ContractAddress,
   seed: SeedData | null = null,
   offers: readonly SetupOffer[] = [],
-): Promise<{ tx: string; offers: number } | null> {
+): Promise<{ tx: string; offers: number; stores: number } | null> {
   if (MOCK_CHAIN) {
     for (const store of STORE_IDS) mockRegistered.add(store);
     return null;
@@ -679,15 +695,19 @@ export async function buildRegisterStoresTx(
   // Una sola lectura: de ella sale qué falta y sobre ella se construye.
   const states = await readPublicStates(providers, contractAddress);
   const l = decodeAegisState(states.contractState);
-  const registrations = unregisteredStores(l).map((store): BatchCall => ({
+  const missing = unregisteredStores(l);
+  if (missing.length === 0) return null;
+  const thisTx = missing.slice(0, MAX_STORES_PER_TX);
+  const registrations = thisTx.map((store): BatchCall => ({
     circuitId: 'registerStore', actingAs: { as: 'admin', secretKey: getAdminKey() }, args: [getStorePublicKey(store)],
   }));
-  if (registrations.length === 0) return null;
   // seed, la última (ver buildSetupDataTx).
   const tail: BatchCall[] = seed && l.isSeeded === 0n
     ? [{ circuitId: 'seed', actingAs: { as: 'admin', secretKey: getAdminKey() }, args: seedArgs(seed) }]
     : [];
-  const fillers = offers.map(campaignCall);
+  // Las que se quedan para otra transacción aún no pueden publicar.
+  const later = new Set<StoreId>(missing.slice(MAX_STORES_PER_TX));
+  const fillers = offers.filter((offer) => !later.has(offer.store)).map(campaignCall);
   let batch = await unprovenBatch(providers, contractAddress, states, [...registrations, ...tail]);
   let used = 0;
   while (!fitsDismissTime(batch, states) && used < fillers.length) {
@@ -695,7 +715,7 @@ export async function buildRegisterStoresTx(
     batch = await unprovenBatch(providers, contractAddress, states, [...registrations, ...fillers.slice(0, used), ...tail]);
   }
   const calls = [...registrations, ...fillers.slice(0, used), ...tail];
-  return { tx: await proveUnprovenBatch(providers, states, calls, batch), offers: used };
+  return { tx: await proveUnprovenBatch(providers, states, calls, batch), offers: used, stores: thisTx.length };
 }
 
 /** La llamada createCampaign de una oferta de muestra, probada con el secreto de su tienda. */

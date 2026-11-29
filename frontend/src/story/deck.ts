@@ -33,9 +33,9 @@ export type SlideLayout =
 export type MissionId = 'buy' | 'choose' | 'watch' | 'offer';
 export type MissionStep = { id: MissionId; icon: IconId };
 const MISSION: readonly MissionStep[] = [
+  { id: 'watch', icon: 'chart' },
   { id: 'buy', icon: 'cart' },
   { id: 'choose', icon: 'eye' },
-  { id: 'watch', icon: 'chart' },
   { id: 'offer', icon: 'proof' },
 ];
 

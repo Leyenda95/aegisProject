@@ -20,6 +20,13 @@ const STORE_SUBCATEGORIES: Record<StoreId, readonly [string, string, string]> = 
   h: ['tools', 'appliances', 'decor'],
   i: ['footwear', 'equipment', 'clothing'],
   j: ['accessories', 'outerwear', 'shoes'],
+  k: ['restaurant', 'cafes', 'groceries'],
+  l: ['fastfood', 'restaurant', 'cafes'],
+  m: ['localshops', 'groceries', 'cafes'],
+  n: ['computer', 'tablet', 'audio'],
+  o: ['camera', 'mobile', 'audio'],
+  p: ['appliances', 'decor', 'tools'],
+  q: ['groceries', 'localshops', 'cafes'],
 };
 
 /** Una tienda que no es de la demo: la foto de un comercio de barrio. */

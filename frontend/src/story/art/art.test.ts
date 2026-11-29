@@ -10,7 +10,7 @@ import Art from './Art.tsx';
 const IDS: ArtId[] = [
   'disclaimer', 'problem', 'idea', 'players', 'flow', 'ready', 'beyond', 'repo', 'docs',
   'wallet', 'registry', 'counters', 'vault', 'cart', 'seal', 'qr', 'disclosure', 'proof', 'market', 'agent',
-  'offer', 'credential', 'coupon', 'explore',
+  'offer', 'credential', 'coupon', 'explore', 'buyers', 'crosses', 'shelf',
 ];
 
 function draw(id: ArtId, lang: Lang): string {

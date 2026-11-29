@@ -62,7 +62,7 @@ export default function DemoPage({ scene }: { scene: DemoScene }) {
   const [soldInTour, setSoldInTour] = useState(false);
   const stage = stageOf(flow);
   const facts: TourFacts = {
-    stage, wallet: wallet !== null, storeChecked: flow.storeChecked,
+    stage, wallet: wallet !== null,
     cartCount: flow.cartCount, cartGoal: cartGoal(soldInTour),
     offerPublished: flow.offerPublished, couponIssued: flow.couponIssued, nothingToApply: flow.nothingToApply,
   };

@@ -14,7 +14,7 @@ vi.mock('./contract.js', async (importOriginal) => ({
   buildDeployTx: vi.fn(async () => ({ tx: 'deploy-tx', contractAddress: 'ab'.repeat(32) })),
   buildSeedTx: vi.fn(async () => 'seed-tx'),
   buildSetupDataTx: vi.fn(async () => 'setup-data-tx'),
-  buildRegisterStoresTx: vi.fn(async () => ({ tx: 'register-stores-tx', offers: 0 })),
+  buildRegisterStoresTx: vi.fn(async () => ({ tx: 'register-stores-tx', offers: 0, stores: 5 })),
   buildCreateCampaignTx: vi.fn(async () => 'campaign-tx'),
 }));
 
@@ -209,7 +209,7 @@ describe('rutas de /setup', () => {
       for (const body of [undefined, {}, { seed: SEED }]) {
         const r = await registerStores(body);
         expect(r.status).toBe(200);
-        expect(JSON.parse(r.body)).toEqual({ tx: 'register-stores-tx', offers: 0 });
+        expect(JSON.parse(r.body)).toEqual({ tx: 'register-stores-tx', offers: 0, stores: 5 });
       }
     });
 
@@ -259,7 +259,7 @@ describe('rutas de /setup', () => {
       return call('POST', '/campaigns', authorization, offer(store));
     };
 
-    it.each(['c', 'd', 'e', 'f', 'j'])('la tienda %s pide el token de configuración', async (store) => {
+    it.each(['c', 'd', 'e', 'f', 'j', 'k', 'q'])('la tienda %s pide el token de configuración', async (store) => {
       process.env['SETUP_TOKEN'] = TOKEN;
       expect((await publish(store)).status).toBe(401);
       expect((await publish(store, 'Bearer otro-token')).status).toBe(401);

@@ -10,7 +10,7 @@ import { isRetiredSampleOffer, missingSampleOffers, sampleOffers, withoutRetired
 
 // Sábado 28-11-2026 a mediodía en España.
 const NOW = Date.UTC(2026, 10, 28, 11);
-const IDS: StoreId[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
+const IDS: StoreId[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q'];
 const sub = (name: string) => SUBCATEGORY_INDEX.indexOf(name);
 const color = (name: (typeof COLORS)[number]) => COLORS.indexOf(name);
 
@@ -19,10 +19,23 @@ describe('ofertas de muestra', () => {
   const month = monthWindow(NOW);
   const week = weekWindow(NOW);
 
-  it('son entre 20 y 25, y las publican las diez tiendas de la demo', () => {
-    expect(offers.length).toBeGreaterThanOrEqual(20);
-    expect(offers.length).toBeLessThanOrEqual(25);
+  it('son unas cincuenta, y las publican las diecisiete tiendas de la demo, cada una al menos dos', () => {
+    expect(offers.length).toBeGreaterThanOrEqual(45);
+    expect(offers.length).toBeLessThanOrEqual(55);
     expect(new Set(offers.map(o => o.store))).toEqual(new Set(IDS));
+    for (const id of IDS) expect(offers.filter(o => o.store === id).length, id).toBeGreaterThanOrEqual(2);
+  });
+
+  it('no hay dos iguales: misma tienda, condición, premio, descuento y ventana', () => {
+    const keys = offers.map(o => JSON.stringify([o.store, o.condition, o.reward, o.discount, o.expiry]));
+    expect(new Set(keys).size).toBe(offers.length);
+  });
+
+  it('descuentan entre un 5 y un 25 %', () => {
+    for (const offer of offers) {
+      expect(offer.discount).toBeGreaterThanOrEqual(5);
+      expect(offer.discount).toBeLessThanOrEqual(25);
+    }
   });
 
   it('ninguna vale para cualquier compra ni pide comprar "en otra tienda"', () => {
@@ -44,8 +57,10 @@ describe('ofertas de muestra', () => {
       expect(offer.condition.purchasedAfter).toBe(window.purchasedAfter);
       expect(offer.expiry).toBe(window.expiry);
     }
-    expect(offers.filter(o => o.expiry === week.expiry).length).toBeGreaterThan(5);
-    expect(offers.filter(o => o.expiry === month.expiry).length).toBeGreaterThan(5);
+    // Casi todas del mes: las de la semana hay que volver a publicarlas cada lunes.
+    const weekly = offers.filter(o => o.expiry === week.expiry).length;
+    expect(weekly).toBeGreaterThan(5);
+    expect(offers.filter(o => o.expiry === month.expiry).length).toBeGreaterThan(weekly * 3);
   });
 
   it('todas piden más de un requisito, y las de otra tienda dicen que vale cualquiera', () => {
@@ -116,6 +131,13 @@ describe('con lo que se compra en la caja de la demo se cumplen', () => {
       ['g', 'cafes', 'supermercado'],
       ['e', 'tops', 'vaqueros-slim'],
       ['j', 'accessories', 'zapatillas-urbanas'],
+      ['k', 'restaurant', 'cafeteria'],
+      ['l', 'fastfood', 'mando-inalambrico'],
+      ['m', 'localshops', 'supermercado'],
+      ['n', 'tablet', 'smartphone-61'],
+      ['o', 'camera', 'smartphone-plus'],
+      ['p', 'appliances', 'silla-escritorio'],
+      ['q', 'groceries', 'tienda-local'],
     ];
     for (const [store, reward, product] of cases) {
       const i = find(store, reward);
@@ -139,13 +161,15 @@ describe('con lo que se compra en la caja de la demo se cumplen', () => {
   });
 });
 
-describe('el nombre de las diez tiendas', () => {
+describe('el nombre de las diecisiete tiendas', () => {
   const stores = IDS.map(id => ({ id, publicKey: `${id}${id}` }));
 
   it('cada tienda de la demo tiene el suyo', () => {
     expect(IDS.map(id => storeName(`${id}${id}`, stores, 'es'))).toEqual([
       'Galerías Robles', 'Bazar Olmo', 'Deportes Cierzo', 'Calzados Marina', 'La Percha',
       'Electrónica Faro', 'Café Albada', 'Ferretería Nogal', 'Montaña Moncayo', 'Complementos Brisa',
+      'Casa Leria', 'Bocado Express', 'Mercado Almendro', 'Informática Teide', 'Foto Lumen',
+      'Electrodomésticos Sauce', 'Super Avellano',
     ]);
   });
 });

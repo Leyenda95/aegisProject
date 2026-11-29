@@ -3,7 +3,7 @@ import Art from './Art.tsx';
 import styles from './ArtGallery.module.css';
 
 const BIG: ArtId[] = ['disclaimer', 'problem', 'idea', 'players', 'flow', 'ready', 'beyond'];
-const SMALL: ArtId[] = ['wallet', 'registry', 'counters', 'vault', 'cart', 'seal', 'qr', 'disclosure', 'proof', 'market', 'agent', 'offer', 'credential', 'coupon', 'explore'];
+const SMALL: ArtId[] = ['wallet', 'registry', 'counters', 'vault', 'cart', 'seal', 'qr', 'disclosure', 'proof', 'market', 'agent', 'offer', 'credential', 'coupon', 'explore', 'buyers', 'crosses', 'shelf'];
 
 /**
  * Todas las ilustraciones del recorrido en una página (/art, solo en

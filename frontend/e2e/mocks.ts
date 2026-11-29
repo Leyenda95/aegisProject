@@ -63,7 +63,7 @@ export const RECEIPT = {
   nonce: 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
 };
 
-// Las diez tiendas de la demo (ids a..j, como STORE_IDS del backend) y sus
+// Las diecisiete tiendas de la demo (ids a..q, como STORE_IDS del backend) y sus
 // ofertas. Las seis primeras son las de muestra de antes, que siguen en el
 // contrato y el catálogo esconde (ver withoutRetiredOffers); la 6 es de un
 // visitante, de calzado con talla; desde la 7, las que publica /setup
@@ -82,6 +82,13 @@ export const STORE_G = 'a7'.repeat(32);
 export const STORE_H = 'b8'.repeat(32);
 export const STORE_I = 'c9'.repeat(32);
 export const STORE_J = 'd0'.repeat(32);
+export const STORE_K = 'e1'.repeat(32);
+export const STORE_L = 'f2'.repeat(32);
+export const STORE_M = 'a3'.repeat(32);
+export const STORE_N = 'b4'.repeat(32);
+export const STORE_O = 'c5'.repeat(32);
+export const STORE_P = 'd6'.repeat(32);
+export const STORE_Q = 'e7'.repeat(32);
 export const STORES = [
   { id: 'a', publicKey: STORE_A, registered: true, reviews: 12, stars: 55 },
   { id: 'b', publicKey: STORE_B, registered: true, reviews: 0, stars: 0 },
@@ -93,6 +100,13 @@ export const STORES = [
   { id: 'h', publicKey: STORE_H, registered: true, reviews: 0, stars: 0 },
   { id: 'i', publicKey: STORE_I, registered: true, reviews: 2, stars: 9 },
   { id: 'j', publicKey: STORE_J, registered: true, reviews: 1, stars: 4 },
+  { id: 'k', publicKey: STORE_K, registered: true, reviews: 6, stars: 27 },
+  { id: 'l', publicKey: STORE_L, registered: true, reviews: 3, stars: 11 },
+  { id: 'm', publicKey: STORE_M, registered: true, reviews: 9, stars: 41 },
+  { id: 'n', publicKey: STORE_N, registered: true, reviews: 0, stars: 0 },
+  { id: 'o', publicKey: STORE_O, registered: true, reviews: 2, stars: 10 },
+  { id: 'p', publicKey: STORE_P, registered: true, reviews: 1, stars: 4 },
+  { id: 'q', publicKey: STORE_Q, registered: true, reviews: 5, stars: 21 },
 ];
 export const CAMPAIGNS = [
   { id: '0', store: STORE_B, condition: { store: 2 }, reward: {}, discount: 10, expiry: '0', applications: 7 },

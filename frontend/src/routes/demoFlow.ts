@@ -16,8 +16,6 @@ export type DemoFlow = {
   sheetOpen: boolean;
   /** El ticket que se está publicando (o el último) y por qué paso va. */
   publishing: { nonce: string; step: PublishStep } | null;
-  /** Se ha comprobado en Midnight que la tienda está en el registro (ver StoreRegistry). */
-  storeChecked: boolean;
   /** La publicación que dejó atrás «Nueva venta»: ya no cuenta para la etapa. */
   dismissedNonce: string | null;
   /** Recompensas: una tienda ha publicado una oferta y el cliente ha obtenido un cupón. */
@@ -27,7 +25,7 @@ export type DemoFlow = {
   nothingToApply: boolean;
 };
 
-export const INITIAL_FLOW: DemoFlow = { cartCount: 0, sealing: false, sealedNonce: null, sheetOpen: false, publishing: null, storeChecked: false, dismissedNonce: null,
+export const INITIAL_FLOW: DemoFlow = { cartCount: 0, sealing: false, sealedNonce: null, sheetOpen: false, publishing: null, dismissedNonce: null,
   offerPublished: false, couponIssued: false, nothingToApply: false,
 };
 
