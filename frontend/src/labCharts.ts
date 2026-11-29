@@ -75,49 +75,17 @@ export function pointDate(time: number): number {
   return time + PURCHASE_OFFSET_MS;
 }
 
-// --- Media móvil ---
-
-/** Ventana de la media móvil: 7 días, como el plazo para publicar una compra. */
-export const MOVING_WINDOW_MS = 7 * DAY_MS;
-
-/**
- * Si la media móvil tiene sentido en el periodo: solo con cuatro semanas por
- * días. Con una semana (siete puntos) sería un solo valor, y con tres meses o
- * un año los puntos ya son semanas (ver chartMode).
- */
-export function movingAverageFits(range: TimeRange): boolean {
-  return range === '30d';
-}
-
-/**
- * Media móvil hacia atrás de una serie por tramos ([instante, valor]): cada
- * punto pasa a ser la media de los puntos de la ventana que acaba en él
- * (instantes en (t - windowMs, t]). Conserva los instantes, así que el eje no
- * cambia, y sigue siendo un valor por tramo, no una suma de la ventana. Al
- * principio, donde la ventana no se llena, promedia los puntos que haya.
- */
-export function movingAverage(points: readonly [number, number][], windowMs: number): [number, number][] {
-  let from = 0;
-  let sum = 0;
-  return points.map(([time, value], i): [number, number] => {
-    sum += value;
-    while (points[from][0] <= time - windowMs) sum -= points[from++][1];
-    return [time, sum / (i - from + 1)];
-  });
-}
-
 // --- Puntos por semana ---
 
 /**
  * Cómo pinta sus puntos la gráfica de actividad: por día de compra con una
- * semana o cuatro (o en media móvil con cuatro, si se pide), y por semanas
- * con tres meses o un año, que día a día serían demasiados puntos.
+ * semana o cuatro, y por semanas con tres meses o un año, que día a día
+ * serían demasiados puntos.
  */
-export type ChartMode = 'day' | 'average' | 'week';
+export type ChartMode = 'day' | 'week';
 
-export function chartMode(range: TimeRange, smooth: boolean): ChartMode {
-  if (range === '90d' || range === '365d') return 'week';
-  return smooth && movingAverageFits(range) ? 'average' : 'day';
+export function chartMode(range: TimeRange): ChartMode {
+  return range === '90d' || range === '365d' ? 'week' : 'day';
 }
 
 /**
@@ -141,9 +109,7 @@ export function weeklyPoints(days: readonly [number, number][]): [number, number
 
 /** Los puntos que pinta la gráfica de actividad a partir de los de cada día (ver chartMode). */
 export function activityPoints(days: readonly [number, number][], mode: ChartMode): [number, number][] {
-  if (mode === 'week') return weeklyPoints(days);
-  if (mode === 'average') return movingAverage(days, MOVING_WINDOW_MS);
-  return [...days];
+  return mode === 'week' ? weeklyPoints(days) : [...days];
 }
 
 // --- Previsión del siguiente paso ---
@@ -216,25 +182,20 @@ export function nextWeekForecast(values: readonly number[]): number | null {
 
 /**
  * El punto previsto de la gráfica de actividad, un paso más allá del último
- * de activityPoints(days, mode): mañana por días y en media móvil, la
- * semana que empieza mañana por semanas (la última acaba hoy). Su instante
- * es el del último día más uno en los tres casos.
+ * de activityPoints(days, mode): mañana por días, la semana que empieza
+ * mañana por semanas (la última acaba hoy). Su instante es el del último día
+ * más uno en los dos casos.
  *
  * `history` es la serie con la que se prevé, que acaba el mismo día que
  * `days` y puede ser más larga (con una semana, `days` no llega a tener
- * semanas cerradas). En media móvil, el valor es la media de los 7 días que
- * acaban mañana con mañana ya previsto, la misma cuenta que la de los demás
- * puntos, así la línea sigue sin saltos (los días abiertos aún pueden subir,
- * igual que en los puntos de hoy). null si no hay con qué prever.
+ * semanas cerradas). null si no hay con qué prever.
  */
 export function chartForecast(days: readonly [number, number][], mode: ChartMode, history: readonly [number, number][] = days): [number, number] | null {
   if (days.length === 0) return null;
   const values = history.map(([, v]) => v);
   const value = mode === 'week' ? nextWeekForecast(values) : nextDayForecast(values);
   if (value === null) return null;
-  const time = days[days.length - 1][0] + DAY_MS;
-  if (mode === 'average') return movingAverage([...days, [time, value]], MOVING_WINDOW_MS)[days.length];
-  return [time, value];
+  return [days[days.length - 1][0] + DAY_MS, value];
 }
 
 // --- Curva suavizada ---

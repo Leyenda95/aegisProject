@@ -16,10 +16,10 @@ import {
   averageStars, conditionClauses, describeReward, EMPTY_OFFER_FORM, EMPTY_REWARD_FORM, rewardFromForm, conditionFromForm,
   storeName, subcategoryName, type OfferForm, type RewardForm,
 } from '../../offers.ts';
-import { createCampaign, parseCouponCode, redeemCoupon, type StoreId } from '../../rewards.ts';
+import { createCampaign, parseCouponCode, redeemCoupon, withGenerated, type StoreId } from '../../rewards.ts';
 import { useReportFlow } from '../../routes/demoFlow.ts';
 import { sectorRows } from '../../sectors.ts';
-import { Badge, Change, Source } from '../lab/parts.tsx';
+import { Change, Source } from '../lab/parts.tsx';
 import lab from '../lab/Lab.module.css';
 import { OfferFace } from './OfferCard.tsx';
 import { ConditionFields, DiscountField, RewardFields } from './OfferComposer.tsx';
@@ -245,7 +245,7 @@ export default function StoreDesk({ lang, catalog, history, onOpen, readOnly }: 
             <section className={lab.card}>
               <div className={lab.cardHead}>
                 <h3 className={lab.cardTitle}>{h.audience}</h3>
-                {audience.estimated && <span className={`${lab.badge} ${lab.declared}`}>{h.estimated}</span>}
+                {audience.estimated && <span className={`${lab.badge} ${lab.estimated}`}>{h.estimated}</span>}
               </div>
               <div className={styles.aud}>
                 <div>
@@ -292,7 +292,7 @@ export default function StoreDesk({ lang, catalog, history, onOpen, readOnly }: 
               </table>
             </div>
           )}
-          <Source lang={lang} fields={['campaigns', 'applications']}><Badge kind="exact" lang={lang} /></Source>
+          <Source lang={lang} fields={withGenerated(catalog.campaigns) ? ['campaigns'] : ['campaigns', 'applications']} />
         </section>
 
         <section className={lab.card}>

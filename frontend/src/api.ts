@@ -19,7 +19,8 @@ export type AegisState = {
  * Lo que el cliente elige compartir en una señal, además de los productos
  * (ver contract/signal.ts): tramo del importe, día de la semana de la
  * compra, tramo de edad y tramo de ticket medio. Los dos primeros los
- * demuestra el recibo; edad y ticket medio son declarados.
+ * demuestra el recibo; la edad es declarada y el ticket medio lo calcula el
+ * móvil del cliente con sus recibos.
  */
 export const AMOUNT_FIELDS = ['ticketsUnder20', 'tickets20to50', 'tickets50to100', 'tickets100to300', 'ticketsOver300'] as const;
 /** En el orden del contrato: 0 domingo ... 6 sábado. */
@@ -193,6 +194,45 @@ export type History = {
    */
   ledger?: LedgerCounts | null;
   counters?: { current: Partial<Record<keyof AegisState, number[]>>; previous: Partial<Record<keyof AegisState, number[]>> | null };
+  /**
+   * Señales de cada día de compra del periodo y del anterior (con decimales:
+   * una sin fecha suma 1/7 a cada día de su semana). Falta con un backend anterior.
+   */
+  signals?: { current: number[]; previous: number[] | null };
+  /**
+   * Tiendas, ofertas, solicitudes y canjes con su historia (ver
+   * backend/src/legacyMarket.ts): solo en Preprod con la base histórica;
+   * null o ausente en local, donde las cifras son las del estado actual.
+   */
+  market?: Market | null;
+};
+
+/** El mercado de un tramo de días de compra, día a día (ver MarketPeriod en backend/src/legacyMarket.ts). */
+export type MarketPeriod = {
+  firstDay: number;
+  lastDay: number;
+  /** Recibos sellados de cada día (las señales del día más los que no se publicaron). */
+  sealed: number[];
+  /** Tiendas registradas al acabar cada día, y las que había al empezar. */
+  stores: number[];
+  storesBefore: number;
+  /** Ofertas activas cada día (el último, las de ahora, las del catálogo), y las del día antes del periodo. */
+  active: number[];
+  activeBefore: number;
+  published: number[];
+  /** Solicitudes, que son también los cupones emitidos. */
+  applications: number[];
+  redeemed: number[];
+};
+
+export type Market = {
+  current: MarketPeriod;
+  /** El periodo anterior a igual madurez, o null si no lo hay. */
+  previous: MarketPeriod | null;
+  /** Tiendas distintas con alguna oferta activa ahora. */
+  storesWithOffer: number;
+  /** Desde el principio: tiendas registradas, solicitudes (cupones emitidos) y canjes. */
+  totals: { stores: number; applications: number; redeemed: number };
 };
 
 /** Unidades de un tramo de días de compra (ver DatePeriod en backend/src/series.ts). */

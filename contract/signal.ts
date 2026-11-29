@@ -1,8 +1,8 @@
 /**
  * Lo que el cliente elige compartir al publicar la señal de una compra,
  * además de los productos: tramo del importe, fecha de la compra (unidades
- * por día y subcategoría, y día de la semana), y los tramos que declara de
- * edad y de ticket medio.
+ * por día y subcategoría, y día de la semana), el tramo de edad que declara
+ * y el tramo de su ticket medio, que calcula su móvil con sus recibos.
  *
  * Aquí viven los cortes de cada tramo y las funciones que los calculan tal y
  * como lo hace el contrato (amountBand, ticketBucket y el bloque de fecha de
@@ -56,11 +56,16 @@ export function ticketBucket(receipt: Receipt): bigint {
   return amountBand(receiptTotal(receipt));
 }
 
+/** Media de unas compras (importes en céntimos, redondeada hacia abajo); sin compras, null. */
+export function averageTotal(totals: readonly bigint[]): bigint | null {
+  if (totals.length === 0) return null;
+  return totals.reduce((a, b) => a + b, 0n) / BigInt(totals.length);
+}
+
 /** Tramo del ticket medio de unas compras (importes en céntimos); sin compras, no se comparte. */
 export function averageBand(totals: readonly bigint[]): bigint {
-  if (totals.length === 0) return NOT_SHARED;
-  const sum = totals.reduce((a, b) => a + b, 0n);
-  return amountBand(sum / BigInt(totals.length));
+  const average = averageTotal(totals);
+  return average === null ? NOT_SHARED : amountBand(average);
 }
 
 /** Tramo de una edad en años; un menor de 18 no comparte edad. */

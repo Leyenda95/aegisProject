@@ -52,7 +52,7 @@ export function timeAgo(timestamp: number, now: number, format: Intl.RelativeTim
 /**
  * Últimas señales en directo, con lo único que se sabe de cada una: sus
  * productos, su bloque y lo que su cliente eligió compartir (lo probado, con
- * su marca; lo declarado, sin ella). Nunca quién ni en qué tienda.
+ * su marca; edad y ticket medio, sin ella). Nunca quién ni en qué tienda.
  */
 export default function LiveFeed({ lang, category }: { lang: Lang; category: Category | null }) {
   const t = T[lang];

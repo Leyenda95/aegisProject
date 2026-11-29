@@ -10,8 +10,8 @@ import {
 } from './contract.js';
 import { generateInsights, insightsCache, insightsCacheKey } from './agent.js';
 import {
-  COUNTER_FIELDS, campaignDates, latestCounters, liveSnapshot, onContractAction, onLiveEvent, overLegacyBase, parseRange, readCrosses, readHistory, readPeriodStates, trackContractHistory,
-  txHashByIdentifier,
+  COUNTER_FIELDS, campaignDates, campaignsWithMarket, latestCounters, liveSnapshot, onContractAction, onLiveEvent, overLegacyBase, parseRange, readCrosses, readHistory, readPeriodStates, servesMarket, trackContractHistory,
+  txHashByIdentifier, type CampaignWithDate,
 } from './history.js';
 import {
   RequestError,
@@ -93,6 +93,32 @@ type AppContext = {
   networkId: string;
   config: NetworkConfig;
 };
+
+/**
+ * Las ofertas publicadas en el contrato, de la más nueva a la más antigua,
+ * con la fecha de publicación de cada una si el historial ya la sabe (ver
+ * campaignDates).
+ */
+async function campaignsWithDates(ctx: AppContext & { contractAddress: ContractAddress }): Promise<CampaignWithDate[]> {
+  const campaigns = await readCampaigns(ctx.providers, ctx.contractAddress);
+  const dates = campaignDates(ctx.contractAddress, campaigns.reduce((max, c) => Math.max(max, Number(c.id) + 1), 0));
+  return campaigns.map((c) => (dates[Number(c.id)] ? { ...c, publishedAt: dates[Number(c.id)]! } : c));
+}
+
+// Las últimas ofertas leídas para el mercado de /history, por contrato.
+let lastMarketCampaigns: { contractAddress: string; campaigns: CampaignWithDate[] } | null = null;
+
+/** Las ofertas para el mercado de /history; si falla la lectura, las últimas leídas de ese contrato (o ninguna). */
+async function marketCampaigns(ctx: AppContext & { contractAddress: ContractAddress }): Promise<CampaignWithDate[]> {
+  try {
+    const campaigns = await campaignsWithDates(ctx);
+    lastMarketCampaigns = { contractAddress: ctx.contractAddress, campaigns };
+    return campaigns;
+  } catch (err) {
+    console.error('[api] /history: cannot read the offers, using the last ones read:', err instanceof Error ? err.message : err);
+    return lastMarketCampaigns?.contractAddress === ctx.contractAddress ? lastMarketCampaigns.campaigns : [];
+  }
+}
 
 // Último estado del contrato leído del indexer, para /state mientras
 // history.ts aún no tiene el historial completo. Se responde siempre con lo
@@ -515,12 +541,10 @@ async function handleRequest(
     // Las ofertas publicadas en el contrato, de la más nueva a la más antigua.
     if (method === 'GET' && url === '/campaigns') {
       if (!ctx.contractAddress) return json(res, 200, { campaigns: [] });
-      // Con la fecha de publicación de cada una si el historial ya la sabe (ver campaignDates).
-      const campaigns = await readCampaigns(ctx.providers, ctx.contractAddress);
-      const dates = campaignDates(ctx.contractAddress, campaigns.reduce((max, c) => Math.max(max, Number(c.id) + 1), 0));
-      return json(res, 200, {
-        campaigns: campaigns.map((c) => (dates[Number(c.id)] ? { ...c, publishedAt: dates[Number(c.id)] } : c)),
-      });
+      // Con su fecha de publicación y, con el mercado generado (solo con la
+      // base histórica), su extra de solicitudes (ver campaignsWithMarket).
+      const campaigns = await campaignsWithDates({ ...ctx, contractAddress: ctx.contractAddress });
+      return json(res, 200, { campaigns: campaignsWithMarket(ctx.contractAddress, campaigns) });
     }
 
     // Una tienda de demo publica una oferta: la condición que debe cumplir
@@ -643,7 +667,11 @@ async function handleRequest(
     if (method === 'GET' && url?.startsWith('/history')) {
       if (!ctx.contractAddress) return json(res, 400, { error: NOT_DEPLOYED });
       const range = parseRange(new URL(url, 'http://localhost').searchParams.get('range'));
-      const history = await readHistory(ctx.config, ctx.contractAddress, range, 5_000);
+      // Las ofertas reales, solo si hacen falta para el mercado generado (no
+      // en local). Si no se pueden leer, las últimas leídas de este contrato:
+      // sin ellas, el mercado se quedaría un momento sin las ofertas reales.
+      const campaigns = servesMarket(ctx.contractAddress) ? await marketCampaigns({ ...ctx, contractAddress: ctx.contractAddress }) : null;
+      const history = await readHistory(ctx.config, ctx.contractAddress, range, 5_000, campaigns);
       // Tras un reinicio el historial tarda en cargarse: la web vuelve a pedirlo.
       if (!history) return json(res, 503, { error: 'Contract history is still loading' });
       return json(res, 200, history);

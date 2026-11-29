@@ -204,7 +204,7 @@ export const storyEn: StoryCopy = {
     },
     buyers: {
       title: 'Who buys, without knowing who',
-      body: 'Customers decide what to share from each purchase: how much they spend, which day they buy, their age band. Always in **bands**, never the exact figure. The amount and the day are **proven** with the receipt; age and average ticket are **declared**.\n\nIn the **lab** anyone can cross this data, and cells with very few purchases are hidden so that nobody gets singled out.',
+      body: 'Customers decide what to share from each purchase: how much they spend, which day they buy, their age. Always in **bands**, never the exact figure. The details of each purchase (colour, size...) never leave the phone, but they let the customer prove they meet an offer. The amount and the day are **proven** with the receipt; age is **declared** by the customer and the average ticket is **worked out by their phone** from their receipts.\n\nIn the **lab** anyone can cross this data, and cells with very few purchases are hidden so that nobody gets singled out.',
     },
     board: {
       title: 'A public offers catalog',

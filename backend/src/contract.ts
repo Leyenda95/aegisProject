@@ -285,8 +285,9 @@ export type AegisState = {
 /**
  * Lo que el cliente elige compartir además de los productos, con el nombre
  * de cada contador en el contrato. Cada señal suma como mucho uno en cada
- * familia. Importe y día salen del recibo sellado (demostrados);
- * edad y ticket medio los declara el cliente y no se demuestran.
+ * familia. Importe y día salen del recibo sellado (demostrados); la edad
+ * la declara el cliente y el ticket medio lo calcula su móvil con sus
+ * recibos, y ninguno de los dos se demuestra.
  */
 export type SharedCounters<T> = {
   ticketsUnder20: T; tickets20to50: T; tickets50to100: T; tickets100to300: T; ticketsOver300: T;

@@ -79,6 +79,12 @@ export type Snapshot = {
   /** Recibos usados (usedReceipts) hasta aquí: cada señal usa uno. Falta en las de la base (ver legacy.ts). */
   receipts?: bigint;
   /**
+   * Cupones emitidos (coupons, uno por solicitud) y canjeados
+   * (redeemedCoupons) hasta aquí. Falta en las de la base y en las guardadas
+   * por una versión anterior (ver couponMarks).
+   */
+  coupons?: readonly [issued: number, redeemed: number];
+  /**
    * Lo que sumó a unitsByDay desde la instantánea anterior (la de su día de
    * compra, ver datedDelta). Falta o va vacío si no sumó nada.
    */
@@ -425,6 +431,8 @@ export type DaySum = {
   units: number[];
   bands: number[];
   signals: number;
+  /** Señales de cada día. */
+  dailySignals: number[];
   /** Unidades de cada día, todas las subcategorías juntas. */
   daily: number[];
   /** Lo mismo por subcategoría (índice de SUBCATEGORY_FIELDS). */
@@ -436,6 +444,7 @@ export function sumDays(table: DayTable, firstDay: number, lastDay: number): Day
   const units = SUBCATEGORY_FIELDS.map(() => 0);
   const bands = BAND_COUNTERS.map(() => 0);
   const daily: number[] = [];
+  const dailySignals: number[] = [];
   const dailyBySub = SUBCATEGORY_FIELDS.map((): number[] => []);
   let signals = 0;
   for (let d = firstDay; d <= lastDay; d++) {
@@ -449,9 +458,10 @@ export function sumDays(table: DayTable, firstDay: number, lastDay: number): Day
     });
     row?.bands.forEach((n, i) => { bands[i]! += n; });
     signals += row?.signals ?? 0;
+    dailySignals.push(row?.signals ?? 0);
     daily.push(total);
   }
-  return { units, bands, signals, daily, dailyBySub };
+  return { units, bands, signals, dailySignals, daily, dailyBySub };
 }
 
 /**
@@ -474,6 +484,7 @@ export function sumDaysAsOf(source: HistorySource, firstDay: number, lastDay: nu
     units: minus(known.units, later.units),
     bands: minus(known.bands, later.bands),
     signals: less(known.signals, later.signals),
+    dailySignals: minus(known.dailySignals, later.dailySignals),
     daily: minus(known.daily, later.daily),
     dailyBySub: known.dailyBySub.map((row, i) => minus(row, later.dailyBySub[i]!)),
   };
@@ -616,6 +627,11 @@ export type History = {
    * en los de `previous`): la serie en el tiempo de cada fila del mercado.
    */
   counters: { current: Partial<Record<ProductField, number[]>>; previous: Partial<Record<ProductField, number[]>> | null };
+  /**
+   * Señales de cada día de compra del periodo y del anterior (a igual
+   * madurez), con decimales: una sin fecha suma 1/7 a cada día de su semana.
+   */
+  signals: { current: number[]; previous: number[] | null };
 };
 
 /**
@@ -657,6 +673,7 @@ export function buildHistory(source: HistorySource, range: TimeRange, now: numbe
       previous: previousFirstDay !== null ? demo(previousFirstDay, firstDay - 1) : null,
     },
     counters: { current: counterSeries(current), previous: previous ? counterSeries(previous) : null },
+    signals: { current: current.dailySignals.map(fine), previous: previous ? previous.dailySignals.map(fine) : null },
   };
 }
 
@@ -757,13 +774,24 @@ type SavedHistory = {
   seeded: Record<number, string[]>;
   /** Las unidades con fecha de cada fila que las tiene, en tríos seguidos (día, subcategoría, unidades). */
   dated: Record<number, number[]>;
+  /**
+   * Cupones emitidos y canjeados (ver Snapshot.coupons), solo en las filas
+   * donde cambian: las de después llevan lo mismo. Falta en los ficheros de
+   * antes, que se siguen leyendo (sus filas quedan sin cupones).
+   */
+  coupons?: Record<number, [number, number]>;
 };
 
 /** El historial en texto, para guardarlo en disco (ver history.ts). */
 export function serializeSnapshots(contractAddress: string, snapshots: readonly Snapshot[]): string {
-  const saved: SavedHistory = { version: FILE_VERSION, contractAddress, fields: [...COUNTER_FIELDS], rows: [], seeded: {}, dated: {} };
+  const saved: SavedHistory = { version: FILE_VERSION, contractAddress, fields: [...COUNTER_FIELDS], rows: [], seeded: {}, dated: {}, coupons: {} };
   let seeded = ZERO_COUNTERS;
+  let coupons: readonly [number, number] | undefined;
   snapshots.forEach((s, i) => {
+    if (s.coupons && (s.coupons[0] !== coupons?.[0] || s.coupons[1] !== coupons?.[1])) {
+      saved.coupons![i] = [s.coupons[0], s.coupons[1]];
+      coupons = s.coupons;
+    }
     saved.rows.push([s.height, s.timestamp, s.exact ? 1 : 0, s.receipts?.toString() ?? -1, ...COUNTER_FIELDS.map((f) => s.state[f].toString())]);
     if (s.seeded !== seeded) {
       saved.seeded[i] = COUNTER_FIELDS.map((f) => s.seeded[f].toString());
@@ -781,11 +809,14 @@ export function parseSnapshots(text: string): { contractAddress: string; snapsho
   const toCounters = (values: (number | string)[]) =>
     Object.fromEntries(COUNTER_FIELDS.map((f, k) => [f, BigInt(values[k])])) as AegisState;
   let seeded = ZERO_COUNTERS;
+  let coupons: readonly [number, number] | undefined;
   const snapshots = saved.rows.map((row, i): Snapshot => {
     if (saved.seeded[i]) seeded = toCounters(saved.seeded[i]);
+    if (saved.coupons?.[i]) coupons = [saved.coupons[i]![0], saved.coupons[i]![1]];
     const [height, timestamp, exact, receipts, ...counters] = row;
     const snapshot: Snapshot = { height: Number(height), timestamp: Number(timestamp), exact: exact === 1, state: toCounters(counters), seeded };
     if (receipts !== -1) snapshot.receipts = BigInt(receipts);
+    if (coupons) snapshot.coupons = coupons;
     const flat = saved.dated?.[i];
     if (flat?.length) {
       const dated: DatedUnits = [];
@@ -825,6 +856,31 @@ export function recentChanges(snapshots: readonly Snapshot[], limit: number): Ch
  * van por horas, así que la hora es la del final de esa hora como mucho; para
  * decir el día sobra. Si ninguna instantánea llega a contarla, null.
  */
+/** Cupones emitidos y canjeados en la cadena desde la marca anterior, hasta `t` (ver couponMarks). */
+export type CouponMark = { t: number; issued: number; redeemed: number };
+
+/**
+ * Cuándo se emitieron y canjearon los cupones de la cadena: una marca por
+ * cada instantánea en que cambian, con lo que han subido desde la anterior
+ * que los sabía. Pasados dos días las instantáneas van por horas (como en
+ * campaignPublishedAt): para decir el día sobra. Las instantáneas guardadas
+ * por una versión anterior no los saben: lo de entonces va todo en la primera
+ * que sí, así que no cambia una vez guardada.
+ */
+export function couponMarks(snapshots: readonly Pick<Snapshot, 'timestamp' | 'coupons'>[]): CouponMark[] {
+  const out: CouponMark[] = [];
+  let issued = 0;
+  let redeemed = 0;
+  for (const s of snapshots) {
+    if (!s.coupons) continue;
+    const [i, r] = s.coupons;
+    if (i !== issued || r !== redeemed) out.push({ t: s.timestamp, issued: i - issued, redeemed: r - redeemed });
+    issued = i;
+    redeemed = r;
+  }
+  return out;
+}
+
 export function campaignPublishedAt(snapshots: readonly Pick<Snapshot, 'timestamp' | 'state'>[], count: number): (number | null)[] {
   const out: (number | null)[] = Array.from({ length: count }, () => null);
   let next = 0;

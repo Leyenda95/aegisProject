@@ -8,7 +8,7 @@ import { RequestError } from '../../backendError.ts';
 import { cx } from '../../cx.ts';
 import { T } from '../../i18n.ts';
 import {
-  DIMENSIONS, MAX_SERIES, addSeries, crossOptions, exactness, index100, isProduct, metricOf, sourceOf, trustOf,
+  DIMENSIONS, MAX_SERIES, addSeries, crossOptions, index100, isProduct, metricOf, sourceOf,
   type Dimension, type LabState,
 } from '../../lab.ts';
 import { chartStep, datesForCategory, perBucket, weekdayUnits } from '../../periodFigures.ts';
@@ -17,7 +17,7 @@ import BarList, { visibleTotal, type BarRow } from './BarList.tsx';
 import CompareChart from './CompareChart.tsx';
 import HeatTable from './HeatTable.tsx';
 import { dimensionName, keyLabel } from './labels.ts';
-import { Badge, Change, Info, Source } from './parts.tsx';
+import { Change, Info, Source } from './parts.tsx';
 import type { LabData } from './useLabData.ts';
 import styles from './Lab.module.css';
 
@@ -78,15 +78,13 @@ function subFieldsOf(dim: 'cat' | 'sub', key: string): string[] {
 
 /**
  * El constructor: desglosar por una dimensión (y cruzarla con otra), o
- * comparar en el tiempo hasta tres subcategorías. Cada resultado dice de
- * dónde sale (exacto en cadena o calculado señal a señal) y si lo prueba el
- * recibo o lo declara el cliente; la métrica la pone el dato (unidades o
- * señales).
+ * comparar en el tiempo hasta tres subcategorías. La métrica la pone el
+ * dato (unidades o señales) y el pie dice de qué contadores sale.
  */
 export default function BuilderView({ lang, lab, data: labData }: { lang: Lang; lab: LabState; data: LabData }) {
   const t = T[lang];
   const [mode, setMode] = useState<Mode>('breakdown');
-  const [a, setA] = useState<Dimension>('cat');
+  const [a, setA] = useState<Dimension>('sub');
   const [b, setB] = useState<Dimension | null>('age');
   const [readAs, setReadAs] = useState<'total' | 'row'>('total');
   const [view, setView] = useState<'chart' | 'table'>('chart');
@@ -199,7 +197,6 @@ export default function BuilderView({ lang, lab, data: labData }: { lang: Lang; 
     : [];
 
   const title = mode === 'time' ? t.lab.overTime : cross ? `${dimensionName(a, lang)} × ${dimensionName(cross, lang)}` : dimensionName(a, lang);
-  const kinds = mode === 'time' ? ['proven' as const] : trustOf(a, cross);
 
   return (
     <div className={cx(styles.grid, styles.gridLab)}>
@@ -274,8 +271,6 @@ export default function BuilderView({ lang, lab, data: labData }: { lang: Lang; 
       <section className={styles.card}>
         <div className={styles.cardHead}><h2 className={styles.cardTitle}>{title}</h2></div>
         <div className={styles.honesty}>
-          <Badge kind={mode === 'time' ? 'exact' : exactness(source)} lang={lang} />
-          {kinds.map(k => <Badge key={k} kind={k} lang={lang} />)}
           <span>{t.marketCurrentName[lab.range]}{lab.category && ` · ${CATEGORY_LABELS[lang][lab.category]}`}</span>
           {/* Qué se cuenta: unidades o señales, según el dato (ver metricOf). */}
           <span>{mode === 'time' ? t.lab.stats.units : unitLabel}<Info kind={mode === 'time' ? 'units' : metric} lang={lang} /></span>

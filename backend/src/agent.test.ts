@@ -118,13 +118,14 @@ describe('describeState', () => {
     expect(text).toContain('25 to 34: 15');
   });
 
-  it('dice qué está demostrado con el recibo y qué lo declara el cliente sin verificar', () => {
+  it('dice qué está demostrado con el recibo, qué declara el cliente y qué calcula su móvil', () => {
     const text = buildSharedDescription(STATE, 'en');
     expect(text).toMatch(/Ticket amount, proven from the receipt sealed by the store/);
     expect(text).toMatch(/Day of the week, proven/);
     expect(text).not.toMatch(/Time of day/);
     expect(text).toMatch(/Age, declared by the shopper and NOT verified/);
-    expect(text).toMatch(/average ticket, declared by the shopper and NOT verified/);
+    expect(text).toMatch(/average ticket, computed on the shopper's device from their own receipts and NOT proven on-chain/);
+    expect(text).not.toMatch(/average ticket, declared/);
     expect(buildSharedDescription(STATE, 'es')).toMatch(/Edad, declarada por el cliente y NO verificada/);
   });
 

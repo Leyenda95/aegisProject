@@ -6,7 +6,7 @@ import { decodeReceiptFromQr, isReceiptJSON } from '../receiptCodec.ts';
 import { addReceipt, markPublished, useVault } from '../vault.ts';
 import { useShareDefaults } from '../sharePrefs.ts';
 import { useAge } from '../account.ts';
-import { averageTicketBand } from '../signalShare.ts';
+import { averageTicket, averageTicketBand } from '../signalShare.ts';
 import type { SignalArgs } from '../../../contract/signal.ts';
 import QrScanner from './QrScanner.tsx';
 import RedactedTicket, { type PublishProgressState } from './RedactedTicket.tsx';
@@ -205,7 +205,7 @@ export default function UserView({ lang, variant = 'demo', goToContributeSignal 
         onScan={() => { setScanError(null); setScanning(true); }}
         messages={messages}
         offers={<OffersPanel lang={lang} entries={vault} localProof={localProof} localProofBlocked={localProofBlocked} />}
-        privacy={<PrivacyPanel lang={lang} count={vault.length} age={age} proofPicker={proofPicker} />}
+        privacy={<PrivacyPanel lang={lang} count={vault.length} age={age} average={averageTicket(vault.map(e => e.receipt))} proofPicker={proofPicker} />}
         purchaseExtra={receipt => (
           <StoreReview lang={lang} receipt={receipt} localProof={localProof} localProofBlocked={localProofBlocked} />
         )}

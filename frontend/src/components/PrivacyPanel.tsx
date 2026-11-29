@@ -1,11 +1,13 @@
 import { useId, useState, type ReactNode } from 'react';
 import type { Lang } from '../api.ts';
 import { T } from '../i18n.ts';
-import { PROVEN_FIELDS, SHARE_FIELDS, setShareDefault, useShareDefaults, type ShareField } from '../sharePrefs.ts';
+import { SHARE_FIELDS, SHARE_ORIGIN, setShareDefault, useShareDefaults, type ShareField } from '../sharePrefs.ts';
 import { clearVault } from '../vault.ts';
 import { clearCoupons } from '../coupons.ts';
 import { forgetCustomer } from '../customer.ts';
 import { MAX_AGE, MIN_AGE, forgetAge, parseAge, setAge } from '../account.ts';
+import { formatEUR } from '../catalog.ts';
+import type { AverageTicket } from '../signalShare.ts';
 import styles from './PrivacyPanel.module.css';
 
 type Props = {
@@ -14,6 +16,8 @@ type Props = {
   count: number;
   /** La edad guardada en el dispositivo (ver account.ts), o null. */
   age: number | null;
+  /** El ticket medio de los recibos del dispositivo (ver averageTicket), o null sin recibos. */
+  average: AverageTicket | null;
   /** Dónde se genera la prueba (ProofLocationPicker, con su estado en UserView). */
   proofPicker: ReactNode;
 };
@@ -23,7 +27,7 @@ type Props = {
  * defecto al publicar, dónde se genera la prueba y borrar todo lo guardado
  * en el dispositivo.
  */
-export default function PrivacyPanel({ lang, count, age, proofPicker }: Props) {
+export default function PrivacyPanel({ lang, count, age, average, proofPicker }: Props) {
   const t = T[lang];
   const defaults = useShareDefaults();
   const [confirming, setConfirming] = useState(false);
@@ -39,6 +43,7 @@ export default function PrivacyPanel({ lang, count, age, proofPicker }: Props) {
     age: [t.shareAge, t.shareAgeHint],
     avgTicket: [t.shareAvgTicket, t.shareAvgTicketHint],
   };
+  const originMark = { proven: t.shareProven, computed: t.shareComputed, declared: t.shareDeclared };
 
   function changeAge(text: string) {
     setAgeText(text);
@@ -78,7 +83,12 @@ export default function PrivacyPanel({ lang, count, age, proofPicker }: Props) {
                 <span className={styles.switchText} id={`share-default-${field}`}>
                   {labels[field][0]}
                   <span className={styles.switchHint}>{labels[field][1]}</span>
-                  <span className={styles.switchMark}>{PROVEN_FIELDS.has(field) ? t.shareProven : t.shareDeclared}</span>
+                  {field === 'avgTicket' && average && (
+                    <span className={styles.switchValue}>
+                      {formatEUR(Number(average.cents), lang)} · {t.amountBands[Number(average.band) - 1]}
+                    </span>
+                  )}
+                  <span className={styles.switchMark}>{originMark[SHARE_ORIGIN[field]]}</span>
                   {field === 'age' && on && age === null && <span className={styles.switchHint}>{t.ageMissing}</span>}
                 </span>
                 <button

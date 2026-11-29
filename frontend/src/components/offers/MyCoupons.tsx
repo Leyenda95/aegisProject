@@ -5,7 +5,7 @@ import type { Catalog } from '../../hooks/useCatalog.ts';
 import { T } from '../../i18n.ts';
 import { usePurchaseFits } from '../../offerMatches.ts';
 import { describeReward, storeName, subcategoryName } from '../../offers.ts';
-import { Badge } from '../lab/parts.tsx';
+import { DeviceBadge } from '../lab/parts.tsx';
 import lab from '../lab/Lab.module.css';
 import StoreReview from '../StoreReview.tsx';
 import CouponPass from './CouponPass.tsx';
@@ -38,7 +38,7 @@ export default function MyCoupons({ lang, catalog, onOpen, actions }: Props) {
       <section className={lab.card}>
         <div className={lab.cardHead}>
           <h3 className={lab.cardTitle}>{h.sections.mine}</h3>
-          <Badge kind="device" lang={lang} />
+          <DeviceBadge lang={lang} />
         </div>
         {catalog.coupons.length === 0 ? <p className={lab.empty}>{h.noCoupons}</p> : (
           <ul className={styles.passes}>
@@ -75,7 +75,7 @@ export default function MyCoupons({ lang, catalog, onOpen, actions }: Props) {
       <section className={lab.card}>
         <div className={lab.cardHead}>
           <h3 className={lab.cardTitle}>{h.myPurchases}</h3>
-          <Badge kind="device" lang={lang} />
+          <DeviceBadge lang={lang} />
         </div>
         {/* Una vez, si alguna compra está por reseñar y no se puede. */}
         {actions && catalog.entries.some(e => e.publishedAt && e.reviewStars === undefined) && (

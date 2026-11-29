@@ -226,6 +226,37 @@ export function datesFor(days: number) {
   return { today, current: datePeriod(today - days + 1, today), previous: datePeriod(today - 2 * days + 1, today - days) };
 }
 
+// Señales por día de compra (GET /history, `signals`) y el mercado generado
+// (`market`, ver backend/src/legacyMarket.ts), como en Preprod: unas 150
+// tiendas que van sumando, unas 20 ofertas activas, del 3 al 5 % de las
+// señales piden una oferta y se canjea en torno al 40 % de los cupones.
+const signalsOnDay = (day: number) => (day > purchaseDayOf(NOW.getTime()) || day < purchaseDayOf(DEPLOYED) - 6 ? 0 : Math.round(unitsOnDay(day) / 1.6));
+const storesOnDay = (day: number) => 120 + Math.floor((day - purchaseDayOf(DEPLOYED)) / 2);
+const activeOnDay = (day: number) => 18 + ((day * 5) % 7);
+const appsOnDay = (day: number) => Math.round(signalsOnDay(day) * (0.03 + ((day * 3) % 5) / 250));
+const redeemedOnDay = (day: number) => Math.round(appsOnDay(day - 3) * 0.4);
+function marketPeriod(firstDay: number, lastDay: number) {
+  const days = Array.from({ length: lastDay - firstDay + 1 }, (_, i) => firstDay + i);
+  return {
+    firstDay, lastDay,
+    sealed: days.map(d => signalsOnDay(d) + Math.round(signalsOnDay(d) * 0.03)),
+    stores: days.map(storesOnDay), storesBefore: storesOnDay(firstDay - 1),
+    active: days.map(activeOnDay), activeBefore: activeOnDay(firstDay - 1),
+    published: days.map(d => (d % 3 === 0 ? 1 : 0)),
+    applications: days.map(appsOnDay),
+    redeemed: days.map(redeemedOnDay),
+  };
+}
+export function marketFor(firstDay: number, lastDay: number, withPrevious: boolean) {
+  const count = lastDay - firstDay + 1;
+  return {
+    current: marketPeriod(firstDay, lastDay),
+    previous: withPrevious ? marketPeriod(firstDay - count, firstDay - 1) : null,
+    storesWithOffer: 5,
+    totals: { stores: storesOnDay(lastDay), applications: 1960, redeemed: 771 },
+  };
+}
+
 /** Lo mismo que calcula backend/src/series.ts, sobre el historial inventado. */
 export function historyFor(range: string) {
   const span = ({ '7d': 7, '30d': 28, '90d': 91, '365d': 364 } as Record<string, number>)[range] * DAY;
@@ -264,6 +295,16 @@ export function historyFor(range: string) {
       previous: previous ? String(demoAt(from) - demoAt(from - span)) : null,
     },
     dates: datesFor(span / DAY),
+    ...(() => {
+      const today = purchaseDayOf(now);
+      const firstDay = purchaseDayOf(from);
+      const count = today - firstDay + 1;
+      const days = (first: number) => Array.from({ length: count }, (_, i) => signalsOnDay(first + i));
+      return {
+        signals: { current: days(firstDay), previous: previous ? days(firstDay - count) : null },
+        market: marketFor(firstDay, today, previous !== null),
+      };
+    })(),
   };
 }
 

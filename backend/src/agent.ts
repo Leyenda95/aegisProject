@@ -84,7 +84,7 @@ const SHARED_LABELS = {
     amount: 'Ticket amount, proven from the receipt sealed by the store',
     weekday: 'Day of the week, proven from the sealed receipt (purchases that did not share the date add a seventh to each day)',
     age: 'Age, declared by the shopper and NOT verified',
-    average: "Shopper's average ticket, declared by the shopper and NOT verified",
+    average: "Shopper's average ticket, computed on the shopper's device from their own receipts and NOT proven on-chain",
     amounts: ['under 20 EUR', '20 to 50 EUR', '50 to 100 EUR', '100 to 300 EUR', '300 EUR or more'],
     weekdays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
     ages: ['18 to 24', '25 to 34', '35 to 44', '45 to 54', '55 to 64', '65 or older'],
@@ -94,7 +94,7 @@ const SHARED_LABELS = {
     amount: 'Importe del ticket, demostrado con el recibo sellado por la tienda',
     weekday: 'Día de la semana, demostrado con el recibo sellado (las compras que no compartieron la fecha suman un séptimo a cada día)',
     age: 'Edad, declarada por el cliente y NO verificada',
-    average: 'Ticket medio del cliente, declarado por el cliente y NO verificado',
+    average: 'Ticket medio del cliente, calculado en su móvil con sus propios recibos y NO demostrado en la cadena',
     amounts: ['menos de 20 EUR', '20 a 50 EUR', '50 a 100 EUR', '100 a 300 EUR', '300 EUR o más'],
     weekdays: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'],
     ages: ['18 a 24', '25 a 34', '35 a 44', '45 a 54', '55 a 64', '65 o más'],
@@ -352,7 +352,7 @@ export function insightsFromModel(raw: unknown): MarketInsights {
 
 const RANGE_LABELS: Record<TimeRange, { en: string; es: string }> = {
   '7d': { en: 'the last 7 days', es: 'los últimos 7 días' },
-  '30d': { en: 'the last 4 weeks', es: 'las últimas 4 semanas' },
+  '30d': { en: 'the last 28 days', es: 'los últimos 28 días' },
   '90d': { en: 'the last 3 months', es: 'los últimos 3 meses' },
   '365d': { en: 'the last 12 months', es: 'los últimos 12 meses' },
 };
@@ -459,7 +459,7 @@ ${stateDescription}${comparison}
 Content rules:
 - summary: TWO or THREE short sentences, max 60 words in total. Start with the most important takeaway for this store, said plainly. Then add the context that explains it: what is pulling the demand, what is falling behind, or what is coming with the season. Talk about this period in plain words (for example "${RANGE_LABELS[period.range].es}" in Spanish), and if there is a comparison, say what is growing or dropping.
 - If there were very few or no purchases in this period, say so honestly and base the tips on the time of year instead of inventing trends.
-- The shopper profile figures only count the purchases whose shoppers chose to share that detail, except day of the week and purchase date, where purchases that did not share the date are spread evenly over the 7 days up to the day they were shared. Ticket amount, day of the week and purchase date are proven from the receipt the store sealed, so you can state them as facts. In the units by purchase date, the most recent days can still go up because shoppers can share a purchase days later: do not read a low figure for the last days as a drop. Age and average ticket are what shoppers say about themselves and nobody checks them: present them as what shoppers declare, never as verified facts. If a group has few or no purchases, do not draw conclusions from it.
+- The shopper profile figures only count the purchases whose shoppers chose to share that detail, except day of the week and purchase date, where purchases that did not share the date are spread evenly over the 7 days up to the day they were shared. Ticket amount, day of the week and purchase date are proven from the receipt the store sealed, so you can state them as facts. In the units by purchase date, the most recent days can still go up because shoppers can share a purchase days later: do not read a low figure for the last days as a drop. Age is what shoppers say about themselves and nobody checks it: present it as what shoppers declare, never as a verified fact. Average ticket is computed on each shopper's device from their own receipts, not typed by them, but it is not proven on-chain: present it as computed by shoppers' phones, never as a verified fact. If a group has few or no purchases, do not draw conclusions from it.
 - ${trendingRule}
 - recommendations: exactly 3 tips, the ones with the most impact. Each one has:
   - title: a short action, 3 to 7 words, starting with a verb (e.g. "Pon las zapatillas a la vista").

@@ -7,8 +7,15 @@ import { useSyncExternalStore } from 'react';
 export type ShareField = 'amount' | 'date' | 'age' | 'avgTicket';
 export const SHARE_FIELDS: ShareField[] = ['amount', 'date', 'age', 'avgTicket'];
 
-/** Lo que demuestra el recibo sellado y lo que solo declara el cliente (edad, ticket medio). */
-export const PROVEN_FIELDS: ReadonlySet<ShareField> = new Set(['amount', 'date']);
+/**
+ * De dónde sale cada dato: lo demuestra el recibo sellado (importe, fecha),
+ * lo calcula el móvil con los recibos que guarda (ticket medio; el contrato
+ * no puede comprobarlo) o lo declara el cliente (edad).
+ */
+export type ShareOrigin = 'proven' | 'computed' | 'declared';
+export const SHARE_ORIGIN: Readonly<Record<ShareField, ShareOrigin>> = {
+  amount: 'proven', date: 'proven', avgTicket: 'computed', age: 'declared',
+};
 
 const KEY = 'aegis-share-defaults';
 const EVENT = 'aegis-share-defaults';

@@ -1,6 +1,6 @@
 // Piezas pequeñas que repiten todas las pestañas del laboratorio: la
-// variación (o un punto si no hay con qué comparar), las etiquetas de
-// confianza, el pie con la fuente y la minigráfica de una fila.
+// variación (o un punto si no hay con qué comparar), la etiqueta de lo que
+// no sale del móvil, el pie con la fuente y la minigráfica de una fila.
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Lang } from '../../api.ts';
 import { useChain } from '../../app/ChainProvider.tsx';
@@ -19,23 +19,9 @@ export function Change({ change, locale }: { change: number | null | undefined; 
   return <Delta change={change} locale={locale} />;
 }
 
-/**
- * De dónde sale un dato y cuánto fiarse: Probado (lo demuestra el recibo
- * sellado), Declarado (lo dice el cliente), Exacto en cadena (un contador
- * del contrato) o Calculado señal a señal (el backend cuenta juntas las
- * señales públicas).
- */
-export type Trust = 'proven' | 'declared' | 'exact' | 'perSignal' | 'device';
-
-/** Además, `device`: lo calcula el dispositivo del cliente con sus tickets y cupones, y no sale de él. */
-export function Badge({ kind, lang }: { kind: Trust; lang: Lang }) {
-  const t = T[lang];
-  if (kind === 'device') return <span className={cx(styles.badge, styles.device)}><LockIcon /> {t.phonePrivate}</span>;
-  const label = kind === 'proven' ? `✓ ${t.lab.proven}`
-    : kind === 'declared' ? t.marketDeclared
-      : kind === 'exact' ? t.lab.exact
-        : t.lab.perSignal;
-  return <span className={cx(styles.badge, styles[kind])}>{label}</span>;
+/** Lo calcula el dispositivo del cliente con sus tickets y cupones, y no sale de él: candado y «Solo en tu móvil». */
+export function DeviceBadge({ lang }: { lang: Lang }) {
+  return <span className={cx(styles.badge, styles.device)}><LockIcon /> {T[lang].phonePrivate}</span>;
 }
 
 /**

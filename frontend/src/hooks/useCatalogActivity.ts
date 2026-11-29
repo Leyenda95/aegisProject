@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { catalogActivity, type CatalogEvent, type CatalogSnapshot } from '../offerCatalog.ts';
+import { catalogActivity, chainApplications, type CatalogEvent, type CatalogSnapshot } from '../offerCatalog.ts';
 
 const KEEP = 12;
 
@@ -18,7 +18,7 @@ export function useCatalogActivity(snapshot: CatalogSnapshot | null): ActivityIt
   const [items, setItems] = useState<ActivityItem[]>([]);
   // Lo que se compara, en texto: solo cuando cambia hay algo que contar.
   const signature = snapshot === null ? '' : JSON.stringify([
-    snapshot.campaigns.map(c => [c.id, c.applications]),
+    snapshot.campaigns.map(c => [c.id, chainApplications(c)]),
     snapshot.stores.map(s => [s.publicKey, s.reviews]),
     snapshot.redeemed,
   ]);

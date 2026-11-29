@@ -9,7 +9,7 @@ import { calendarMax, calendarSeries, datesForCategory, weekdayUnits } from '../
 import { counterChange } from '../../sectors.ts';
 import BarList, { type BarRow } from './BarList.tsx';
 import CalendarHeat from './CalendarHeat.tsx';
-import { Badge, Change, Source, type Trust } from './parts.tsx';
+import { Change, Source } from './parts.tsx';
 import type { LabData } from './useLabData.ts';
 import styles from './Lab.module.css';
 
@@ -26,15 +26,13 @@ export function bandRows(data: History, fields: readonly (keyof AegisState)[], l
   });
 }
 
-function Block({ lang, title, trust, extra, fields, wide = false, children }: {
-  lang: Lang; title: string; trust: Trust; extra?: Trust; fields: string[]; wide?: boolean; children: ReactNode;
+function Block({ lang, title, fields, wide = false, children }: {
+  lang: Lang; title: string; fields: string[]; wide?: boolean; children: ReactNode;
 }) {
   return (
     <section className={cx(styles.card, wide && styles.span2)}>
       <div className={styles.cardHead}>
         <h3 className={styles.cardTitle}>{title}</h3>
-        {extra && <Badge kind={extra} lang={lang} />}
-        <Badge kind={trust} lang={lang} />
       </div>
       {children}
       <Source lang={lang} fields={fields} />
@@ -44,9 +42,9 @@ function Block({ lang, title, trust, extra, fields, wide = false, children }: {
 
 /**
  * Quién compra: lo que comparten los clientes además de los productos en el
- * periodo elegido, siempre diciendo si lo prueba el recibo (importe, día) o
- * lo declara el cliente (edad, ticket medio). Se cuentan señales, salvo las
- * fechas de compra, que van en unidades.
+ * periodo elegido (importe y día, que prueba el recibo; edad, declarada; y
+ * ticket medio, calculado en el móvil con sus recibos). Se cuentan señales,
+ * salvo las fechas de compra, que van en unidades.
  */
 export default function BuyersView({ lang, lab, data: labData }: { lang: Lang; lab: LabState; data: LabData }) {
   const t = T[lang];
@@ -88,10 +86,10 @@ export default function BuyersView({ lang, lab, data: labData }: { lang: Lang; l
   return (
     <div className={cx(styles.grid, styles.grid2)}>
       <Sharing lang={lang} range={lab.range} category={categoryField} />
-      <Block lang={lang} title={t.marketSpend} trust="proven" extra={categoryField ? 'perSignal' : undefined} fields={['tickets*']}>
+      <Block lang={lang} title={t.marketSpend} fields={['tickets*']}>
         {bandOf('amount', AMOUNT_FIELDS, t.amountBands)}
       </Block>
-      <Block lang={lang} title={t.marketWhen} trust="proven" extra={byWeekday ? 'exact' : undefined} fields={byWeekday ? ['unitsByDay'] : ['buys*', 'unitsByDay']} wide>
+      <Block lang={lang} title={t.marketWhen} fields={byWeekday ? ['unitsByDay'] : ['buys*', 'unitsByDay']} wide>
         {/* Como en la maqueta: los días de la semana a la izquierda y el calendario a la derecha. */}
         <div className={styles.whenSplit}>
           <div>
@@ -115,10 +113,10 @@ export default function BuyersView({ lang, lab, data: labData }: { lang: Lang; l
           )}
         </div>
       </Block>
-      <Block lang={lang} title={t.marketAge} trust="declared" extra={categoryField ? 'perSignal' : undefined} fields={['age*']}>
+      <Block lang={lang} title={t.marketAge} fields={['age*']}>
         {bandOf('age', AGE_FIELDS, t.ageBands)}
       </Block>
-      <Block lang={lang} title={t.marketAvgTicket} trust="declared" extra={categoryField ? 'perSignal' : undefined} fields={['avg*']}>
+      <Block lang={lang} title={t.marketAvgTicket} fields={['avg*']}>
         {bandOf('avg', AVG_FIELDS, t.amountBands)}
       </Block>
     </div>
@@ -198,7 +196,6 @@ function Sharing({ lang, range, category }: { lang: Lang; range: TimeRange; cate
     <section className={cx(styles.card, cross.isPlaceholderData && styles.stale)}>
       <div className={styles.cardHead}>
         <h3 className={styles.cardTitle}>{t.lab.sharing}</h3>
-        <Badge kind="perSignal" lang={lang} />
       </div>
       <p className={styles.cardSub}>{t.lab.sharingHint}</p>
       <div className={styles.meters}>

@@ -81,23 +81,6 @@ export function sourceOf(a: Dimension, b: Dimension | null, category: string | n
   return 'perSignal';
 }
 
-/** La etiqueta de confianza de la fuente: exacto en cadena o calculado señal a señal. */
-export function exactness(source: LabSource): 'exact' | 'perSignal' {
-  return source === 'perSignal' ? 'perSignal' : 'exact';
-}
-
-/**
- * Además, por dimensión: lo prueba el recibo (productos, importe, día) o lo
- * declara el cliente (edad, ticket medio). Puede ser las dos cosas.
- */
-export function trustOf(a: Dimension, b: Dimension | null): ('proven' | 'declared')[] {
-  const dims = b === null ? [a] : [a, b];
-  const out: ('proven' | 'declared')[] = [];
-  if (dims.some(d => d !== 'age' && d !== 'avg')) out.push('proven');
-  if (dims.some(d => d === 'age' || d === 'avg')) out.push('declared');
-  return out;
-}
-
 /**
  * La métrica la pone el dato: productos y fechas van en unidades; importe,
  * edad y ticket medio, en señales. El día de la semana solo, sin categoría,

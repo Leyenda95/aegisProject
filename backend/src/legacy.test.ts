@@ -244,14 +244,14 @@ describe('generatedPerDay', () => {
   const counts = Array.from({ length: days }, (_, i) => plain.get(FIRST + i)!);
   const mean = (list: readonly number[]) => sum(list) / list.length;
 
-  it('cada día tiene un volumen creíble: unas 50 al principio, unas 150 a los tres meses y unas 270 a los seis', () => {
+  it('cada día tiene un volumen creíble: unas 200 al principio, unas 230 a los tres meses y unas 270 a los seis', () => {
     // Los domingos, con las tiendas cerradas, bastante menos.
     for (const n of counts.slice(0, 14)) {
-      expect(n).toBeGreaterThan(20);
-      expect(n).toBeLessThan(90);
+      expect(n).toBeGreaterThan(90);
+      expect(n).toBeLessThan(330);
     }
-    expect(mean(counts.slice(85, 99))).toBeGreaterThan(110);
-    expect(mean(counts.slice(85, 99))).toBeLessThan(190);
+    expect(mean(counts.slice(85, 99))).toBeGreaterThan(190);
+    expect(mean(counts.slice(85, 99))).toBeLessThan(270);
     // El día 183 es Black Friday: ese día pasa de 400.
     for (const n of counts.slice(170, 185)) {
       expect(n).toBeGreaterThan(150);
@@ -262,8 +262,13 @@ describe('generatedPerDay', () => {
     expect(mean(counts.slice(171, 185))).toBeLessThan(330);
   });
 
-  it('crece como un mercado joven, con más en sábado que en martes y sin dos días seguidos iguales', () => {
-    expect(sum(counts.slice(171, 185))).toBeGreaterThan(3.5 * sum(counts.slice(0, 14)));
+  it('crece despacio, como un mercado ya hecho, con más en sábado que en martes y sin dos días seguidos iguales', () => {
+    // Seis meses después, algo más (con el Black Friday dentro), pero no el triple.
+    expect(sum(counts.slice(171, 185))).toBeGreaterThan(1.2 * sum(counts.slice(0, 14)));
+    expect(sum(counts.slice(171, 185))).toBeLessThan(2 * sum(counts.slice(0, 14)));
+    // Tres meses suman algo más que los tres anteriores, sin escalón: del 10 al 35 % más.
+    expect(sum(counts.slice(95, 185))).toBeGreaterThan(1.1 * sum(counts.slice(5, 95)));
+    expect(sum(counts.slice(95, 185))).toBeLessThan(1.35 * sum(counts.slice(5, 95)));
     // Al final ya crece despacio: el último mes antes de la semana del Black Friday, poco más que el anterior.
     expect(mean(counts.slice(148, 176))).toBeLessThan(1.25 * mean(counts.slice(120, 148)));
     // De una semana a la siguiente cambia poco, sin saltos (tampoco donde empezaba antes la base, 92 días después).
@@ -622,8 +627,9 @@ describe('buildLegacy', () => {
     expect(quarter.previous).not.toBeNull();
     const previous = Number(quarter.totals.previous!.totalSignals);
     expect(previous).toBeGreaterThan(0);
-    // Un mercado joven: el trimestre anterior tenía bastante menos.
-    expect(Number(quarter.totals.current.totalSignals)).toBeGreaterThan(1.5 * previous);
+    // Un mercado ya hecho que crece despacio: el trimestre anterior tenía algo menos.
+    expect(Number(quarter.totals.current.totalSignals)).toBeGreaterThan(1.05 * previous);
+    expect(Number(quarter.totals.current.totalSignals)).toBeLessThan(1.45 * previous);
     const year = buildHistory(source, '365d', until);
     expect(purchaseDayOf(year.from)).toBeLessThanOrEqual(FIRST);
     expect(year.totals.current.totalSignals).toBe(data.totals.totalSignals.toString());

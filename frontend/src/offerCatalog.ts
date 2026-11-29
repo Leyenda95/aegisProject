@@ -108,9 +108,14 @@ export function flowOf(status: OfferStatus, review: { possible: boolean; given: 
   }
 }
 
-/** Una lectura del catálogo: las ofertas con sus solicitudes, las reseñas de cada tienda y, si se sabe, los cupones canjeados. */
+/**
+ * Una lectura del catálogo: las ofertas con sus solicitudes, las reseñas de
+ * cada tienda y, si se sabe, los cupones canjeados (los de la cadena). Con el
+ * mercado generado, `applicationsOnChain` son las solicitudes de la cadena
+ * solas (ver CampaignJSON en rewards.ts).
+ */
 export type CatalogSnapshot = {
-  campaigns: readonly Pick<CatalogCampaign, 'id' | 'store' | 'applications'>[];
+  campaigns: readonly (Pick<CatalogCampaign, 'id' | 'store' | 'applications'> & { applicationsOnChain?: number })[];
   stores: readonly { publicKey: string; reviews: number; stars: number }[];
   redeemed: number | null;
 };
@@ -122,11 +127,16 @@ export type CatalogEvent =
   | { kind: 'redeem'; count: number }
   | { kind: 'review'; store: string; count: number; stars: number };
 
+/** Las solicitudes de una oferta que han entrado en la cadena, sin el extra generado. */
+export const chainApplications = (c: CatalogSnapshot['campaigns'][number]) => c.applicationsOnChain ?? c.applications;
+
 /**
  * Los eventos entre dos lecturas seguidas del catálogo: ofertas nuevas,
  * solicitudes de cada oferta, cupones canjeados (sin saber de qué oferta: el
  * identificador del cupón no lo dice) y reseñas de cada tienda. La primera
  * lectura no tiene con qué compararse: sin eventos. De nadie se sabe quién es.
+ * Las solicitudes, solo las de la cadena: el extra generado aparece de golpe
+ * cuando el backend termina de cargar su base y no es nada que acabe de pasar.
  */
 export function catalogActivity(before: CatalogSnapshot | null, after: CatalogSnapshot): CatalogEvent[] {
   if (!before) return [];
@@ -134,11 +144,12 @@ export function catalogActivity(before: CatalogSnapshot | null, after: CatalogSn
   const known = new Map(before.campaigns.map(c => [c.id, c]));
   for (const c of after.campaigns) {
     const old = known.get(c.id);
+    const now = chainApplications(c);
     if (!old) {
       events.push({ kind: 'publish', campaignId: c.id, store: c.store });
-      if (c.applications > 0) events.push({ kind: 'apply', campaignId: c.id, store: c.store, count: c.applications });
-    } else if (c.applications > old.applications) {
-      events.push({ kind: 'apply', campaignId: c.id, store: c.store, count: c.applications - old.applications });
+      if (now > 0) events.push({ kind: 'apply', campaignId: c.id, store: c.store, count: now });
+    } else if (now > chainApplications(old)) {
+      events.push({ kind: 'apply', campaignId: c.id, store: c.store, count: now - chainApplications(old) });
     }
   }
   if (before.redeemed !== null && after.redeemed !== null && after.redeemed > before.redeemed) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BAND_COUNTERS, COUNTER_FIELDS, DAY_MS, PUBLISH_DAYS, RANGE_DAYS, SUBCATEGORY_FIELDS, ZERO_COUNTERS,
-  addContribution, buildHistory, campaignPublishedAt, compactSnapshots, laterThan, datedDelta, dayMapOf, deltaCounts, ownDayTables, parseSnapshots,
+  addContribution, buildHistory, campaignPublishedAt, compactSnapshots, couponMarks, laterThan, datedDelta, dayMapOf, deltaCounts, ownDayTables, parseSnapshots,
   periodDays, purchaseDates, purchaseDayOf, purchaseDayStart, serializeSnapshots, sumDays, toCounts, weekdayOfDay,
   type Contribution, type DayTable, type HistorySource, type Published, type Snapshot,
 } from './series.js';
@@ -30,6 +30,22 @@ describe('contadores de lo compartido', () => {
       { ...snapshot(2, { totalSignals: 3n, buysFriday: 1n }), receipts: 2n, dated: [[20_000, 18, 2]] as [number, number, number][] },
     ];
     expect(parseSnapshots(serializeSnapshots(ADDRESS, snapshots))).toEqual({ contractAddress: ADDRESS, snapshots });
+  });
+
+  it('el historial guardado conserva los cupones emitidos y canjeados, y uno guardado sin ellos se sigue leyendo', () => {
+    const snapshots = [
+      snapshot(1, { totalSignals: 1n }),
+      { ...snapshot(2, { totalSignals: 2n }), coupons: [0, 0] as const },
+      { ...snapshot(3, { totalSignals: 3n }), coupons: [2, 0] as const },
+      { ...snapshot(4, { totalSignals: 4n }), coupons: [2, 0] as const },
+      { ...snapshot(5, { totalSignals: 5n }), coupons: [3, 1] as const },
+    ];
+    const text = serializeSnapshots(ADDRESS, snapshots);
+    expect(parseSnapshots(text)).toEqual({ contractAddress: ADDRESS, snapshots });
+    // Solo las filas donde cambian.
+    expect(Object.keys(JSON.parse(text).coupons)).toEqual(['1', '2', '4']);
+    const { coupons: _, ...before } = JSON.parse(text);
+    expect(parseSnapshots(JSON.stringify(before))!.snapshots.every((s) => s.coupons === undefined)).toBe(true);
   });
 
   it('un historial guardado con otra lista de contadores, o del formato anterior, se descarta (se vuelve a cargar entero)', () => {
@@ -285,6 +301,14 @@ describe('buildHistory: cifras por día de compra', () => {
     expect(dates.previous.total).toBe(h.totals.previous!.totalSignals);
   });
 
+  it('las señales de cada día: la de fecha en su día, la otra 1/7 en cada uno; y las del anterior', () => {
+    const h = buildHistory(source(), '7d', NOW_MS);
+    expect(h.signals.current).toHaveLength(7);
+    h.signals.current.forEach((n, i) => expect(n).toBeCloseTo(i === 4 ? 1 + 1 / 7 : 1 / 7, 2));
+    // La de hace 8 días, sin fecha: 6/7 caen en el periodo anterior.
+    expect(h.signals.previous!.reduce((a, b) => a + b, 0)).toBeCloseTo(6 / 7, 2);
+  });
+
   it('omite los contadores que se quedan a cero', () => {
     const h = buildHistory(source(), '7d', NOW_MS);
     expect(Object.keys(h.counters.current).sort()).toEqual(['signalsCafes', 'signalsFashion', 'signalsFood', 'signalsShoes']);
@@ -432,5 +456,20 @@ describe('comparar con el periodo anterior a igual madurez', () => {
     expect(dates.previous.units).toEqual({ signalsShoes: '1' });
     // El periodo en curso sigue contando todo lo publicado hasta ahora.
     expect(h.totals.current.signalsCafes).toBe('2');
+  });
+});
+
+describe('cuándo se emitieron y canjearon los cupones de la cadena', () => {
+  const at = (height: number, coupons?: readonly [number, number]) => ({ ...snapshot(height, {}), ...(coupons ? { coupons } : {}) });
+
+  it('una marca por cada instantánea en que cambian, con lo que han subido', () => {
+    const snaps = [at(1, [0, 0]), at(2, [1, 0]), at(3, [1, 0]), at(4, [3, 1])];
+    expect(couponMarks(snaps)).toEqual([{ t: 2000, issued: 1, redeemed: 0 }, { t: 4000, issued: 2, redeemed: 1 }]);
+  });
+
+  it('las de una versión anterior no los saben: lo de entonces va en la primera que sí', () => {
+    const snaps = [at(1), at(2), at(3, [5, 2]), at(4, [6, 2])];
+    expect(couponMarks(snaps)).toEqual([{ t: 3000, issued: 5, redeemed: 2 }, { t: 4000, issued: 1, redeemed: 0 }]);
+    expect(couponMarks([at(1), at(2)])).toEqual([]);
   });
 });

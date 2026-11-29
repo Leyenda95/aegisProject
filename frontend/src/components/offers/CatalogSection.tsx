@@ -126,6 +126,7 @@ export default function CatalogSection({ lang, catalog, hub, set, history, actio
           </>
         )}
 
+        {/* Los canjes de la cadena: con los del mercado generado, al terminar de cargarse saldría un canje de cientos. */}
         <CatalogActivity lang={lang} catalog={catalog} redeemed={history?.ledger ? Number(history.ledger.couponsRedeemed) : null} onOpen={id => openSheet(id, 'offer')} />
       </div>
 

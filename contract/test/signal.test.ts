@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { pureCircuits, Subcategory } from '../managed/aegis/contract/index.js';
 import { buildReceipt } from '../receipt.js';
 import {
-  AGE_BANDS, AMOUNT_BAND_LIMITS, AMOUNT_BANDS, ageBand, amountBand, averageBand, DAY_KEY_STRIDE, dayKey, NOTHING_SHARED,
+  AGE_BANDS, AMOUNT_BAND_LIMITS, AMOUNT_BANDS, ageBand, amountBand, averageBand, averageTotal, DAY_KEY_STRIDE, dayKey, NOTHING_SHARED,
   purchaseDay, purchaseWeek, receiptTotal, signalArgsFromJSON, signalArgsToJSON, splitDayKey, submitPurchaseArgs,
   ticketBucket, weekdayOf,
 } from '../signal.js';
@@ -37,7 +37,12 @@ describe('tramos del importe (los mismos que el contrato)', () => {
   });
 });
 
-describe('ticket medio declarado', () => {
+describe('ticket medio, calculado en el móvil', () => {
+  it('la media de las compras, redondeada hacia abajo', () => {
+    expect(averageTotal([1000n, 3001n])).toBe(2000n);
+    expect(averageTotal([])).toBeNull();
+  });
+
   it('es el tramo de la media de las compras del móvil', () => {
     expect(averageBand([1000n, 3000n])).toBe(2n); // 20,00
     expect(averageBand([1999n])).toBe(1n);

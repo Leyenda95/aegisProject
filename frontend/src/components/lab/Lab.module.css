@@ -258,7 +258,7 @@
   color: var(--ink-soft);
 }
 
-/* Etiquetas de confianza */
+/* Etiquetas: «Solo en tu móvil» y la audiencia estimada del mostrador */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -270,24 +270,9 @@
   border-radius: 999px;
 }
 
-.proven {
-  color: var(--success);
-  background: color-mix(in srgb, var(--success) 10%, transparent);
-}
-
-.declared {
+.estimated {
   color: var(--ink-dim);
   background: var(--gray-850);
-}
-
-.exact {
-  color: var(--on-accent);
-  background: var(--accent-fill);
-}
-
-.perSignal {
-  color: var(--accent-strong);
-  border: 1px solid var(--accent-line);
 }
 
 /* Lo calcula el dispositivo del cliente: candado y «En tu dispositivo». */
@@ -349,6 +334,13 @@
   min-height: 26px;
   font-size: var(--text-xs);
   color: var(--ink-soft);
+}
+
+/* Segunda línea de una cifra: un paso del camino de la compra al cupón. */
+.kpiNote {
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
 }
 
 .hero {

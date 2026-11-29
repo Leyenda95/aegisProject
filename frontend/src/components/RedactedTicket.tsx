@@ -5,7 +5,7 @@ import { SUBCATEGORY_INDEX, SUBCATEGORY_LABELS, CATEGORY_LABELS, type Lang } fro
 import { SUBCAT_TO_CATEGORY, formatEUR } from '../catalog.ts';
 import type { ReceiptJSON } from '../lace.ts';
 import { encodeReceiptForQr, receiptLink } from '../receiptCodec.ts';
-import { PROVEN_FIELDS, type ShareField } from '../sharePrefs.ts';
+import { SHARE_ORIGIN, type ShareField } from '../sharePrefs.ts';
 import { onChainPreview, purchaseDateText, shareArgs, ticketDateText } from '../signalShare.ts';
 import type { SignalArgs } from '../../../contract/signal.ts';
 import type { PublishStep } from '../routes/demoFlow.ts';
@@ -132,13 +132,14 @@ export default function RedactedTicket({
   const onChain = onChainPreview(receipt, share);
   const dayLabel = onChain.day && `${t.weekdays[onChain.day.weekday]} ${purchaseDateText(onChain.day, t.locale)}`;
   const amountLabel = (band: number) => t.amountBands[band - 1];
+  const originMark = { proven: t.shareProven, computed: t.shareComputed, declared: t.shareDeclared };
   const sharedLines: [string, string][] = [];
   if (onChain.amountBand !== null) sharedLines.push([t.shareAmount, amountLabel(onChain.amountBand)]);
   if (dayLabel) sharedLines.push([t.shareDate, dayLabel]);
   if (onChain.ageBand !== null) sharedLines.push([t.shareAge, t.ageBands[onChain.ageBand - 1]]);
   if (onChain.avgBand !== null) sharedLines.push([t.shareAvgTicket, amountLabel(onChain.avgBand)]);
 
-  /** Interruptor del menú lateral, con su marca (demostrado o declarado) y, marcado, lo que se comparte. */
+  /** Interruptor del menú lateral, con su marca (lo prueba el recibo, lo calcula el móvil o lo declara el cliente) y, marcado, lo que se comparte. */
   function toggleRow(field: OptionalField, label: string, hint: string, value: ReactNode) {
     const id = `opt-${field}`;
     return (
@@ -147,7 +148,7 @@ export default function RedactedTicket({
         <div className={styles.toggleBody}>
           <label className={styles.toggleLabel} htmlFor={id}>{label}</label>
           <div className={styles.toggleHint}>{hint}</div>
-          <div className={styles.shareMark}>{PROVEN_FIELDS.has(field) ? t.shareProven : t.shareDeclared}</div>
+          <div className={styles.shareMark}>{originMark[SHARE_ORIGIN[field]]}</div>
           {isOn(field) && value}
         </div>
       </div>

@@ -18,7 +18,7 @@ import lab from '../lab/Lab.module.css';
 export default function CatalogActivity({ lang, catalog, redeemed, onOpen }: {
   lang: Lang;
   catalog: Catalog;
-  /** Cupones canjeados en total (GET /history), o null si el backend no lo da. */
+  /** Cupones canjeados en total en la cadena (GET /history), o null si el backend no lo da. */
   redeemed: number | null;
   onOpen: (id: string) => void;
 }) {

@@ -191,8 +191,9 @@ export ledger storeStars: Map<Bytes<32>, Counter>;
 //
 // Cada señal suma como mucho uno en cada familia, y nada en las que el
 // cliente no comparte. Importe y fecha salen del recibo sellado y se
-// calculan dentro de la prueba; edad y ticket medio los declara el cliente
-// y no se demuestran.
+// calculan dentro de la prueba; la edad la declara el cliente y el ticket
+// medio lo calcula su móvil con sus recibos, y ninguno de los dos se
+// demuestra.
 //
 // Tickets por tramo de importe total (demostrado con el recibo).
 export ledger ticketsUnder20: Counter;
@@ -215,7 +216,7 @@ export ledger age35to44: Counter;
 export ledger age45to54: Counter;
 export ledger age55to64: Counter;
 export ledger age65plus: Counter;
-// Compras por tramo de ticket medio del cliente (declarado, sin demostrar).
+// Compras por tramo de ticket medio del cliente (calculado en su móvil, sin demostrar).
 export ledger avgUnder20: Counter;
 export ledger avg20to50: Counter;
 export ledger avg50to100: Counter;
@@ -514,9 +515,9 @@ circuit bumpDayUnits(key: Uint<64>, q: Uint<16>): [] {
 
 // El cliente publica la señal de una compra sellada y elige qué más
 // comparte: el tramo del importe (shareAmount), la fecha de la compra
-// (shareDate: sus unidades por día y subcategoría y el día de la semana), y
-// los tramos que declara de edad (ageBand, 1..6) y de ticket medio
-// (avgBand, 1..5); 0 es "no se comparte".
+// (shareDate: sus unidades por día y subcategoría y el día de la semana), el
+// tramo de edad que declara (ageBand, 1..6) y el de su ticket medio, que
+// calcula su móvil (avgBand, 1..5); 0 es "no se comparte".
 export circuit submitPurchase(
   shareAmount: Boolean, shareDate: Boolean, ageBand: Uint<8>, avgBand: Uint<8>
 ): [] {
@@ -586,8 +587,8 @@ export circuit submitPurchase(
     bumpAgeBand(age);
   }
 
-  // Ticket medio: tramo declarado por el cliente (lo calcula su móvil con
-  // sus compras). No se demuestra.
+  // Ticket medio: tramo que calcula el móvil del cliente con sus recibos.
+  // No se demuestra: el recibo de la señal solo prueba esta compra.
   const avg = disclose(avgBand);
   assert(avg <= 5, "Unknown average band");
   if (avg != 0) {

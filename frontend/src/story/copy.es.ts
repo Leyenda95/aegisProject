@@ -204,7 +204,7 @@ export const storyEs: StoryCopy = {
     },
     buyers: {
       title: 'Quién compra, sin saber quién',
-      body: 'Los clientes deciden qué compartir de cada compra: cuánto gastan, qué día compran, su franja de edad. Siempre en **franjas**, nunca la cifra exacta. El importe y el día están **probados** con el recibo; la edad y el ticket medio, **declarados**.\n\nEn el **laboratorio** cualquiera cruza estos datos, y las celdas con muy pocas compras se ocultan para que nadie quede señalado.',
+      body: 'Los clientes deciden qué compartir de cada compra: cuánto gastan, qué día compran, su edad. Siempre en **franjas**, nunca la cifra exacta. Los detalles de cada compra (color, talla...) no salen nunca del móvil, pero sirven para demostrar que el cliente cumple una oferta. El importe y el día están **probados** con el recibo; la edad la **declara** el cliente y el ticket medio lo **calcula su móvil** con sus recibos.\n\nEn el **laboratorio** cualquiera cruza estos datos, y las celdas con muy pocas compras se ocultan para que nadie quede señalado.',
     },
     board: {
       title: 'Un catálogo público de ofertas',

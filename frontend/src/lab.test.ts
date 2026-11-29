@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LAB, DIMENSIONS, MAX_SERIES, addSeries, crossOptions, exactness, index100, isProduct, labFromParams, metricOf, sourceOf, trustOf, withLab } from './lab.ts';
+import { DEFAULT_LAB, DIMENSIONS, MAX_SERIES, addSeries, crossOptions, index100, isProduct, labFromParams, metricOf, sourceOf, withLab } from './lab.ts';
 
 const params = (query: string) => new URLSearchParams(query);
 
@@ -86,21 +86,7 @@ describe('el constructor: de dónde sale el dato (sourceOf)', () => {
   });
 });
 
-describe('el constructor: exactitud, confianza y métrica', () => {
-  it('exactness', () => {
-    expect(exactness('counters')).toBe('exact');
-    expect(exactness('unitsByDay')).toBe('exact');
-    expect(exactness('perSignal')).toBe('perSignal');
-  });
-
-  it('trustOf: probado, declarado o las dos', () => {
-    expect(trustOf('sub', null)).toEqual(['proven']);
-    expect(trustOf('weekday', 'amount')).toEqual(['proven']);
-    expect(trustOf('age', null)).toEqual(['declared']);
-    expect(trustOf('age', 'avg')).toEqual(['declared']);
-    expect(trustOf('age', 'cat')).toEqual(['proven', 'declared']);
-  });
-
+describe('el constructor: la métrica', () => {
   it('metricOf: unidades o señales', () => {
     expect(metricOf('cat', null, null)).toBe('units');
     expect(metricOf('amount', 'sub', null)).toBe('units');

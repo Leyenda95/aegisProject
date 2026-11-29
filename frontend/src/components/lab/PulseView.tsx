@@ -5,7 +5,7 @@ import { cx } from '../../cx.ts';
 import { T } from '../../i18n.ts';
 import type { LabState } from '../../lab.ts';
 import { bucketDays, chartStep, perBucket } from '../../periodFigures.ts';
-import { POINT_FORMAT, activityPoints, chartForecast, chartMode, movingAverageFits, pointDate } from '../../labCharts.ts';
+import { POINT_FORMAT, activityPoints, chartForecast, chartMode, pointDate } from '../../labCharts.ts';
 import { counterChange, movers, sectorRows } from '../../sectors.ts';
 import TrendChart from '../TrendChart.tsx';
 import InsightsReport from '../InsightsReport.tsx';
@@ -14,7 +14,9 @@ import { useTourStep } from '../../story/tourFocus.ts';
 import { useNavigate } from 'react-router';
 import LiveFeed from './LiveFeed.tsx';
 import Movers from './Movers.tsx';
-import { Badge, Change, Info, MiniSpark, Source } from './parts.tsx';
+import { Change, Info, MiniSpark, Source } from './parts.tsx';
+import { activityFigures, type Figure } from '../../activityFigures.ts';
+import { DeltaCount } from '../Delta.tsx';
 import type { LabData } from './useLabData.ts';
 import styles from './Lab.module.css';
 
@@ -40,20 +42,32 @@ export function counterSeries(data: History, field: keyof AegisState): { current
   };
 }
 
-/** Una cifra de la fila de arriba. */
-function Tile({ label, value, foot, info }: { label: string; value: ReactNode; foot?: ReactNode; info?: ReactNode }) {
+/**
+ * Una cifra de la fila de arriba: rótulo, valor, variación frente al periodo
+ * anterior con su minigráfica y una segunda línea corta.
+ */
+function Tile({ label, value, foot, note, info }: { label: string; value: ReactNode; foot?: ReactNode; note?: ReactNode; info?: ReactNode }) {
   return (
     <div className={styles.kpi}>
       <div className={styles.kpiLabel}>{label}{info}</div>
       <div className={styles.kpiValue}>{value}</div>
       <div className={styles.kpiFoot}>{foot}</div>
+      {note && <div className={styles.kpiNote}>{note}</div>}
     </div>
   );
 }
 
+/** Variación (o lo sumado en el periodo, ver Figure.added) y minigráfica de una cifra. */
+function TileFoot({ figure, locale }: { figure: Figure; locale: string }) {
+  const change = figure.added !== undefined && figure.added !== null
+    ? <DeltaCount count={figure.added} locale={locale} />
+    : <Change change={figure.change} locale={locale} />;
+  return <>{change}<MiniSpark values={figure.spark} width={70} height={24} /></>;
+}
+
 /**
  * Pulso: las cifras en vivo, la curva del periodo frente al anterior (por
- * día de compra, en media móvil de 7 días o por semanas, con la previsión del
+ * día de compra o por semanas, con la previsión del
  * día o la semana siguiente, como gráfica o como tabla), las
  * últimas señales, lo que más sube y baja y el informe del agente.
  */
@@ -62,15 +76,11 @@ export default function PulseView({ lang, lab, data: labData }: { lang: Lang; la
   const number = new Intl.NumberFormat(t.locale);
   // Las cifras de cada día llevan decimales (una compra sin fecha suma 1/7 a cada día de su semana).
   const rounded = new Intl.NumberFormat(t.locale, { maximumFractionDigits: 0 });
-  const [smooth, setSmooth] = useState(false);
   const [view, setView] = useState<View>('chart');
   const { data, stale, campaigns, campaignsLoaded } = labData;
   const navigate = useNavigate();
   // En el tour no se sale hacia otra parte: lo lleva el paso.
   const inTour = useTourStep() !== null;
-  // Recuentos del estado (señales publicadas, tiendas, cupones): llegan con /history.
-  const ledger = data?.ledger ?? null;
-  const percent = new Intl.NumberFormat(t.locale, { style: 'percent', maximumFractionDigits: 0 });
   const field: keyof AegisState = lab.category ? CATEGORY_STATE_KEY[lab.category] : 'totalSignals';
   const units = data ? Number(data.totals.current[field] ?? 0) : 0;
   const change = lab.compare ? counterChange(data, field) : null;
@@ -81,10 +91,7 @@ export default function PulseView({ lang, lab, data: labData }: { lang: Lang; la
   // no caben más.
   const step = data ? chartStep(data) : DAY_MS;
   const bucketMs = bucketDays(lab.range) * DAY_MS;
-  // Con la media móvil, cada día pasa a ser la media de los 7 que acaban en
-  // él. Solo se ofrece con cuatro semanas (ver movingAverageFits).
-  const canSmooth = movingAverageFits(lab.range);
-  const mode = chartMode(lab.range, smooth);
+  const mode = chartMode(lab.range);
   const currentDays = series ? perBucket(series.current, step) : null;
   // Con una semana no hay semanas cerradas con las que prever: se prevé con
   // los días de cuatro semanas, que acaban también hoy. Solo para la previsión.
@@ -100,9 +107,11 @@ export default function PulseView({ lang, lab, data: labData }: { lang: Lang; la
   const previous = lab.compare ? shown?.previous ?? null : null;
   const sparkValues = series ? perBucket(series.current, bucketMs).map(([, v]) => v) : [];
 
-  const now = Date.now();
-  const active = campaigns.filter(c => c.expiry === '0' || Number(c.expiry) > now);
-  const applications = campaigns.reduce((s, c) => s + c.applications, 0);
+  // Las otras cinco cifras (y el embudo de Ofertas) salen de activityFigures.
+  const figures = data ? activityFigures(data, campaigns, Date.now(), lab.compare) : null;
+  // Unidades de media al día: las del periodo entre sus días (hoy cuenta como uno).
+  const days = data ? Math.max(1, data.current.length - 1) : 1;
+  const whole = (n: number | null) => (n === null ? null : number.format(Math.round(n)));
 
   const rows = data ? sectorRows(data) : [];
   const rising = lab.compare ? movers(rows, 'up', 5, lab.category) : [];
@@ -117,18 +126,24 @@ export default function PulseView({ lang, lab, data: labData }: { lang: Lang; la
           info={<Info kind="units" lang={lang} />}
           value={number.format(units)}
           foot={<><Change change={change} locale={t.locale} /><MiniSpark values={sparkValues} width={70} height={24} /></>}
+          note={data ? t.lab.statsFoot.perDay(whole(units / days)!) : null}
         />
-        {ledger && <Tile label={t.lab.stats.signals} info={<Info kind="signals" lang={lang} />} value={number.format(Number(ledger.published))} />}
-        {ledger && <Tile label={t.lab.stats.stores} value={number.format(Number(ledger.stores))} />}
-        <Tile label={t.lab.stats.offers} value={campaignsLoaded ? number.format(active.length) : '·'} />
-        <Tile label={t.lab.stats.applications} value={campaignsLoaded ? number.format(applications) : '·'} />
-        {ledger && (
+        {([
+          ['signals', t.lab.stats.signals, figures?.signals, (n: string) => t.lab.statsFoot.ofSealed(n)],
+          ['stores', t.lab.stats.stores, campaignsLoaded ? figures?.stores : undefined, (n: string) => t.lab.statsFoot.withOffer(n)],
+          ['offers', t.lab.stats.offers, campaignsLoaded ? figures?.offers : undefined, (n: string) => t.lab.statsFoot.published(n)],
+          ['applications', t.lab.stats.applications, campaignsLoaded ? figures?.applications : undefined, (n: string) => t.lab.statsFoot.per100(n)],
+          ['redeemed', t.lab.stats.redeemed, figures?.redeemed, (n: string) => t.lab.statsFoot.ofIssued(n)],
+        ] as const).map(([key, label, figure, note]) => (
           <Tile
-            label={t.lab.stats.redeemed}
-            value={number.format(Number(ledger.couponsRedeemed))}
-            foot={Number(ledger.couponsIssued) > 0 ? <span>{percent.format(Number(ledger.couponsRedeemed) / Number(ledger.couponsIssued))}</span> : null}
+            key={key}
+            label={label}
+            info={key === 'signals' ? <Info kind="signals" lang={lang} /> : undefined}
+            value={figure ? number.format(figure.value) : '·'}
+            foot={figure && <TileFoot figure={figure} locale={t.locale} />}
+            note={figure && figure.foot !== null ? note(whole(figure.foot)!) : null}
           />
-        )}
+        ))}
       </div>
 
       <div className={cx(styles.grid, styles.gridMain)}>
@@ -136,12 +151,6 @@ export default function PulseView({ lang, lab, data: labData }: { lang: Lang; la
           <div className={styles.cardHead}>
             <h2 className={styles.cardTitle}>{t.lab.stats.units}<Info kind="units" lang={lang} /></h2>
             <div className={styles.tools}>
-              {canSmooth && (
-                <div className={styles.seg} role="group">
-                  <button type="button" aria-pressed={mode !== 'average'} onClick={() => setSmooth(false)}>{t.lab.perDay}</button>
-                  <button type="button" aria-pressed={mode === 'average'} onClick={() => setSmooth(true)}>{t.lab.movingAverage}</button>
-                </div>
-              )}
               <div className={styles.seg} role="group">
                 <button type="button" aria-pressed={view === 'chart'} onClick={() => setView('chart')}>{t.lab.chart}</button>
                 <button type="button" aria-pressed={view === 'table'} onClick={() => setView('table')}>{t.lab.table}</button>
@@ -196,7 +205,7 @@ export default function PulseView({ lang, lab, data: labData }: { lang: Lang; la
           ) : (
             <p className={styles.empty}>{labData.history.isError ? t.marketUnavailable : t.marketLoading}</p>
           )}
-          <Source lang={lang} fields={lab.category ? [field] : ['totalSignals']}><Badge kind="proven" lang={lang} /></Source>
+          <Source lang={lang} fields={lab.category ? [field] : ['totalSignals']} />
         </section>
         <LiveFeed lang={lang} category={lab.category} />
       </div>

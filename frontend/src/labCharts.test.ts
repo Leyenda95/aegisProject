@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FORECAST_WEEKS, MOVING_WINDOW_MS, POINT_FORMAT, activityPoints, chartForecast, chartMode, monotoneSegments, movingAverage, movingAverageFits, nextDayForecast, nextWeekForecast, weeklyPoints, pointDate, purchaseDayOf, smoothPath, tickDate, tickFormat, timeTicks } from './labCharts.ts';
+import { FORECAST_WEEKS, POINT_FORMAT, activityPoints, chartForecast, chartMode, monotoneSegments, nextDayForecast, nextWeekForecast, weeklyPoints, pointDate, purchaseDayOf, smoothPath, tickDate, tickFormat, timeTicks } from './labCharts.ts';
 import { mondayIndex } from './periodFigures.ts';
 
 const DAY_MS = 86_400_000;
@@ -136,62 +136,14 @@ describe('curva suavizada que no se pasa (monotoneSegments, smoothPath)', () => 
   });
 });
 
-describe('media móvil hacia atrás (movingAverage)', () => {
-  it('cada punto es la media de su ventana, que acaba en él', () => {
-    const pts: [number, number][] = [0, 4, 8, 0, 4].map((v, i) => [i * HOUR_MS, v]);
-    // Ventana de 3 horas: 3 puntos cuando se llena.
-    expect(movingAverage(pts, 3 * HOUR_MS)).toEqual([
-      [0, 0], [HOUR_MS, 2], [2 * HOUR_MS, 4], [3 * HOUR_MS, 4], [4 * HOUR_MS, 4],
-    ]);
-  });
-
-  it('al principio promedia los puntos que hay, sin quitarlos ni ponerlos a cero', () => {
-    const pts: [number, number][] = [[0, 6], [HOUR_MS, 2]];
-    const out = movingAverage(pts, DAY_MS);
-    expect(out).toHaveLength(2);
-    expect(out).toEqual([[0, 6], [HOUR_MS, 4]]);
-  });
-
-  it('conserva los instantes y sigue siendo un valor por tramo', () => {
-    // Un ciclo de día y noche por horas: la media de 24 h lo aplana al valor medio por hora.
-    const pts: [number, number][] = Array.from({ length: 72 }, (_, i) => [i * HOUR_MS, i % 24 < 12 ? 10 : 0]);
-    const out = movingAverage(pts, DAY_MS);
-    expect(out.map(([t]) => t)).toEqual(pts.map(([t]) => t));
-    for (const [, v] of out.slice(23)) expect(v).toBeCloseTo(5);
-  });
-
-  it('una serie vacía o constante no cambia', () => {
-    expect(movingAverage([], DAY_MS)).toEqual([]);
-    const flat: [number, number][] = [0, 1, 2, 3].map(i => [i * DAY_MS, 7]);
-    expect(movingAverage(flat, 7 * DAY_MS)).toEqual(flat);
-  });
-
-  it('ventana de 7 días, y solo se ofrece con cuatro semanas por días', () => {
-    expect(MOVING_WINDOW_MS).toBe(7 * DAY_MS);
-    expect(movingAverageFits('7d')).toBe(false);
-    expect(movingAverageFits('30d')).toBe(true);
-    expect(movingAverageFits('90d')).toBe(false);
-    expect(movingAverageFits('365d')).toBe(false);
-  });
-
-  it('sobre los días de compra, cada día es la media de los 7 que acaban en él', () => {
-    const days: [number, number][] = Array.from({ length: 10 }, (_, i) => [i * DAY_MS, i < 7 ? 7 : 14]);
-    const smooth = movingAverage(days, MOVING_WINDOW_MS);
-    expect(smooth[6]![1]).toBe(7);
-    expect(smooth[7]![1]).toBe(8);
-    expect(smooth[9]![1]).toBe(10);
-  });
-});
-
 describe('puntos por semana (chartMode, weeklyPoints, activityPoints)', () => {
   const days = (values: number[]): [number, number][] => values.map((v, i) => [i * DAY_MS, v]);
 
-  it('por semanas con tres meses o un año; la media móvil solo con cuatro semanas', () => {
-    expect(chartMode('7d', true)).toBe('day');
-    expect(chartMode('30d', false)).toBe('day');
-    expect(chartMode('30d', true)).toBe('average');
-    expect(chartMode('90d', false)).toBe('week');
-    expect(chartMode('365d', true)).toBe('week');
+  it('por días con una semana o cuatro, por semanas con tres meses o un año', () => {
+    expect(chartMode('7d')).toBe('day');
+    expect(chartMode('30d')).toBe('day');
+    expect(chartMode('90d')).toBe('week');
+    expect(chartMode('365d')).toBe('week');
   });
 
   it('suma de 7 en 7 desde el final: la última semana acaba hoy, cada punto en su primer día', () => {
@@ -204,10 +156,9 @@ describe('puntos por semana (chartMode, weeklyPoints, activityPoints)', () => {
     expect(weeklyPoints([])).toEqual([]);
   });
 
-  it('por días, tal cual; en media móvil, la de 7 días', () => {
+  it('por días, tal cual; por semanas, sumadas de 7 en 7', () => {
     const series = days([7, 0, 0, 0, 0, 0, 0, 7]);
     expect(activityPoints(series, 'day')).toEqual(series);
-    expect(activityPoints(series, 'average').at(-1)![1]).toBe(1);
     expect(activityPoints(series, 'week')).toEqual(weeklyPoints(series));
   });
 });
@@ -259,7 +210,7 @@ describe('previsión del siguiente paso (nextDayForecast, nextWeekForecast, char
     expect(nextWeekForecast([...weeks(4), ...open])).toBe(22);
   });
 
-  it('en la gráfica: un punto un paso a la derecha del último, por días, por semanas y en media móvil', () => {
+  it('en la gráfica: un punto un paso a la derecha del último, por días y por semanas', () => {
     const values = [...weeks(4), 1, 1, 1, 1, 1, 1, 1];
     const series: [number, number][] = values.map((v, i) => [i * DAY_MS, v]);
     const tomorrow = values.length * DAY_MS;
@@ -267,10 +218,6 @@ describe('previsión del siguiente paso (nextDayForecast, nextWeekForecast, char
     // La semana siguiente empieza mañana: 7 días después de la última.
     expect(chartForecast(series, 'week')).toEqual([tomorrow, 22]);
     expect(weeklyPoints(series).at(-1)![0] + 7 * DAY_MS).toBe(tomorrow);
-    // En media móvil, la de los 7 días que acaban mañana: los 6 abiertos (1) y mañana (10).
-    const average = chartForecast(series, 'average')!;
-    expect(average[0]).toBe(tomorrow);
-    expect(average[1]).toBeCloseTo(16 / 7);
   });
 
   it('con una serie corta, prevé con otra más larga que acaba el mismo día', () => {

@@ -225,6 +225,15 @@ describe('lo que ha pasado entre dos lecturas (catalogActivity)', () => {
     expect(catalogActivity(snapshot({ campaigns: [c('1', 1)] }), snapshot())).toEqual([]);
   });
 
+  it('con el mercado generado, solo cuentan las solicitudes de la cadena: el extra que llega de golpe no es un evento', () => {
+    const before = snapshot({ campaigns: [c('1', 2), c('2', 0)] });
+    const after = snapshot({ campaigns: [{ ...c('1', 840), applicationsOnChain: 2 }, { ...c('2', 310), applicationsOnChain: 1 }, { ...c('3', 95, 'bb'), applicationsOnChain: 0 }] });
+    expect(catalogActivity(before, after)).toEqual([
+      { kind: 'apply', campaignId: '2', store: 'aa', count: 1 },
+      { kind: 'publish', campaignId: '3', store: 'bb' },
+    ]);
+  });
+
   it('los canjes solo se cuentan si se conocen en las dos lecturas', () => {
     expect(catalogActivity(snapshot({ redeemed: 2 }), snapshot({ redeemed: 5 }))).toEqual([{ kind: 'redeem', count: 3 }]);
     expect(catalogActivity(snapshot({ redeemed: null }), snapshot({ redeemed: 5 }))).toEqual([]);

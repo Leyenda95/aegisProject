@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReceiptJSON } from '../../contract/receipt.ts';
-import { averageTicketBand, onChainPreview, purchaseDateText, purchaseDayOf, shareArgs, ticketDateText, ticketTotal } from './signalShare.ts';
+import { averageTicket, averageTicketBand, onChainPreview, purchaseDateText, purchaseDayOf, shareArgs, ticketDateText, ticketTotal } from './signalShare.ts';
 import { parseAge } from './account.ts';
 
 const STORE = 'a1'.repeat(32);
@@ -34,17 +34,28 @@ describe('importe y ticket medio', () => {
     expect(averageTicketBand(saved, publishing)).toBe(4n);
     expect(averageTicketBand([], receipt([[1999]]))).toBe(1n);
   });
+
+  it('el ticket medio guardado: importe y tramo, o nada sin recibos', () => {
+    // (1000 + 3450) / 2 = 2225: 22,25 €, tramo 2 (20 a 50 €).
+    expect(averageTicket([receipt([[1000]]), receipt([[1450], [2000]])])).toEqual({ cents: 2225n, band: 2n });
+    expect(averageTicket([])).toBeNull();
+  });
+
+  it('el tramo del ticket medio guardado es el que se comparte al publicar uno ya guardado', () => {
+    const saved = [receipt([[1000]]), receipt([[50000]])];
+    expect(averageTicket(saved)?.band).toBe(averageTicketBand(saved, saved[0]!));
+  });
 });
 
 describe('lo que se comparte según los interruptores', () => {
-  const declared = { age: 30, avgBand: 3n };
+  const own = { age: 30, avgBand: 3n };
 
   it('nada marcado: solo productos', () => {
-    expect(shareArgs([], declared)).toEqual({ shareAmount: false, shareDate: false, ageBand: 0n, avgBand: 0n });
+    expect(shareArgs([], own)).toEqual({ shareAmount: false, shareDate: false, ageBand: 0n, avgBand: 0n });
   });
 
-  it('todo marcado: importe, fecha y los tramos declarados', () => {
-    expect(shareArgs(['amount', 'date', 'age', 'avgTicket'], declared))
+  it('todo marcado: importe, fecha, edad y ticket medio', () => {
+    expect(shareArgs(['amount', 'date', 'age', 'avgTicket'], own))
       .toEqual({ shareAmount: true, shareDate: true, ageBand: 2n, avgBand: 3n });
   });
 
@@ -55,7 +66,7 @@ describe('lo que se comparte según los interruptores', () => {
   it('la vista previa enseña lo mismo que se prueba', () => {
     // Domingo 22-11-2026 a las 23:30 UTC: ya es lunes 23 en hora fija UTC+1.
     const r = receipt([[7000], [500]], Date.UTC(2026, 10, 22, 23, 30));
-    const preview = onChainPreview(r, shareArgs(['amount', 'date', 'avgTicket'], declared));
+    const preview = onChainPreview(r, shareArgs(['amount', 'date', 'avgTicket'], own));
     expect(preview.amountBand).toBe(3);
     expect(preview.day).toEqual({ weekday: 1, dateMs: Date.UTC(2026, 10, 23) });
     expect(preview.ageBand).toBeNull();
@@ -67,7 +78,7 @@ describe('lo que se comparte según los interruptores', () => {
     // 00:30 del 24 de junio en hora de verano (UTC+2) es el 23 a las 22:30 UTC:
     // en hora fija UTC+1, aún martes 23.
     const r = receipt([[500]], Date.UTC(2026, 5, 23, 22, 30));
-    const day = onChainPreview(r, shareArgs(['date'], declared)).day!;
+    const day = onChainPreview(r, shareArgs(['date'], own)).day!;
     expect(day.weekday).toBe(2);
     expect(purchaseDateText(day, 'es-ES')).toBe('23/6/2026');
     expect(ticketDateText(r, day, 'es-ES')).toBe(purchaseDateText(day, 'es-ES'));

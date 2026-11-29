@@ -4,7 +4,7 @@
 // submitPurchase, y lo que esos argumentos dejan ver on-chain (para la vista
 // previa de la ventana de publicar).
 import {
-  DAY_MS, NOT_SHARED, ageBand, averageBand, purchaseDay, receiptTotal, ticketBucket, weekdayOf, type SignalArgs,
+  DAY_MS, NOT_SHARED, ageBand, amountBand, averageBand, averageTotal, purchaseDay, receiptTotal, ticketBucket, weekdayOf, type SignalArgs,
 } from '../../contract/signal.ts';
 import { receiptFromJSON, type ReceiptJSON } from '../../contract/receipt.ts';
 import type { ShareField } from './sharePrefs.ts';
@@ -16,25 +16,34 @@ export function ticketTotal(receipt: ReceiptJSON): bigint {
 
 /**
  * Tramo del ticket medio del cliente: la media de los tickets guardados en el
- * dispositivo, incluido el que se publica (aunque no esté guardado). Es un
- * dato declarado: el contrato no lo comprueba.
+ * dispositivo, incluido el que se publica (aunque no esté guardado). Lo
+ * calcula el móvil con sus recibos; el contrato no puede comprobarlo, porque
+ * el recibo de la señal solo prueba esa compra.
  */
 export function averageTicketBand(saved: readonly ReceiptJSON[], publishing: ReceiptJSON): bigint {
   const receipts = saved.some(r => r.nonce === publishing.nonce) ? saved : [...saved, publishing];
   return averageBand(receipts.map(ticketTotal));
 }
 
-/** Lo que el cliente tiene para declarar: su edad (null si no la ha escrito) y el tramo de su ticket medio. */
-export type Declared = { age: number | null; avgBand: bigint };
+/** El ticket medio de los recibos guardados en el dispositivo y su tramo; sin recibos, null. */
+export type AverageTicket = { cents: bigint; band: bigint };
+
+export function averageTicket(saved: readonly ReceiptJSON[]): AverageTicket | null {
+  const cents = averageTotal(saved.map(ticketTotal));
+  return cents === null ? null : { cents, band: amountBand(cents) };
+}
+
+/** Lo que el cliente aporta aparte del recibo: su edad declarada (null si no la ha escrito) y el tramo de su ticket medio. */
+export type OwnData = { age: number | null; avgBand: bigint };
 
 /** Los argumentos de submitPurchase según los interruptores marcados. Sin edad, la edad no se comparte. */
-export function shareArgs(fields: Iterable<ShareField>, declared: Declared): SignalArgs {
+export function shareArgs(fields: Iterable<ShareField>, own: OwnData): SignalArgs {
   const on = new Set(fields);
   return {
     shareAmount: on.has('amount'),
     shareDate: on.has('date'),
-    ageBand: on.has('age') && declared.age !== null ? ageBand(declared.age) : NOT_SHARED,
-    avgBand: on.has('avgTicket') ? declared.avgBand : NOT_SHARED,
+    ageBand: on.has('age') && own.age !== null ? ageBand(own.age) : NOT_SHARED,
+    avgBand: on.has('avgTicket') ? own.avgBand : NOT_SHARED,
   };
 }
 

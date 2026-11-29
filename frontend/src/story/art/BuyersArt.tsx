@@ -1,16 +1,17 @@
 import { Bar, Canvas, Node } from './kit.tsx';
 import { CheckBadge } from './parts.tsx';
 
-// Ancho de cada franja: arriba lo probado con el recibo, abajo lo declarado.
+// Ancho de cada franja: arriba lo probado con el recibo, abajo lo que no se demuestra.
 const PROVEN = [150, 212, 118, 84];
-const DECLARED = [176, 104, 138];
+const UNPROVEN = [176, 104, 138];
 const LEFT = 68;
 
 /**
  * Quién compra (tour, "buyers"): el reparto por franjas en dos grupos. Arriba,
  * lo que se prueba con el recibo sellado (importe, día), barras macizas con
- * su marca de verificado; abajo, lo que el cliente declara (edad, ticket
- * medio), solo el contorno y sin marca. En ninguno aparece quién es nadie.
+ * su marca de verificado; abajo, lo que no se demuestra (la edad, que declara
+ * el cliente, y el ticket medio, que calcula su móvil), solo el contorno y
+ * sin marca. En ninguno aparece quién es nadie.
  */
 export default function BuyersArt() {
   return (
@@ -29,7 +30,7 @@ export default function BuyersArt() {
         })}
         <line x1={20} x2={300} y1={130} y2={130} stroke="var(--art-line)" strokeOpacity={0.35} />
         <Bar x={20} y={146} w={64} />
-        {DECLARED.map((w, i) => {
+        {UNPROVEN.map((w, i) => {
           const y = 166 + i * 20;
           return (
             <g key={i}>

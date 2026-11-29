@@ -25,17 +25,21 @@ import { createClient } from 'graphql-ws';
 import WebSocket from 'ws';
 import { ContractState, type ContractAddress } from '@midnight-ntwrk/compact-runtime';
 import { ledger } from '../../contract/managed/aegis/contract/index.js';
-import { ledgerCounts, unitsByDayEntries, type AegisState, type LedgerCounts } from './contract.js';
+import { getStorePublicKey, ledgerCounts, unitsByDayEntries, type AegisState, type LedgerCounts, type StoreId } from './contract.js';
+import { isRetiredOffer } from './retiredOffers.js';
+import { toHex } from '../../contract/receipt.js';
 import { legacyContract, type NetworkConfig } from './config.js';
 import {
   BAND_COUNTERS, COUNTER_FIELDS, DAY_MS, HOUR_MS, RANGE_DAYS,
-  buildHistory, campaignPublishedAt, compactSnapshots, laterThan, datedDelta, dayMapOf, deltaCounts, fromCounts, mergeTables, ownDayTables, parseSnapshots,
-  periodDays, purchaseDates, purchaseDayStart, recentChanges, seededAfter, serializeSnapshots, toCounts, ZERO_COUNTERS,
+  buildHistory, campaignPublishedAt, compactSnapshots, couponMarks, laterThan, datedDelta, dayMapOf, deltaCounts, fromCounts, mergeTables, ownDayTables, parseSnapshots,
+  periodDays, previousAsOf, purchaseDates, purchaseDayStart, recentChanges, seededAfter, serializeSnapshots, toCounts, ZERO_COUNTERS,
   type Change, type Counts, type DatedUnits, type DayTable, type History, type HistorySource, type Published, type PurchaseDates, type Snapshot, type TimeRange,
 } from './series.js';
 import { MIN_SIGNALS, crossTable, mergeRecords, parseRecordsFile, serializeRecords, signalRecordOf, type CrossQuery, type CrossTable, type SignalRecord } from './crosses.js';
 import { addLedgerCounts, isSeedChange, recordContribution, mergeRecent, mergeSnapshots, overLegacy, type LegacyData } from './legacy.js';
 import { legacyData, legacyLoaded, startLegacy } from './legacyChain.js';
+import { marketDays, marketNow, marketPeriod, signalDays, withChain, type ChainCoupons, type Market, type MarketDays, type RealOffer, type SignalDays } from './legacyMarket.js';
+import type { CampaignJSON } from '../../contract/offer.js';
 
 export { COUNTER_FIELDS };
 export type { PurchaseDates, TimeRange };
@@ -182,6 +186,118 @@ export function overLegacyBase(contractAddress: string, state: AegisState): Aegi
   return overLegacy(base.totals, state, seeded);
 }
 
+// --- El mercado generado (ver legacyMarket.ts) ---
+//
+// Solo con base: tiendas, ofertas, solicitudes y canjes colgados de sus
+// señales. Lo sirven /history (bloque `market`) y /campaigns (el extra de
+// solicitudes de cada oferta real), del mismo cálculo.
+
+/** Una oferta como la sirve /campaigns: la del contrato y, si el historial la sabe, cuándo se publicó. */
+export type CampaignWithDate = CampaignJSON & { publishedAt?: number };
+
+/** Clave pública (hex) de una tienda de demo; vacía si este servidor no tiene su clave. */
+function demoStoreKey(id: StoreId): string {
+  try {
+    return toHex(getStorePublicKey(id));
+  } catch {
+    return '';
+  }
+}
+
+/** Las ofertas reales que cuenta el mercado: las que enseña el catálogo (sin las de muestra de antes, ver retiredOffers.ts). */
+const toReal = (campaigns: readonly CampaignWithDate[]): RealOffer[] => campaigns
+  .filter((c) => !isRetiredOffer(c, demoStoreKey))
+  .map((c) => ({ id: c.id, store: c.store, condition: c.condition, discount: c.discount, expiry: c.expiry, publishedAt: c.publishedAt ?? null }));
+
+// Las señales de la base por día se montan una vez por base; el mercado de
+// ahora, una vez por minuto (y cuando cambian las ofertas reales). Con el
+// minuto hacia abajo: entre dos peticiones nunca sale menos.
+const MARKET_STEP_MS = 60_000;
+const baseSignals = new WeakMap<LegacyData, SignalDays>();
+let marketCache: { base: LegacyData; offers: string; until: number; days: MarketDays } | null = null;
+
+function signalDaysOf(base: LegacyData): SignalDays {
+  let days = baseSignals.get(base);
+  if (!days) baseSignals.set(base, days = signalDays(base.records));
+  return days;
+}
+
+/** El mercado hasta ahora (sin lo real sin fecha) con esas ofertas reales. */
+function marketNowFor(base: LegacyData, campaigns: readonly CampaignWithDate[], now: number): MarketDays {
+  const real = toReal(campaigns);
+  const offers = JSON.stringify(real);
+  const until = Math.floor(now / MARKET_STEP_MS) * MARKET_STEP_MS;
+  if (marketCache?.base !== base || marketCache.offers !== offers || marketCache.until !== until) {
+    marketCache = { base, offers, until, days: marketDays(signalDaysOf(base), real, until) };
+  }
+  return marketCache.days;
+}
+
+/**
+ * Las ofertas de /campaigns con su extra de solicitudes generadas sumado a
+ * las de la cadena (`applicationsOnChain`, las de la cadena solas). Sin base,
+ * como vienen.
+ */
+export function campaignsWithMarket<T extends CampaignWithDate>(contractAddress: string, campaigns: readonly T[]): (T & { applicationsOnChain?: number })[] {
+  const base = legacyFor(contractAddress);
+  if (!base || base === 'loading') return [...campaigns];
+  const { extra } = marketNowFor(base, campaigns, Date.now());
+  return campaigns.map((c) => ({ ...c, applications: c.applications + (extra.get(c.id) ?? 0), applicationsOnChain: c.applications }));
+}
+
+// Las marcas de cupones de las instantáneas propias, rehechas solo cuando cambia la lista.
+let couponMarksCache: { own: Snapshot[]; length: number; marks: ChainCoupons[] } | null = null;
+
+/**
+ * Cuándo se emitieron y canjearon los cupones de la cadena (ver
+ * couponMarks). Si el estado actual cuenta más de los que saben las
+ * instantáneas (un historial guardado por una versión anterior que no ha
+ * recibido ninguna transacción desde entonces), lo que falta va a la hora de
+ * la última instantánea: el estado actual es el que dejó esa transacción.
+ */
+function chainCoupons(counts: LedgerCounts | null, now: number): ChainCoupons[] {
+  if (couponMarksCache?.own !== snapshots || couponMarksCache.length !== snapshots.length) {
+    couponMarksCache = { own: snapshots, length: snapshots.length, marks: couponMarks(snapshots) };
+  }
+  const marks = couponMarksCache.marks;
+  if (!counts) return marks;
+  const known = marks.reduce((s, m) => [s[0]! + m.issued, s[1]! + m.redeemed], [0, 0]);
+  const issued = Number(counts.couponsIssued) - known[0]!;
+  const redeemed = Number(counts.couponsRedeemed) - known[1]!;
+  if (issued <= 0 && redeemed <= 0) return marks;
+  return [...marks, { t: snapshots.at(-1)?.timestamp ?? now, issued: Math.max(0, issued), redeemed: Math.max(0, redeemed) }];
+}
+
+/**
+ * El bloque `market` de /history: el periodo (los mismos días que las
+ * cifras, ver periodDays) con lo real de la cadena encima, cada cupón en su
+ * día, y el anterior con lo que se sabía hace un periodo (ver previousAsOf).
+ */
+function servedMarket(base: LegacyData, history: History, campaigns: readonly CampaignWithDate[], counts: LedgerCounts | null, now: number): Market {
+  const { firstDay, lastDay, previousFirstDay } = periodDays(history.since, history.range, now);
+  const stores = Number(counts?.stores ?? 0);
+  const coupons = chainCoupons(counts, now);
+  const days = withChain(marketNowFor(base, campaigns, now), { stores, coupons });
+  const count = lastDay - firstDay + 1;
+  const asOf = previousAsOf(now, count);
+  const before = () => withChain(marketDays(signalDaysOf(base), toReal(campaigns), asOf), { stores, coupons: coupons.filter((c) => c.t < asOf) });
+  return {
+    current: marketPeriod(days, firstDay, lastDay, history.signals.current),
+    previous: previousFirstDay !== null && history.signals.previous
+      ? marketPeriod(before(), previousFirstDay, firstDay - 1, history.signals.previous)
+      : null,
+    ...marketNow(days),
+  };
+}
+
+/**
+ * Si /history sirve el mercado generado para este contrato (solo con base,
+ * ver legacyFor): si no, no hace falta leer las ofertas para él.
+ */
+export function servesMarket(contractAddress: string): boolean {
+  return legacyFor(contractAddress) !== null;
+}
+
 const SUBSCRIPTION = `
   subscription ($address: HexEncoded!, $offset: BlockOffset) {
     contractActions(address: $address, offset: $offset) {
@@ -210,7 +326,14 @@ let lastUsedReceipts: bigint | null = null;
  * Lo que se lee de un estado: contadores, la marca del catálogo, los recibos
  * usados y, si se pidió, las entradas de unitsByDay (null si no se pudieron leer).
  */
-type LedgerRead = { counters: AegisState; catalog: string; usedReceipts: bigint; days?: [bigint, bigint][] | null };
+type LedgerRead = {
+  counters: AegisState;
+  catalog: string;
+  usedReceipts: bigint;
+  /** Cupones emitidos y canjeados (ver Snapshot.coupons). */
+  coupons: [number, number];
+  days?: [bigint, bigint][] | null;
+};
 
 /**
  * `wantDays`: si, a la vista de los contadores, hace falta leer también
@@ -229,7 +352,9 @@ function readLedger(stateHex: string, wantDays?: (counters: AegisState) => boole
     const catalog = [
       l.campaignCount, l.coupons.size(), l.redeemedCoupons.size(), l.reviewed.size(), l.registeredStores.firstFree(),
     ].join(':');
-    const read: LedgerRead = { counters: counters as AegisState, catalog, usedReceipts: l.usedReceipts.size() };
+    const read: LedgerRead = {
+      counters: counters as AegisState, catalog, usedReceipts: l.usedReceipts.size(), coupons: [Number(l.coupons.size()), Number(l.redeemedCoupons.size())],
+    };
     if (wantDays?.(read.counters)) {
       try {
         read.days = unitsByDayEntries(data);
@@ -723,6 +848,7 @@ export function trackContractHistory(
         seeded: seededAfter(snapshots.at(-1), counters),
         exact: !dropped,
         receipts: read.usedReceipts,
+        coupons: read.coupons,
       };
       if (dated?.length) snapshot.dated = dated;
       snapshots.push(snapshot);
@@ -934,7 +1060,8 @@ export async function readPeriodStates(
   range: TimeRange,
   waitMs: number,
 ): Promise<PeriodStates | null> {
-  const history = await readHistory(indexer, contractAddress, range, waitMs);
+  // Sin ofertas: el agente no usa el mercado, y así no se calcula ni pisa su caché.
+  const history = await readHistory(indexer, contractAddress, range, waitMs, null);
   if (!history) return null;
   const { totals, demo } = history;
   return {
@@ -951,7 +1078,12 @@ export async function readPeriodStates(
  * Los recuentos van aquí y no en /state porque el directo (/events)
  * sustituye el estado del navegador con solo los contadores.
  */
-export type HistoryResponse = History & { dates: PurchaseDates | null; ledger: LedgerCounts | null };
+export type HistoryResponse = History & {
+  dates: PurchaseDates | null;
+  ledger: LedgerCounts | null;
+  /** El mercado generado con lo real encima (ver legacyMarket.ts); null sin base (en local o con LEGACY_HISTORY=off). */
+  market: Market | null;
+};
 
 /**
  * Serie del periodo para las gráficas (ver buildHistory) y las unidades por
@@ -963,6 +1095,8 @@ export async function readHistory(
   contractAddress: ContractAddress,
   range: TimeRange,
   waitMs: number,
+  /** Las ofertas reales, para el mercado generado; null: sin mercado (market: null). */
+  campaigns: readonly CampaignWithDate[] | null = [],
 ): Promise<HistoryResponse | null> {
   if (!await waitForHistory(indexer, contractAddress, waitMs)) return null;
   await ensureLastState(indexer.indexer, contractAddress);
@@ -972,10 +1106,12 @@ export async function readHistory(
   const base = legacy === 'loading' ? null : legacy;
   // Con base, lo suyo por día de compra y sus señales y recibos sellados se suman a lo propio.
   const source = servedSource(base);
+  const history = buildHistory(source, range, now);
   return {
-    ...buildHistory(source, range, now),
+    ...history,
     dates: purchaseDates(source, range, now),
     ledger: base && counts ? addLedgerCounts(counts, base) : counts,
+    market: base && campaigns ? servedMarket(base, history, campaigns, counts, now) : null,
   };
 }
 

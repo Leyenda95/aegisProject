@@ -8,7 +8,7 @@
 //
 // Además, cada día desde BACKFILL_FIRST_DAY hasta ahora se completa con
 // señales generadas hasta un volumen creíble (ver dayTarget): un mercado
-// joven que crece y se va asentando, con semana y algo de ruido, y con el pico real de
+// ya hecho que crece despacio, con semana y algo de ruido, y con el pico real de
 // octubre suavizado con los días de al lado. Las leídas no se tocan. Los
 // días siguen llegando solos: lo generado de cada día ya está decidido y se
 // sirve a medida que pasa su hora (ver generatedSignals).
@@ -129,7 +129,7 @@ export type LegacySignal = {
 const SEED = 'aegis-legacy-1';
 
 /** Huella de 32 bits de un texto (FNV-1a). */
-function hash32(text: string): number {
+export function hash32(text: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
@@ -139,7 +139,7 @@ function hash32(text: string): number {
 }
 
 /** Generador de números entre 0 y 1 a partir de una semilla (mulberry32). */
-function rng(seed: number): () => number {
+export function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -151,7 +151,7 @@ function rng(seed: number): () => number {
 }
 
 /** Posición elegida con esos pesos, para un número `u` entre 0 y 1. */
-function pick(weights: readonly number[], u: number): number {
+export function pick(weights: readonly number[], u: number): number {
   const total = weights.reduce((a, b) => a + b, 0);
   let left = u * total;
   for (let i = 0; i < weights.length; i++) {
@@ -509,6 +509,9 @@ export function subcategoryFactor(sub: number, day: number): number {
   return calendarFactor(sub, day) * sectorRandom(PROFILES[sub]!.sector, day);
 }
 
+/** Cuántas compras hace el mercado de cada subcategoría (en el orden de SUBCATEGORY_FIELDS), en proporción. */
+export const SUBCATEGORY_WEIGHTS: readonly number[] = PROFILES.map((p) => p.weight);
+
 const TOTAL_WEIGHT = PROFILES.reduce((a, p) => a + p.weight, 0);
 
 /**
@@ -616,17 +619,19 @@ export function denseStartDay(signals: readonly LegacySignal[], min = DENSE_DAY_
 }
 
 /** Peso de cada hora del día (hora fija UTC+1) al publicar una señal generada. */
-const HOUR_WEIGHTS = [1, 0.5, 0.3, 0.2, 0.2, 0.4, 1, 2, 3.5, 5, 6, 6.5, 7, 7.5, 6, 5, 5.5, 6.5, 7.5, 8, 7, 5, 3, 2];
+export const HOUR_WEIGHTS = [1, 0.5, 0.3, 0.2, 0.2, 0.4, 1, 2, 3.5, 5, 6, 6.5, 7, 7.5, 6, 5, 5.5, 6.5, 7.5, 8, 7, 5, 3, 2];
 /**
- * Señales al día de un día medio de octubre (antes de ajustar por dayFactor): un mercado joven que
- * crece en forma de S. Empieza en poco más de `floor` (unas 50 el primer día,
- * BACKFILL_FIRST_DAY), crece cada vez más deprisa hasta `middle` días después
- * (a medio camino entre `floor` y `top`, a primeros de septiembre) y luego cada vez más
- * despacio, también en los días que aún no han llegado; `width` marca lo que
- * tarda en cambiar de ritmo. A finales de noviembre va por unas 270 (cada
- * día se aparta de eso por su semana, su mes, sus eventos y su ruido).
+ * Señales al día de un día medio de octubre (antes de ajustar por dayFactor): un mercado ya
+ * hecho que crece despacio, en una S suave. Empieza en unas 190 el primer día
+ * (BACKFILL_FIRST_DAY; `floor` es a donde tendería hacia atrás), crece algo
+ * más deprisa hasta `middle` días después (a medio camino entre `floor` y
+ * `top`, a primeros de septiembre) y luego cada vez más despacio, también en
+ * los días que aún no han llegado; `width` marca lo que tarda en cambiar de
+ * ritmo (grande: sin escalón). A finales de noviembre va por unas 270, y tres
+ * meses suman en torno a un 20 % más que los tres anteriores (cada día se
+ * aparta de eso por su semana, su mes, sus eventos y su ruido).
  */
-const DAILY_VOLUME = { floor: 40, top: 290, middle: 100, width: 32 } as const;
+const DAILY_VOLUME = { floor: 170, top: 300, middle: 100, width: 60 } as const;
 /** Ondulación de unas tres semanas sobre el volumen, y ruido de cada día (pequeño: lo que se mueve un día debe ser su semana, no ruido). */
 const VOLUME_WAVE = { amplitude: 0.06, days: 23 } as const;
 const VOLUME_NOISE = 0.04;
@@ -649,14 +654,18 @@ const LINES_WEIGHTS = [0.6, 0.3, 0.1];
 const QTY_WEIGHTS = [0.93, 0.035, 0.035];
 
 /** Categoría (posición en CATEGORY_RANGES) de una subcategoría. */
-const categoryOf = (sub: number) => CATEGORY_RANGES.findIndex(([, lo, hi]) => sub >= lo && sub <= hi);
+export const categoryOf = (sub: number) => CATEGORY_RANGES.findIndex(([, lo, hi]) => sub >= lo && sub <= hi);
+
+/** La curva en S del volumen (ver DAILY_VOLUME), sin la ondulación: solo sube. */
+export function volumeCurve(day: number): number {
+  const { floor, top, middle, width } = DAILY_VOLUME;
+  const k = Math.max(0, day - BACKFILL_FIRST_DAY);
+  return floor + (top - floor) / (1 + Math.exp(-(k - middle) / width));
+}
 
 /** Señales de un día antes de ajustar por dayFactor (semana, calendario y lo que sale distinto), ruido y pico. */
 export function baseVolume(day: number): number {
-  const { floor, top, middle, width } = DAILY_VOLUME;
-  const k = Math.max(0, day - BACKFILL_FIRST_DAY);
-  const curve = floor + (top - floor) / (1 + Math.exp(-(k - middle) / width));
-  return curve * (1 + VOLUME_WAVE.amplitude * Math.sin((2 * Math.PI * (day - WAVE_ORIGIN_DAY)) / VOLUME_WAVE.days));
+  return volumeCurve(day) * (1 + VOLUME_WAVE.amplitude * Math.sin((2 * Math.PI * (day - WAVE_ORIGIN_DAY)) / VOLUME_WAVE.days));
 }
 
 /** Señales leídas de la cadena por día de compra. */

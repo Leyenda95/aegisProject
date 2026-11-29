@@ -12,6 +12,8 @@ import { averageStars, describeReward, storeName } from '../../offers.ts';
 import { sectorRows } from '../../sectors.ts';
 import { useTourStep } from '../../story/tourFocus.ts';
 import { Change, Info, Source } from './parts.tsx';
+import { activityFigures } from '../../activityFigures.ts';
+import { withGenerated } from '../../rewards.ts';
 import type { LabData } from './useLabData.ts';
 import styles from './Lab.module.css';
 
@@ -37,11 +39,19 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
   const shops = storeRows(campaigns, stores);
 
   // De la compra al cupón: señales publicadas, solicitudes (cada una emite
-  // un cupón) y cupones canjeados, cada paso con su proporción sobre el anterior.
+  // un cupón) y cupones canjeados, cada paso con su proporción sobre el
+  // anterior. Con el mercado generado, las del periodo: las mismas cifras que
+  // Actividad (activityFigures); sin él, las del estado actual.
   const ledger = data?.ledger ?? null;
+  const market = data?.market ?? null;
+  const figures = data && market ? activityFigures(data, campaigns, now, false) : null;
   const applications = campaigns.reduce((s, c) => s + c.applications, 0);
   const percent = new Intl.NumberFormat(t.locale, { style: 'percent', maximumFractionDigits: 0 });
-  const steps = ledger ? [
+  const steps = figures ? [
+    { label: t.lab.stats.signals, value: figures.signals.value, of: figures.sealed, info: 'signals' as const },
+    { label: t.lab.stats.applications, value: figures.applications.value, of: null, info: null },
+    { label: t.lab.stats.redeemed, value: figures.redeemed?.value ?? 0, of: figures.issued, info: null },
+  ] : ledger ? [
     { label: t.lab.stats.signals, value: Number(ledger.published), of: Number(ledger.sealed), info: 'signals' as const },
     { label: t.lab.stats.applications, value: applications, of: null, info: null },
     { label: t.lab.stats.redeemed, value: Number(ledger.couponsRedeemed), of: Number(ledger.couponsIssued), info: null },
@@ -49,7 +59,7 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
 
   return (
     <>
-      {ledger && (
+      {steps.length > 0 && (
         <section className={styles.card}>
           <div className={styles.cardHead}><h2 className={styles.cardTitle}>{t.lab.funnel}</h2></div>
           <div className={styles.steps} style={{ '--n': steps.length } as CSSProperties}>
@@ -61,7 +71,8 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
               </div>
             ))}
           </div>
-          <Source lang={lang} fields={['sealedReceipts', 'usedReceipts', 'applications', 'coupons', 'redeemedCoupons']} />
+          {/* Con el mercado generado las cifras ya no salen solo de esos campos del contrato: sin fuente. */}
+          {!market && <Source lang={lang} fields={['sealedReceipts', 'usedReceipts', 'applications', 'coupons', 'redeemedCoupons']} />}
         </section>
       )}
       <div className={cx(styles.grid, styles.grid2)}>
@@ -119,7 +130,7 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
               ))}
             </ul>
           )}
-          <Source lang={lang} fields={['campaigns', 'applications']} />
+          <Source lang={lang} fields={withGenerated(campaigns) ? ['campaigns'] : ['campaigns', 'applications']} />
         </section>
 
         <section className={cx(styles.card, styles.span2)}>

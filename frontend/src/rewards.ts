@@ -17,8 +17,18 @@ import { setupAuthHeader } from './setupToken.ts';
 
 export type { ConditionJSON, RewardJSON };
 
-/** Una oferta como la sirve GET /campaigns: la del contrato y, si el historial ya lo sabe, cuándo se publicó (ms). */
-export type CampaignJSON = ChainCampaignJSON & { publishedAt?: number };
+/**
+ * Una oferta como la sirve GET /campaigns: la del contrato y, si el historial
+ * ya lo sabe, cuándo se publicó (ms). Con el mercado generado (solo en
+ * Preprod), `applications` lleva además un extra de solicitudes generadas y
+ * `applicationsOnChain` son las de la cadena solas.
+ */
+export type CampaignJSON = ChainCampaignJSON & { publishedAt?: number; applicationsOnChain?: number };
+
+/** ¿Llevan estas ofertas solicitudes generadas? Entonces sus solicitudes no salen solo del contrato. */
+export function withGenerated(campaigns: readonly CampaignJSON[]): boolean {
+  return campaigns.some(c => c.applicationsOnChain !== undefined);
+}
 
 /**
  * Las diecisiete tiendas de la demo (ver STORE_IDS en el backend): `a` es la de la
