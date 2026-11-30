@@ -1,11 +1,12 @@
 import { useId, useState, type ReactNode } from 'react';
 import type { Lang } from '../api.ts';
 import { T } from '../i18n.ts';
-import { SHARE_FIELDS, SHARE_ORIGIN, setShareDefault, useShareDefaults, type ShareField } from '../sharePrefs.ts';
+import { SHARE_FIELDS, SHARE_ORIGIN, setShareDefault, useShareDefaults, type ShareField, type ShareOrigin } from '../sharePrefs.ts';
 import { clearVault } from '../vault.ts';
 import { clearCoupons } from '../coupons.ts';
 import { forgetCustomer } from '../customer.ts';
-import { MAX_AGE, MIN_AGE, forgetAge, parseAge, setAge } from '../account.ts';
+import { forgetAge } from '../account.ts';
+import AgeInput from './AgeInput.tsx';
 import { formatEUR } from '../catalog.ts';
 import type { AverageTicket } from '../signalShare.ts';
 import styles from './PrivacyPanel.module.css';
@@ -32,10 +33,8 @@ export default function PrivacyPanel({ lang, count, age, average, proofPicker }:
   const defaults = useShareDefaults();
   const [confirming, setConfirming] = useState(false);
   const [cleared, setCleared] = useState(false);
-  // Lo escrito en el campo de la edad: solo se guarda si es una edad válida
-  // (ver parseAge); si no, no hay edad que compartir.
+  // Lo escrito en el campo de la edad (ver AgeInput), aquí para vaciarlo al borrar los datos.
   const [ageText, setAgeText] = useState(() => (age === null ? '' : String(age)));
-  const ageInvalid = ageText.trim() !== '' && parseAge(ageText) === null;
   const ageId = useId();
   const labels: Record<ShareField, [string, string]> = {
     amount: [t.shareAmount, t.shareAmountHint],
@@ -43,12 +42,8 @@ export default function PrivacyPanel({ lang, count, age, average, proofPicker }:
     age: [t.shareAge, t.shareAgeHint],
     avgTicket: [t.shareAvgTicket, t.shareAvgTicketHint],
   };
-  const originMark = { proven: t.shareProven, computed: t.shareComputed, declared: t.shareDeclared };
-
-  function changeAge(text: string) {
-    setAgeText(text);
-    setAge(parseAge(text));
-  }
+  // Lo calculado en el móvil (el ticket medio) no lleva marca.
+  const originMark: Partial<Record<ShareOrigin, string>> = { proven: t.shareProven, declared: t.shareDeclared };
 
   function clearAll() {
     clearVault();
@@ -65,11 +60,7 @@ export default function PrivacyPanel({ lang, count, age, average, proofPicker }:
       <section className={styles.block}>
         <label className={styles.title} htmlFor={ageId}>{t.shareAge}</label>
         <p className={styles.hint}>{t.ageHint}</p>
-        <input
-          id={ageId} className={styles.ageInput} type="number" inputMode="numeric" min={MIN_AGE} max={MAX_AGE}
-          value={ageText} onChange={e => changeAge(e.target.value)} aria-invalid={ageInvalid}
-        />
-        {ageInvalid && <p className={styles.ageError}>{t.ageInvalid}</p>}
+        <AgeInput lang={lang} id={ageId} text={ageText} onText={setAgeText} />
       </section>
 
       <section className={styles.block}>
@@ -88,7 +79,7 @@ export default function PrivacyPanel({ lang, count, age, average, proofPicker }:
                       {formatEUR(Number(average.cents), lang)} · {t.amountBands[Number(average.band) - 1]}
                     </span>
                   )}
-                  <span className={styles.switchMark}>{originMark[SHARE_ORIGIN[field]]}</span>
+                  {originMark[SHARE_ORIGIN[field]] && <span className={styles.switchMark}>{originMark[SHARE_ORIGIN[field]]}</span>}
                   {field === 'age' && on && age === null && <span className={styles.switchHint}>{t.ageMissing}</span>}
                 </span>
                 <button

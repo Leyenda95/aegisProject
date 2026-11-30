@@ -69,7 +69,7 @@ export default function LiveFeed({ lang, category }: { lang: Lang; category: Cat
     .slice(0, FEED_LIMIT);
 
   return (
-    <section className={styles.card}>
+    <section className={cx(styles.card, styles.feedCard)}>
       <div className={styles.cardHead}>
         <h2 className={styles.cardTitle}>{t.marketRecent}</h2>
         {live && <span className={styles.live}>{t.signalsLive}</span>}

@@ -1167,6 +1167,24 @@
   white-space: nowrap;
 }
 
+/* Con la gráfica y las últimas señales lado a lado, la lista no marca la altura
+   de la fila: ocupa lo que mide la tarjeta de la gráfica y se desplaza por dentro,
+   para que las tarjetas de debajo no queden lejos de la gráfica. */
+@media (min-width: 1101px) {
+  .feedCard {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    contain: size;
+  }
+
+  .feedCard .feed {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
 @media (max-width: 1100px) {
   .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .gridMain { grid-template-columns: minmax(0, 1fr); }
