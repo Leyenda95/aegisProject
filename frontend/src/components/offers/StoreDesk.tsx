@@ -31,6 +31,8 @@ const DEFAULT_DISCOUNT = 15;
 // Plazos que ofrece el formulario para que caduque la oferta (días; 0 = no caduca).
 const EXPIRY_DAYS = [0, 7, 30, 90];
 const DAY_MS = 86_400_000;
+// Ofertas publicadas que se listan (las más recientes); el total va en la cifra de arriba.
+const LIST_LIMIT = 5;
 
 type Props = {
   lang: Lang;
@@ -277,7 +279,7 @@ export default function StoreDesk({ lang, catalog, history, onOpen, readOnly }: 
                   </tr>
                 </thead>
                 <tbody>
-                  {mine.map(c => (
+                  {mine.slice(0, LIST_LIMIT).map(c => (
                     <tr
                       key={c.id} className={`${styles.row} ${fresh === c.id ? styles.fresh : ''}`} tabIndex={0}
                       onClick={() => onOpen(c.id)}

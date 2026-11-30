@@ -164,7 +164,7 @@ export const storyEs: StoryCopy = {
       body: 'Lo que *Aegis* usa de Midnight, y dónde leer más.',
     },
     disclaimer: {
-      title: 'Antes de empezar',
+      title: 'Sobre esta demo',
       body: 'Esto es una **demo** sobre **Preprod**, la red de pruebas de Midnight. Las tiendas y los productos son inventados y las señales no tienen valor real. Lo que sí es real: cada paso es una **transacción de verdad**, con una prueba de conocimiento cero que cualquiera puede verificar.',
     },
     start: {

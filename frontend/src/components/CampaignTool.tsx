@@ -22,6 +22,8 @@ import { ConditionFields, DiscountField, RewardFields } from './offers/OfferComp
 
 const STORE_IDS: StoreId[] = ['b', 'a'];
 const DEFAULT_DISCOUNT = 15;
+// Ofertas publicadas que se listan: solo las más recientes, para no alargar la página.
+const LIST_LIMIT = 5;
 
 /**
  * Herramienta de tienda: publicar una oferta con condiciones, ver las
@@ -197,7 +199,7 @@ export default function CampaignTool({ lang, proposal }: {
         <p className={styles.intro}>{t.campaignNone}</p>
       ) : (
         <ul className={styles.list}>
-          {(campaigns.data ?? []).map(c => (
+          {[...(campaigns.data ?? [])].sort((a, b) => Number(b.id) - Number(a.id)).slice(0, LIST_LIMIT).map(c => (
             <li key={c.id} className={styles.item}>
               <span className={styles.itemHead}>
                 <strong>{storeName(c.store, storeList, lang)}</strong>
