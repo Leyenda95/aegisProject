@@ -1,5 +1,7 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { NETWORK_ID } from '../chainConfig.ts';
+import { SPONSOR_QUERY } from './ChainProvider.tsx';
 import {
   connectWallet, isDeliberateWalletRejection, isWalletDisconnected, listWallets, walletEvents,
   type ConnectedAPI, type WalletInfo,
@@ -85,21 +87,32 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }
 
   // Al cargar, se vuelve a conectar sola la última wallet, en cuanto la
-  // extensión aparece. Sin clic, la wallet solo puede contestar si ya tenía
-  // el sitio autorizado; si no, falla y todo sigue como sin conectar, sin
-  // avisos. Si la wallet rechaza la conexión, se olvida.
+  // extensión aparece, pero solo sin patrocinio: con él no hace falta, y
+  // la wallet puede abrir su ventana de conexión sin que nadie la haya
+  // pedido. Con patrocinio, la wallet solo se conecta desde su botón. Se
+  // espera a saber si hay patrocinio, y se decide una sola vez. Si la
+  // wallet rechaza la conexión, se olvida.
+  const sponsor = useQuery(SPONSOR_QUERY);
+  const sponsorKnown = sponsor.isSuccess;
+  const sponsored = sponsor.data === true;
+  const reconnectDecided = useRef(false);
   useEffect(() => {
+    if (!sponsorKnown || reconnectDecided.current) return;
     const rdns = loadSavedWallet();
-    if (!rdns) return;
+    if (!rdns || sponsored) { reconnectDecided.current = true; return; }
+    // Se da por decidido al intentarlo, no antes: si el efecto se repite
+    // mientras se espera a la extensión (StrictMode, o llega el patrocinio),
+    // vuelve a decidir.
     const started = Date.now();
     const timer = setInterval(() => {
       const info = listWallets().find(w => w.rdns === rdns);
       if (!info && Date.now() - started < INJECT_WAIT_MS) return;
       clearInterval(timer);
+      reconnectDecided.current = true;
       if (info) open(info).catch(e => { if (isDeliberateWalletRejection(e)) saveWallet(null); });
     }, 100);
     return () => clearInterval(timer);
-  }, []);
+  }, [sponsorKnown, sponsored]);
 
   // La wallet cortó la sesión a mitad de una acción (ver lace.ts): se da por
   // desconectada, para volver a conectarla desde la cabecera.

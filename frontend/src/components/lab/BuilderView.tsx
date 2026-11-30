@@ -17,7 +17,7 @@ import BarList, { visibleTotal, type BarRow } from './BarList.tsx';
 import CompareChart from './CompareChart.tsx';
 import HeatTable from './HeatTable.tsx';
 import { dimensionName, keyLabel } from './labels.ts';
-import { Change, Info, Source } from './parts.tsx';
+import { Change, Info } from './parts.tsx';
 import type { LabData } from './useLabData.ts';
 import styles from './Lab.module.css';
 
@@ -26,9 +26,6 @@ const DAY_MS = 86_400_000;
 const MONDAY_FIRST = [1, 2, 3, 4, 5, 6, 0];
 const BAND_FIELDS: Record<'amount' | 'weekday' | 'age' | 'avg', readonly (keyof AegisState)[]> = {
   amount: AMOUNT_FIELDS, weekday: WEEKDAY_FIELDS, age: AGE_FIELDS, avg: AVG_FIELDS,
-};
-const SOURCE_FIELDS: Record<Dimension, string> = {
-  cat: 'signals*', sub: 'signals*', amount: 'tickets*', weekday: 'buys*', age: 'age*', avg: 'avg*',
 };
 
 type Mode = 'breakdown' | 'time';
@@ -115,7 +112,6 @@ export default function BuilderView({ lang, lab, data: labData }: { lang: Lang; 
 
   // --- Resultado de «Desglosar» ---
   let body: ReactNode = null;
-  let fields: string[] = [SOURCE_FIELDS[a]];
   if (mode === 'breakdown' && data) {
     if (source === 'counters') {
       const rows = counterRows(data, a, lab.category, lang);
@@ -123,7 +119,6 @@ export default function BuilderView({ lang, lab, data: labData }: { lang: Lang; 
         ? <BarList rows={rows} locale={t.locale} compare={lab.compare} stale={stale} previousLabel={t.marketPreviousName[lab.range]} />
         : <ResultTable lang={lang} name={dimensionName(a, lang)} unitLabel={unitLabel} metric={metric} rows={rows} compare={lab.compare} previousLabel={t.marketPreviousName[lab.range]} />;
     } else if (source === 'unitsByDay') {
-      fields = ['unitsByDay'];
       const dates = data.dates ?? null;
       if (!dates || !dates.current.dailyBySub) {
         body = <p className={styles.empty}>{t.marketUnavailable}</p>;
@@ -153,7 +148,6 @@ export default function BuilderView({ lang, lab, data: labData }: { lang: Lang; 
         body = <Heat lang={lang} matrix={isProduct(a) ? matrix : transpose(matrix)} readAs={readAs} plain={view === 'table'} unitLabel={unitLabel} stale={stale} />;
       }
     } else {
-      fields = ['signals*', 'tickets*', 'buys*', 'age*', 'avg*'];
       const table = crosses.data;
       if (crosses.isError) body = <p className={styles.empty}>{t.marketUnavailable}</p>;
       else if (!table) body = <p className={styles.empty}>{t.marketLoading}</p>;
@@ -291,7 +285,6 @@ export default function BuilderView({ lang, lab, data: labData }: { lang: Lang; 
             </>
           )
         )}
-        <Source lang={lang} fields={mode === 'time' ? ['signals*'] : fields} />
       </section>
     </div>
   );

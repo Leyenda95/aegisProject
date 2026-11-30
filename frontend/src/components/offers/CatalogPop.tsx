@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import {
+  useCallback, useEffect, useLayoutEffect, useRef, useState,
+  type FocusEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent,
+} from 'react';
 import { createPortal } from 'react-dom';
 import type { CardPlace } from '../../offerShelves.ts';
+import { freeSpan, popLeft, readTrack, underArrow } from '../../shelfEdges.ts';
 import styles from './Catalog.module.css';
 
 // El panel que se despliega al pasar el ratón por una tarjeta del catálogo.
@@ -13,6 +17,9 @@ import styles from './Catalog.module.css';
 //   tarjeta; la imagen va en unidades del ancho (cqw) y escala entera.
 // - En los extremos de la ventana el panel se recoloca para no salirse, y la
 //   traslación inicial lo tiene en cuenta: crece desde donde está la tarjeta.
+// - Nunca tapa una flecha de su fila (shelfEdges.ts): se recoloca para no
+//   entrar en su zona, y la tarjeta que queda debajo de una flecha no se
+//   amplía con el ratón. Así siempre se puede llegar a la flecha.
 // - El fondo y la sombra (una capa propia) y el cuerpo (con un ligero
 //   desplazamiento) aparecen a la vez que el escalado, con la misma curva.
 // - La entrada empieza en cuanto el ratón entra en la tarjeta, sin esperas; la
@@ -23,6 +30,10 @@ import styles from './Catalog.module.css';
 //   recibiendo el ratón.
 // - Ningún panel se queda colgado: mientras hay uno abierto, si el ratón se
 //   mueve fuera de él y de su tarjeta, se cierra.
+// - Desplazar una fila con la rueda o el panel táctil no se pelea con los
+//   paneles: mientras la fila se mueve bajo un ratón quieto no se abre
+//   ninguno (taparía la fila y se tragaría el gesto), y el gesto en
+//   horizontal sobre un panel abierto lo quita de en medio.
 
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
 const ENTER_MS = 280;
@@ -33,6 +44,8 @@ const FOCUS_GRACE_MS = 200;
 // Lo que ocupa la barra de arriba: el panel no sube por encima.
 const TOP_LIMIT = 64;
 const EDGE = 16;
+// Cuánto más ancho que su tarjeta es el panel: lo justo para que se note.
+const SCALE = 1.25;
 
 const canHover = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
@@ -41,6 +54,9 @@ function inPop(node: EventTarget | null): boolean {
   const el = node instanceof Element ? node : node instanceof Node ? node.parentElement : null;
   return !!el?.closest('[data-catalog-pop]');
 }
+
+/** La pista de la fila en carrusel de una tarjeta; en rejilla o en la ficha, ninguna. */
+const trackOf = (anchor: HTMLElement) => anchor.closest<HTMLElement>('[data-shelf-track]');
 
 export type PopTarget = { offerId: string; place: CardPlace };
 type Entry = PopTarget & { key: number; anchor: HTMLElement; animate: boolean; closing: boolean };
@@ -72,6 +88,21 @@ export function useCatalogPop() {
   }, []);
   const removed = useCallback((key: number) => setEntries(list => list.filter(e => e.key !== key)), []);
 
+  // Cuando una fila se desplaza (la rueda, el panel táctil, sus flechas), el
+  // contenido cambia bajo un ratón quieto y el navegador avisa a la tarjeta
+  // que queda debajo como si el ratón acabara de entrar; lo mismo al cerrar
+  // un panel con Escape. Abrir ahí taparía la fila a medio gesto, o reabriría
+  // lo recién cerrado: desde entonces no se abre nada hasta que el ratón se
+  // mueve de verdad (ese aviso no trae pointermove).
+  const waitMove = useRef(false);
+  useEffect(() => {
+    const onRowScroll = (e: Event) => {
+      if (e.target instanceof Element && e.target.matches('[data-shelf-track]')) waitMove.current = true;
+    };
+    window.addEventListener('scroll', onRowScroll, { capture: true, passive: true });
+    return () => window.removeEventListener('scroll', onRowScroll, { capture: true });
+  }, []);
+
   // Con un panel abierto: Escape lo cierra; el scroll de la página, con su
   // salida (el panel va en coordenadas de la página y sigue en su sitio); el
   // de una fila o un cambio de tamaño, de golpe, porque la tarjeta se ha movido
@@ -80,7 +111,11 @@ export function useCatalogPop() {
   const any = entries.length > 0;
   useEffect(() => {
     if (!any) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      waitMove.current = true;
+      close();
+    };
     const onScroll = (e: Event) => {
       if (inPop(e.target)) return;
       const f = focused.current;
@@ -110,11 +145,25 @@ export function useCatalogPop() {
     };
   }, [any, close, open]);
 
+  /** Con el ratón en una tarjeta: abre su panel, salvo bajo una flecha. */
+  const hover = (anchor: HTMLElement, target: PopTarget) => {
+    if (current.current === anchor) return;
+    // Bajo una flecha de su fila no se amplía: el panel la taparía y no se
+    // podría llegar a ella (ver shelfEdges.ts). Pulsarla sigue abriendo su ficha.
+    const track = trackOf(anchor);
+    if (track && underArrow(anchor.getBoundingClientRect(), freeSpan(readTrack(track)))) return;
+    open(anchor, target, true);
+  };
+
   const cardHandlers = (target: PopTarget) => ({
     onPointerEnter: (e: ReactPointerEvent<HTMLElement>) => {
-      if (e.pointerType !== 'mouse' || !canHover()) return;
-      const anchor = e.currentTarget;
-      if (current.current !== anchor) open(anchor, target, true);
+      if (e.pointerType !== 'mouse' || !canHover() || waitMove.current) return;
+      hover(e.currentTarget, target);
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
+      if (!waitMove.current || e.pointerType !== 'mouse' || !canHover()) return;
+      waitMove.current = false;
+      hover(e.currentTarget, target);
     },
     onPointerLeave: (e: ReactPointerEvent<HTMLElement>) => {
       if (inPop(e.relatedTarget)) return;
@@ -138,19 +187,31 @@ export function useCatalogPop() {
     if (current.current === entry.anchor) close();
   };
 
-  return { entries, cardHandlers, close, removed, popLeave };
+  /**
+   * La rueda en horizontal (o el gesto del panel táctil) sobre el panel es
+   * para la fila de su tarjeta: el panel flota fuera de ella y se tragaría el
+   * gesto, así que se quita de en medio y lo que sigue ya desplaza la fila.
+   */
+  const popWheel = (entry: Entry) => (e: ReactWheelEvent<HTMLElement>) => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || !trackOf(entry.anchor)) return;
+    waitMove.current = true;
+    close(true);
+  };
+
+  return { entries, cardHandlers, close, removed, popLeave, popWheel };
 }
 
 type FrameProps = {
   entry: Entry;
   onRemoved: (key: number) => void;
   onMouseLeave: (e: MouseEvent<HTMLElement>) => void;
+  onWheel: (e: ReactWheelEvent<HTMLElement>) => void;
   face: ReactNode;
   children: ReactNode;
 };
 
 /** Un panel: la imagen ampliada arriba y el cuerpo debajo, con su entrada y su salida. */
-export function PopFrame({ entry, onRemoved, onMouseLeave, face, children }: FrameProps) {
+export function PopFrame({ entry, onRemoved, onMouseLeave, onWheel, face, children }: FrameProps) {
   const ref = useRef<HTMLDivElement>(null);
   const shade = useRef<HTMLSpanElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -163,9 +224,10 @@ export function PopFrame({ entry, onRemoved, onMouseLeave, face, children }: Fra
     if (!el) return;
     const r = anchor.getBoundingClientRect();
     const vw = document.documentElement.clientWidth;
-    const width = Math.min(r.width * (vw < 1000 ? 1.3 : 1.5), vw - 2 * EDGE);
+    const width = Math.min(r.width * SCALE, vw - 2 * EDGE);
     const scale = width / r.width;
-    const left = Math.max(EDGE, Math.min(r.left + r.width / 2 - width / 2, vw - EDGE - width));
+    const track = trackOf(anchor);
+    const left = popLeft(r, width, { left: EDGE, right: vw - EDGE }, track && freeSpan(readTrack(track)));
     const top = Math.max(TOP_LIMIT, r.top - (r.height * scale - r.height) / 2);
     el.style.width = `${width}px`;
     el.style.left = `${left + window.scrollX}px`;
@@ -208,7 +270,7 @@ export function PopFrame({ entry, onRemoved, onMouseLeave, face, children }: Fra
   }, [entry.closing, entry.animate, entry.key, onRemoved]);
 
   return createPortal(
-    <div ref={ref} className={styles.pop} data-catalog-pop="" onMouseLeave={onMouseLeave}>
+    <div ref={ref} className={styles.pop} data-catalog-pop="" onMouseLeave={onMouseLeave} onWheel={onWheel}>
       <span ref={shade} className={styles.popShade} aria-hidden="true" />
       {face}
       <div ref={body} className={styles.popBody}>{children}</div>

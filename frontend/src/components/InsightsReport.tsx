@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { getInsights, CATEGORY_LABELS, type Insights, type Lang, type TimeRange } from '../api.ts';
+import { getInsights, SUBCATEGORY_LABELS, type Insights, type Lang, type TimeRange } from '../api.ts';
 import { backendErrorText } from '../backendError.ts';
 import { T } from '../i18n.ts';
 import { cx } from '../cx.ts';
 import { useHistory } from '../hooks/useHistory.ts';
 import { offerDraftFromProposal, type OfferDraft } from '../offers.ts';
-import { periodFigures } from '../periodFigures.ts';
+import { trendChip } from '../periodFigures.ts';
 import { useTourFocus } from '../story/tourFocus.ts';
 import Delta from './Delta.tsx';
 import styles from './InsightsReport.module.css';
@@ -33,8 +33,8 @@ function saveProfile(value: string): void {
 
 /**
  * Informe de mercado para la tienda: el agente de IA lee el agregado del
- * periodo y propone recomendaciones para su perfil. Encima, las cifras del
- * mismo periodo frente al anterior, las mismas que enseña el mercado.
+ * periodo y propone recomendaciones para su perfil. Las píldoras de tendencias
+ * llevan la variación frente al periodo anterior, como el mercado.
  */
 export default function InsightsReport({ lang, onUseOffer, heading, tour = true }: {
   lang: Lang; onUseOffer?: (draft: OfferDraft) => void; heading?: string;
@@ -57,8 +57,7 @@ export default function InsightsReport({ lang, onUseOffer, heading, tour = true 
   });
   const pending = request.isPending;
   const history = useHistory(report?.range ?? range);
-  const figures = history.data && report && history.data.range === report.range ? periodFigures(history.data) : null;
-  const number = new Intl.NumberFormat(t.locale);
+  const periodData = history.data && report && history.data.range === report.range ? history.data : null;
 
   function chooseProfile(value: string) {
     setProfile(value);
@@ -138,29 +137,24 @@ export default function InsightsReport({ lang, onUseOffer, heading, tour = true 
         </div>
       ) : report ? (
         <div className={cx(styles.report, pending && styles.stale)}>
-          {figures && (
-            <div className={styles.figures}>
-              <p className={styles.figureMain}>
-                <b>{number.format(figures.total)}</b> {t.marketPeriodLabel[report.range]}
-                {figures.change !== null && <> · <Delta change={figures.change} locale={t.locale} /> {t.marketVsPrevious[report.range]}</>}
-              </p>
-              <ul className={styles.categoryFigures}>
-                {figures.categories.map(c => (
-                  <li key={c.category} className={styles.categoryFigure}>
-                    {CATEGORY_LABELS[lang][c.category]}
-                    <b>{number.format(c.count)}</b>
-                    {c.change !== null && <Delta change={c.change} locale={t.locale} />}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
           {(report.insights.trending ?? []).length > 0 && (
             <div className={styles.trending}>
               <div className={styles.sectionLabel}>{t.insightsTrending} · {t.insightsRangeNames[report.range].toUpperCase()}</div>
               <div className={styles.trendChips}>
-                {report.insights.trending.map((item, i) => <span key={i} className={styles.trendChip}>{item}</span>)}
+                {report.insights.trending.map((item, i) => {
+                  // Cada píldora con la variación de su subcategoría, como las cifras del mercado.
+                  const chip = trendChip(item, periodData, SUBCATEGORY_LABELS[lang]);
+                  return (
+                    <span key={i} className={styles.trendChip}>
+                      {chip ? (
+                        <>
+                          <span>{chip.name}: {chip.count}</span>
+                          {chip.change !== null && <Delta change={chip.change} locale={t.locale} />}
+                        </>
+                      ) : item}
+                    </span>
+                  );
+                })}
               </div>
             </div>
           )}

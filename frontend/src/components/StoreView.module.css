@@ -265,6 +265,47 @@
   background: var(--accent-fill);
 }
 
+/* Sellando: el botón no se apaga como uno deshabilitado, gira (el spinner,
+   en el color del texto: el de acento no se vería sobre el fondo de acento). */
+.checkout[aria-busy="true"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  opacity: 1;
+  cursor: progress;
+}
+
+.checkout[aria-busy="true"] :global(.aegis-spinner) {
+  border-color: color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+}
+
+/* Sellando: un brillo recorre la cesta de lado a lado, encima de todo, sin
+   tapar los clics (no hay nada que pulsar mientras tanto). */
+.basket[data-sealing]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--accent) 14%, transparent) 50%, transparent 70%);
+  background-size: 250% 100%;
+  animation: basketShimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes basketShimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -20% 0; }
+}
+
+/* Con menos movimiento pedido, el brillo pasa más despacio y el spinner gira
+   más lento, pero los dos siguen ahí: es lo único que dice que está en marcha. */
+@media (prefers-reduced-motion: reduce) {
+  .basket[data-sealing]::after { animation-duration: 4s; }
+  .checkout[aria-busy="true"] :global(.aegis-spinner) { animation-duration: 2s; }
+}
+
 /* Ticket ya sellado, con su QR. */
 .sold {
   display: flex;

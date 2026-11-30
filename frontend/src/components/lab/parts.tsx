@@ -3,8 +3,6 @@
 // no sale del móvil, el pie con la fuente y la minigráfica de una fila.
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Lang } from '../../api.ts';
-import { useChain } from '../../app/ChainProvider.tsx';
-import { NETWORK_ID } from '../../chainConfig.ts';
 import { cx } from '../../cx.ts';
 import { T } from '../../i18n.ts';
 import Delta from '../Delta.tsx';
@@ -77,36 +75,9 @@ export function LockIcon() {
   );
 }
 
-/** Una dirección larga, abreviada por los dos extremos: 7d1981…4f0b. */
-export function shortHex(hex: string): string {
-  return hex.length > 12 ? `${hex.slice(0, 6)}…${hex.slice(-4)}` : hex;
-}
-
-/** La banda de la cadena: en directo, la red, el contrato y el último bloque. La comparten el laboratorio y el catálogo de ofertas. */
-export function ChainBand({ lang }: { lang: Lang }) {
-  const t = T[lang];
-  const { contractAddress, live, recent } = useChain();
-  const block = recent[0]?.height;
-  return (
-    <div className={styles.chain}>
-      {live && <span className={styles.live}>{t.signalsLive}</span>}
-      <span className={styles.mono}>{NETWORK_ID}</span>
-      {contractAddress && <span className={styles.mono} title={contractAddress}>{shortHex(contractAddress)}</span>}
-      {block !== undefined && <span className={styles.mono}>#{new Intl.NumberFormat(t.locale).format(block)}</span>}
-    </div>
-  );
-}
-
-/** El pie de una tarjeta: «Fuente:» y los contadores de los que sale, en monoespaciada. */
-export function Source({ lang, fields, children }: { lang: Lang; fields: readonly string[]; children?: ReactNode }) {
-  const t = T[lang];
-  return (
-    <div className={styles.src}>
-      <span>{t.lab.source}:</span>
-      {fields.map(f => <code key={f}>{f}</code>)}
-      {children}
-    </div>
-  );
+/** El pie de una tarjeta: una nota breve sobre lo que enseña. */
+export function Note({ children }: { children: ReactNode }) {
+  return <div className={styles.src}>{children}</div>;
 }
 
 /** Minigráfica de una fila (valores por tramo de tiempo), con un punto en el último. */

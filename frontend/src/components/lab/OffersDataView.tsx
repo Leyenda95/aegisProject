@@ -11,9 +11,8 @@ import { Link } from 'react-router';
 import { averageStars, describeReward, storeName } from '../../offers.ts';
 import { sectorRows } from '../../sectors.ts';
 import { useTourStep } from '../../story/tourFocus.ts';
-import { Change, Info, Source } from './parts.tsx';
+import { Change, Info } from './parts.tsx';
 import { activityFigures } from '../../activityFigures.ts';
-import { withGenerated } from '../../rewards.ts';
 import type { LabData } from './useLabData.ts';
 import styles from './Lab.module.css';
 
@@ -72,7 +71,6 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
             ))}
           </div>
           {/* Con el mercado generado las cifras ya no salen solo de esos campos del contrato: sin fuente. */}
-          {!market && <Source lang={lang} fields={['sealedReceipts', 'usedReceipts', 'applications', 'coupons', 'redeemedCoupons']} />}
         </section>
       )}
       <div className={cx(styles.grid, styles.grid2)}>
@@ -111,7 +109,6 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
               </table>
             </div>
           )}
-          <Source lang={lang} fields={['signals*', 'campaigns']} />
         </section>
 
         <section className={styles.card}>
@@ -130,7 +127,6 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
               ))}
             </ul>
           )}
-          <Source lang={lang} fields={withGenerated(campaigns) ? ['campaigns'] : ['campaigns', 'applications']} />
         </section>
 
         <section className={cx(styles.card, styles.span2)}>
@@ -165,7 +161,6 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
               </tbody>
             </table>
           </div>
-          <Source lang={lang} fields={['storeReviews', 'storeStars']} />
         </section>
       </div>
     </>

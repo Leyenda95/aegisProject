@@ -16,10 +16,10 @@ import {
   averageStars, conditionClauses, describeReward, EMPTY_OFFER_FORM, EMPTY_REWARD_FORM, rewardFromForm, conditionFromForm,
   storeName, subcategoryName, type OfferForm, type RewardForm,
 } from '../../offers.ts';
-import { createCampaign, parseCouponCode, redeemCoupon, withGenerated, type StoreId } from '../../rewards.ts';
+import { createCampaign, parseCouponCode, redeemCoupon, type StoreId } from '../../rewards.ts';
 import { useReportFlow } from '../../routes/demoFlow.ts';
 import { sectorRows } from '../../sectors.ts';
-import { Change, Source } from '../lab/parts.tsx';
+import { Change, Note } from '../lab/parts.tsx';
 import lab from '../lab/Lab.module.css';
 import { OfferFace } from './OfferCard.tsx';
 import { ConditionFields, DiscountField, RewardFields } from './OfferComposer.tsx';
@@ -226,7 +226,7 @@ export default function StoreDesk({ lang, catalog, history, onOpen, readOnly }: 
             )}
             {error?.where === 'publish' && <p className={styles.error}>{error.message}</p>}
           </div>
-          <Source lang={lang} fields={['createCampaign']}><span>{h.foot.create}</span></Source>
+          <Note><span>{h.foot.create}</span></Note>
         </section>
 
         <div className={styles.side}>
@@ -259,7 +259,6 @@ export default function StoreDesk({ lang, catalog, history, onOpen, readOnly }: 
                 <Change change={audience.change} locale={t.locale} />
               </div>
               <p className={styles.audNote}>{h.audienceNote}</p>
-              <Source lang={lang} fields={[audience.source]} />
             </section>
           )}
         </div>
@@ -294,7 +293,6 @@ export default function StoreDesk({ lang, catalog, history, onOpen, readOnly }: 
               </table>
             </div>
           )}
-          <Source lang={lang} fields={withGenerated(catalog.campaigns) ? ['campaigns'] : ['campaigns', 'applications']} />
         </section>
 
         <section className={lab.card}>
@@ -322,7 +320,7 @@ export default function StoreDesk({ lang, catalog, history, onOpen, readOnly }: 
           )}
           {redeemedNote && <p className={styles.ok}>✓ {t.redeemDone}</p>}
           {error?.where === 'redeem' && <p className={styles.error}>{error.message}</p>}
-          <Source lang={lang} fields={['redeemCoupon']}><span>{h.foot.redeem}</span></Source>
+          <Note><span>{h.foot.redeem}</span></Note>
         </section>
       </div>
     </>

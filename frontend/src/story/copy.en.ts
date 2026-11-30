@@ -34,7 +34,7 @@ export const storyEn: StoryCopy = {
     },
     problem: {
       title: 'Your purchases have an owner, and it is not you',
-      body: 'Every purchase, every loyalty card, every click: data brokers and big platforms build **profiles about you** and sell them to the highest bidder. Small shops, which cannot afford them, **compete blind**.',
+      body: 'Every purchase, every loyalty card, every click: data brokers and big platforms build **profiles about you** and sell them to the highest bidder. Stores that cannot afford them **compete blind**.',
     },
     idea: {
       title: 'One purchase, one anonymous signal',
@@ -103,7 +103,7 @@ export const storyEn: StoryCopy = {
   recap: {
     experienced: {
       title: 'What you just did',
-      body: 'You turned a purchase into market data and into a credential, without giving away your data. That is how small shops compete with the big ones, and you keep ownership of your information:',
+      body: 'You turned a purchase into market data and into a credential, without giving away your data. That is how any store competes with the big ones, and you keep ownership of your information:',
       steps: [
         'You walked through both pillars: the public market database and the offers catalog',
         'The store sealed your receipt without saying which one it is, and you took it to your phone',
@@ -204,11 +204,11 @@ export const storyEn: StoryCopy = {
     },
     buyers: {
       title: 'Who buys, without knowing who',
-      body: 'Customers decide what to share from each purchase: how much they spend, which day they buy, their age. Always in **bands**, never the exact figure. The details of each purchase (colour, size...) never leave the phone, but they let the customer prove they meet an offer. The amount and the day are **proven** with the receipt; age is **declared** by the customer and the average ticket is **worked out by their phone** from their receipts.\n\nIn the **lab** anyone can cross this data, and cells with very few purchases are hidden so that nobody gets singled out.',
+      body: 'Customers decide what to share from each purchase: how much they spend, which day they buy, their age. Always in **bands**, never the exact figure. The details of each purchase (colour, size...) never leave the phone, but they let the customer prove they meet an offer.\n\nIn the **lab** anyone can cross this data: which ages buy the most shoes, which days people spend the most, which price band each product moves in. It is the market research that only a big chain could pay for before, now within reach of any store.\n\nCells with very few purchases are hidden so that nobody gets singled out.',
     },
     board: {
-      title: 'A public offers catalog',
-      body: 'And the other pillar: the offers from every store in the neighbourhood, for anyone to see. To claim one you don\'t have to hand over your data: your phone **proves** you meet its conditions.\n\nThat is how a small shop reaches customers who are not its own, without buying lists from anyone.',
+      title: 'Offers more powerful than ever',
+      body: 'The second pillar of *Aegis*: **highly targeted** offers. Imagine getting a discount at one store for having bought at another. With *Aegis*, a store reaches **its competitors\' customers**, chosen by what they bought, without knowing who they are. Until now, only whoever held your data could do that.\n\nThe customer applies: they prove they meet the offer\'s requirements with the receipts on their phone, without saying which ones, where they are from, or who they are. In return they get a single-use **coupon**. The store wins a new customer and nobody has handed over a single piece of private data.',
     },
     wallet: {
       title: 'Connect your wallet (optional)',
@@ -216,12 +216,12 @@ export const storyEn: StoryCopy = {
     },
     addToCart: {
       title: 'Add something to the basket',
-      body: 'It all starts as usual: someone buys something. Every product carries a **category** and a **subcategory**, for example Fashion › Shoes.\n\nThat is the minimum that will reach the market, and it is enough to know what sells. The rest is not lost: size, colour and amount stay in your receipt, and later they will let you **prove** you meet an offer, without showing them.',
+      body: 'It all starts with a simple gesture: a purchase. Every product has a **category** and a **subcategory** that identify it, for example Fashion › Shoes.\n\nThat is the minimum the chain will see, and it is enough to analyse the market. The rest of the information is not lost: size, colour and amount stay in your receipt, and later they will let you **prove** you meet an offer, without showing them.',
       todo: 'Add a product to the basket',
     },
     charge: {
       title: 'The store seals the receipt',
-      body: 'At checkout, the store does not put the receipt on-chain. It publishes a **commitment**: a sealed envelope that proves the receipt exists without showing what is inside.\n\nAnd with a **ZK proof** it shows it is in the **store registry** without saying which store it is. That way nobody can make up purchases and fake the market.',
+      body: 'At checkout, the store does not put the receipt on-chain. It publishes a **commitment**: a sealed envelope that proves the receipt exists without showing what is inside.\n\nWith a **ZK proof** it shows it is in the **store registry** without saying which store it is. That way nobody can make up purchases and fake the market.',
       todo: 'Press "Charge & generate QR"',
     },
     ticket: {
@@ -231,12 +231,12 @@ export const storyEn: StoryCopy = {
     },
     share: {
       title: 'Your data, your decision',
-      body: 'Today, others decide what is known about your purchases. Here **you** decide: this is **selective disclosure**. The subcategory and the units always go. The amount band, the purchase day, your age and your average ticket, only if you tick them.\n\nWhat reaches Midnight is not your receipt but a **ZK proof** that a registered store sealed it and nobody has used it. From then on the purchase is also your **credential** for offers.',
+      body: 'Today, others decide what is known about your purchases. Here **you** decide: this is **selective disclosure**. The subcategory and the units always go. The amount band, the purchase day, your age and your average ticket, only if you tick them.\n\nYour receipt never reaches Midnight, only a **proof** that a registered store sealed it and nobody has used it. From then on the purchase is also your **credential** for offers.',
       todo: 'Publish the signal',
     },
     offer: {
       title: 'From the report to the offer',
-      body: 'Step into the shoes of **Elm Bazaar**, a local shop. Its **AI agent** reads the public figures, tells it what is rising and what is falling, and suggests an offer.\n\nElm Bazaar chooses who it is looking for: for example, anyone who bought that same thing **at another store**. It won\'t receive a list. Customers will prove they qualify.',
+      body: 'Step into the shoes of **Elm Bazaar**, an ordinary store. Its **AI agent** reads the public figures, tells it what is rising and what is falling, and suggests an offer.\n\nElm Bazaar chooses who it is looking for: for example, anyone who bought that same thing **at another store**. It won\'t receive a list. Customers will prove they qualify.',
       todo: 'Press "Publish offer"',
     },
     apply: {

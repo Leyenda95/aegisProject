@@ -348,12 +348,16 @@ export default function StoreView({ lang, onGoToUser, onNewSale }: Props) {
               )}
               {receiptFull && <p className={styles.receiptFull}>{t.posReceiptFull}</p>}
               {posError && <p className={styles.posError}>{posError}</p>}
+              {/* Mientras se sella (la prueba y luego la confirmación en la red), el
+                  botón gira desde el primer momento y la cesta lleva un brillo
+                  que la recorre (ver .basket[data-sealing] en StoreView.module.css). */}
               <button
                 className={styles.checkout}
                 onClick={handleCheckout}
                 disabled={cartLines.length === 0 || posSelling || !!confirmingMsg}
+                aria-busy={posSelling || undefined}
               >
-                {posSelling ? t.posSealing : t.posCheckout}
+                {posSelling ? <><span className="aegis-spinner" aria-hidden="true" />{t.posSealing}</> : t.posCheckout}
               </button>
             </div>
           </div>

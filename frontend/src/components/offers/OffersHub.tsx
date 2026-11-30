@@ -8,7 +8,7 @@ import { labFromParams } from '../../lab.ts';
 import type { DemoIntent } from '../../marketPillars.ts';
 import { HUB_SECTIONS as SECTIONS, hubFromParams, withHub, type HubState } from '../../offersHub.ts';
 import { useTourFocus } from '../../story/tourFocus.ts';
-import { ChainBand, LockIcon } from '../lab/parts.tsx';
+import { LockIcon } from '../lab/parts.tsx';
 import lab from '../lab/Lab.module.css';
 import { useApplyOffer } from '../../hooks/useApplyOffer.ts';
 import { useProofPreference } from '../../hooks/useProofPreference.ts';
@@ -62,7 +62,6 @@ export default function OffersHub({ lang, catalog, onLeave }: Props) {
           <p className={lab.lead}>{t.marketIntro}</p>
         </div>
         <div className={styles.bands}>
-          <ChainBand lang={lang} />
           <div className={lab.chain}>
             <span className={styles.priv}><LockIcon /> {t.phonePrivate}</span>
             <span>{t.offersHub.devicePurchases} <b className={styles.bandValue}>{catalog.entries.length}</b></span>

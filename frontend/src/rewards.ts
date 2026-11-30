@@ -25,11 +25,6 @@ export type { ConditionJSON, RewardJSON };
  */
 export type CampaignJSON = ChainCampaignJSON & { publishedAt?: number; applicationsOnChain?: number };
 
-/** ¿Llevan estas ofertas solicitudes generadas? Entonces sus solicitudes no salen solo del contrato. */
-export function withGenerated(campaigns: readonly CampaignJSON[]): boolean {
-  return campaigns.some(c => c.applicationsOnChain !== undefined);
-}
-
 /**
  * Las diecisiete tiendas de la demo (ver STORE_IDS en el backend): `a` es la de la
  * caja; las demás publican ofertas para llegar a clientes nuevos.

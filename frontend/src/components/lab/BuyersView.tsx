@@ -9,7 +9,7 @@ import { calendarMax, calendarSeries, datesForCategory, weekdayUnits } from '../
 import { counterChange } from '../../sectors.ts';
 import BarList, { type BarRow } from './BarList.tsx';
 import CalendarHeat from './CalendarHeat.tsx';
-import { Change, Source } from './parts.tsx';
+import { Change } from './parts.tsx';
 import type { LabData } from './useLabData.ts';
 import styles from './Lab.module.css';
 
@@ -26,8 +26,8 @@ export function bandRows(data: History, fields: readonly (keyof AegisState)[], l
   });
 }
 
-function Block({ lang, title, fields, wide = false, children }: {
-  lang: Lang; title: string; fields: string[]; wide?: boolean; children: ReactNode;
+function Block({ title, wide = false, children }: {
+  title: string; wide?: boolean; children: ReactNode;
 }) {
   return (
     <section className={cx(styles.card, wide && styles.span2)}>
@@ -35,7 +35,6 @@ function Block({ lang, title, fields, wide = false, children }: {
         <h3 className={styles.cardTitle}>{title}</h3>
       </div>
       {children}
-      <Source lang={lang} fields={fields} />
     </section>
   );
 }
@@ -86,10 +85,10 @@ export default function BuyersView({ lang, lab, data: labData }: { lang: Lang; l
   return (
     <div className={cx(styles.grid, styles.grid2)}>
       <Sharing lang={lang} range={lab.range} category={categoryField} />
-      <Block lang={lang} title={t.marketSpend} fields={['tickets*']}>
+      <Block title={t.marketSpend}>
         {bandOf('amount', AMOUNT_FIELDS, t.amountBands)}
       </Block>
-      <Block lang={lang} title={t.marketWhen} fields={byWeekday ? ['unitsByDay'] : ['buys*', 'unitsByDay']} wide>
+      <Block title={t.marketWhen} wide>
         {/* Como en la maqueta: los días de la semana a la izquierda y el calendario a la derecha. */}
         <div className={styles.whenSplit}>
           <div>
@@ -113,10 +112,10 @@ export default function BuyersView({ lang, lab, data: labData }: { lang: Lang; l
           )}
         </div>
       </Block>
-      <Block lang={lang} title={t.marketAge} fields={['age*']}>
+      <Block title={t.marketAge}>
         {bandOf('age', AGE_FIELDS, t.ageBands)}
       </Block>
-      <Block lang={lang} title={t.marketAvgTicket} fields={['avg*']}>
+      <Block title={t.marketAvgTicket}>
         {bandOf('avg', AVG_FIELDS, t.amountBands)}
       </Block>
     </div>
@@ -207,7 +206,6 @@ function Sharing({ lang, range, category }: { lang: Lang; range: TimeRange; cate
           </div>
         ))}
       </div>
-      <Source lang={lang} fields={['usedReceipts', 'tickets*', 'buys*', 'age*', 'avg*']} />
     </section>
   );
 }

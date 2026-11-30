@@ -6,6 +6,17 @@ import { readChainState } from '../chainState.ts';
 import { connectLive } from '../liveEvents.ts';
 import { checkStoreRegistered, getLocalContractAddress, getSponsorAvailable } from '../lace.ts';
 
+/**
+ * Si Aegis patrocina las comisiones. Puede ir y venir (el bot se reinicia o
+ * tarda en tener la wallet lista), así que se vuelve a comprobar cada minuto.
+ * WalletProvider la lee también, para saber cuándo ya se sabe la respuesta.
+ */
+export const SPONSOR_QUERY = {
+  queryKey: ['sponsor'],
+  queryFn: getSponsorAvailable,
+  refetchInterval: 60_000,
+};
+
 // Cuántas de las últimas transacciones con cambios se guardan (la lista del mercado).
 const RECENT_LIMIT = 20;
 
@@ -92,13 +103,7 @@ export function ChainProvider({ children }: { children: ReactNode }) {
     }).catch(() => {});
   }, []);
 
-  // El patrocinio puede ir y venir (el bot se reinicia o tarda en tener la
-  // wallet lista), así que se vuelve a comprobar cada minuto.
-  const sponsor = useQuery({
-    queryKey: ['sponsor'],
-    queryFn: getSponsorAvailable,
-    refetchInterval: 60_000,
-  });
+  const sponsor = useQuery(SPONSOR_QUERY);
 
   const aggregate = useQuery({
     queryKey: ['state', contractAddress],

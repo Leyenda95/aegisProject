@@ -14,7 +14,7 @@ import { useTourStep } from '../../story/tourFocus.ts';
 import { useNavigate } from 'react-router';
 import LiveFeed from './LiveFeed.tsx';
 import Movers from './Movers.tsx';
-import { Change, Info, MiniSpark, Source } from './parts.tsx';
+import { Change, Info, MiniSpark } from './parts.tsx';
 import { activityFigures, type Figure } from '../../activityFigures.ts';
 import { DeltaCount } from '../Delta.tsx';
 import type { LabData } from './useLabData.ts';
@@ -205,7 +205,6 @@ export default function PulseView({ lang, lab, data: labData }: { lang: Lang; la
           ) : (
             <p className={styles.empty}>{labData.history.isError ? t.marketUnavailable : t.marketLoading}</p>
           )}
-          <Source lang={lang} fields={lab.category ? [field] : ['totalSignals']} />
         </section>
         <LiveFeed lang={lang} category={lab.category} />
       </div>

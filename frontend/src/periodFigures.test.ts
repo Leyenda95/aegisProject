@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AMOUNT_FIELDS, type DatePeriod, type History, type PurchaseDates } from './api.ts';
-import { bucketDays, calendarMax, calendarSeries, chartStep, dateFigures, datesForCategory, mondayIndex, perBucket, quantileLevels, sharedFigures, weekdayUnits } from './periodFigures.ts';
+import { AMOUNT_FIELDS, SUBCATEGORY_LABELS, type DatePeriod, type History, type PurchaseDates } from './api.ts';
+import { trendChip, bucketDays, calendarMax, calendarSeries, chartStep, dateFigures, datesForCategory, mondayIndex, perBucket, quantileLevels, sharedFigures, weekdayUnits } from './periodFigures.ts';
 
 const DAY = 86_400_000;
 
@@ -214,5 +214,22 @@ describe('calendarSeries', () => {
     const gap = calendarSeries(dates(period(1, [1]), period(3, [2])), dates(period(0, [5]), period(5, [5])));
     expect(gap.values.slice(0, 4)).toEqual([5, 1, null, 2]);
     expect(calendarMax({ first: 0, values: [null, 3, 1] })).toBe(3);
+  });
+});
+
+describe('píldoras de tendencias del informe', () => {
+  const data = history({ totals: { current: { signalsTops: '245' }, previous: { signalsTops: '196' } } });
+
+  it('pone a cada subcategoría su variación frente al periodo anterior', () => {
+    expect(trendChip('Camisetas: 245', data, SUBCATEGORY_LABELS.es)).toEqual({ name: 'Camisetas', count: '245', change: 0.25 });
+  });
+
+  it('sin variación si el nombre no es de una subcategoría o no hay datos del periodo', () => {
+    expect(trendChip('Zapatos raros: 3', data, SUBCATEGORY_LABELS.es)?.change).toBeNull();
+    expect(trendChip('Camisetas: 245', null, SUBCATEGORY_LABELS.es)?.change).toBeNull();
+  });
+
+  it('lo que no tiene la forma «Nombre: N» se deja tal cual', () => {
+    expect(trendChip('Camisetas al alza', data, SUBCATEGORY_LABELS.es)).toBeNull();
   });
 });

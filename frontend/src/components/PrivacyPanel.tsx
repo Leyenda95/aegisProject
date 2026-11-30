@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import type { Lang } from '../api.ts';
 import { T } from '../i18n.ts';
-import { SHARE_FIELDS, SHARE_ORIGIN, setShareDefault, useShareDefaults, type ShareField, type ShareOrigin } from '../sharePrefs.ts';
+import { SHARE_FIELDS, setShareDefault, useShareDefaults, type ShareField } from '../sharePrefs.ts';
 import { clearVault } from '../vault.ts';
 import { clearCoupons } from '../coupons.ts';
 import { forgetCustomer } from '../customer.ts';
@@ -36,14 +36,13 @@ export default function PrivacyPanel({ lang, count, age, average, proofPicker }:
   // Lo escrito en el campo de la edad (ver AgeInput), aquí para vaciarlo al borrar los datos.
   const [ageText, setAgeText] = useState(() => (age === null ? '' : String(age)));
   const ageId = useId();
-  const labels: Record<ShareField, [string, string]> = {
+  // Cada interruptor con su nombre y, si la lleva, su ayuda debajo.
+  const labels: Record<ShareField, [string, string?]> = {
     amount: [t.shareAmount, t.shareAmountHint],
-    date: [t.shareDate, t.shareDateHint],
-    age: [t.shareAge, t.shareAgeHint],
+    date: [t.shareDate],
+    age: [t.shareAge],
     avgTicket: [t.shareAvgTicket, t.shareAvgTicketHint],
   };
-  // Lo calculado en el móvil (el ticket medio) no lleva marca.
-  const originMark: Partial<Record<ShareOrigin, string>> = { proven: t.shareProven, declared: t.shareDeclared };
 
   function clearAll() {
     clearVault();
@@ -73,13 +72,12 @@ export default function PrivacyPanel({ lang, count, age, average, proofPicker }:
               <li key={field} className={styles.switchRow}>
                 <span className={styles.switchText} id={`share-default-${field}`}>
                   {labels[field][0]}
-                  <span className={styles.switchHint}>{labels[field][1]}</span>
+                  {labels[field][1] && <span className={styles.switchHint}>{labels[field][1]}</span>}
                   {field === 'avgTicket' && average && (
                     <span className={styles.switchValue}>
                       {formatEUR(Number(average.cents), lang)} · {t.amountBands[Number(average.band) - 1]}
                     </span>
                   )}
-                  {originMark[SHARE_ORIGIN[field]] && <span className={styles.switchMark}>{originMark[SHARE_ORIGIN[field]]}</span>}
                   {field === 'age' && on && age === null && <span className={styles.switchHint}>{t.ageMissing}</span>}
                 </span>
                 <button

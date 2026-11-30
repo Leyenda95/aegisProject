@@ -15,9 +15,11 @@
   --round-line: var(--accent-line);
 }
 
+/* El ancho de las tarjetas. Con ratón y el catálogo a todo su ancho lo fija
+   la fila (ver .shelf), para que entre sus flechas quepan cuatro enteras. */
 .catalog {
-  --card-w: 296px;
-  --rank-size: 168px;
+  --card-w: 284px;
+  --rank-size: 160px;
   display: flex;
   flex-direction: column;
   gap: 28px;
@@ -225,6 +227,12 @@
 }
 
 .shelf {
+  /* Lo que ocupa cada flecha dentro de la pista, desde su borde. Ahí no se
+     amplía ninguna tarjeta ni entra ningún panel (ver shelfEdges.ts), y la
+     primera tarjeta queda 4 px después. Sin ratón no hay flechas: 0. */
+  --arrow-zone: 0px;
+  /* De la fila al borde de fuera de cada flecha. */
+  --arrow-inset: 4px;
   position: relative;
   min-width: 0;
 }
@@ -270,7 +278,7 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
-  scroll-padding-inline: 4px;
+  scroll-padding-inline: calc(4px + var(--arrow-zone));
   scrollbar-width: none;
 }
 
@@ -293,16 +301,54 @@
   box-shadow: var(--shadow-xs);
 }
 
-.arrowPrev { left: 4px; }
-.arrowNext { right: 4px; }
+.arrowPrev { left: var(--arrow-inset); }
+.arrowNext { right: var(--arrow-inset); }
 .arrow:hover { border-color: var(--accent-line); }
 .arrow svg { width: 20px; height: 20px; }
 
+/* Con ratón. Por defecto las flechas van dentro de la pista, encima de lo
+   que asoma por cada borde: 40 px con 8 a cada lado. */
 @media (hover: hover) and (pointer: fine) {
+  .shelf { --arrow-zone: 56px; }
   .shelf:hover .arrow { display: grid; }
+
+  /* Sin ajuste al desplazar: las flechas ya dejan la fila en su sitio. Con
+     ajuste, el navegador sigue a la tarjeta en la que estaba ajustada la fila
+     y, cuando las tarjetas cambian de orden (al terminar de comparar las
+     compras del dispositivo), la fila aparece desplazada, incluso hasta el
+     final. El scroll-padding se queda: lo usan las flechas y el foco. */
+  .track { scroll-snap-type: none; }
+
+  /* Con el catálogo a todo su ancho la pista mide 1200 px y queda margen a
+     los lados de la página: las flechas salen a ese margen (16 px fuera de la
+     pista y 24 dentro) y las tarjetas se ajustan para que entre las dos
+     flechas quepan justo cuatro enteras (y tres del top 10, con su número
+     algo menor): 2 x (zona + 4) + 4 tarjetas + 3 huecos de 12 = 1200. Así,
+     al mover la fila de tarjeta en tarjeta, ninguna entera queda debajo de
+     una flecha y todas se amplían. */
+  @container hub (min-width: 1190px) {
+    .shelf {
+      --arrow-zone: 24px;
+      --arrow-inset: -20px;
+      --card-w: 277px;
+      --rank-size: 130px;
+    }
+  }
 }
 
-/* Top 10: número grande en un gris neutro, detrás de la tarjeta */
+/* Y si además la ventana es ancha (el margen de la página pasa de 30 px), las
+   flechas salen 8 px más y las tarjetas recuperan ese sitio. */
+@media (hover: hover) and (pointer: fine) and (min-width: 1280px) {
+  @container hub (min-width: 1190px) {
+    .shelf {
+      --arrow-zone: 16px;
+      --arrow-inset: -28px;
+      --card-w: 281px;
+    }
+  }
+}
+
+/* Top 10: número grande en un gris neutro, entero, con la tarjeta a su lado */
 .rank {
   display: flex;
   flex: 0 0 auto;
@@ -312,7 +358,9 @@
 
 .rankN {
   padding-left: 0.04em;
-  margin-right: -0.14em;
+  /* Deshace el letter-spacing negativo tras la última cifra (solo junta el 1
+     y el 0 del 10): la tarjeta empieza donde acaba el número, como mucho lo roza. */
+  margin-right: 0.1em;
   font-size: var(--rank-size);
   font-weight: 800;
   line-height: 0.74;

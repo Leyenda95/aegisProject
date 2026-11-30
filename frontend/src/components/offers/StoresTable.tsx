@@ -4,7 +4,7 @@ import { storeRows } from '../../demand.ts';
 import type { Catalog } from '../../hooks/useCatalog.ts';
 import { T } from '../../i18n.ts';
 import { averageStars, storeName } from '../../offers.ts';
-import { Source } from '../lab/parts.tsx';
+import { Note } from '../lab/parts.tsx';
 import lab from '../lab/Lab.module.css';
 import { StoreMark } from './OfferBadges.tsx';
 import styles from './Offers.module.css';
@@ -79,9 +79,9 @@ export default function StoresTable({ lang, catalog, onFilterStore }: { lang: La
           </tbody>
         </table>
       </div>
-      <Source lang={lang} fields={['registeredStores', 'storeReviews', 'storeStars']}>
+      <Note>
         <span>{h.storesNote}</span>
-      </Source>
+      </Note>
     </section>
   );
 }

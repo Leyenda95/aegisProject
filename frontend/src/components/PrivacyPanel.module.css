@@ -135,16 +135,8 @@
   display: block;
 }
 
-/* Si lo demuestra el recibo o solo lo declara el cliente. */
 .switchValue {
   font-size: var(--text-xs);
   font-weight: 600;
   color: var(--ink);
-}
-
-.switchMark {
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
-  font-weight: 400;
-  color: var(--ink-faint);
 }

@@ -5,7 +5,7 @@ import type { LabState } from '../../lab.ts';
 import { sectorRows } from '../../sectors.ts';
 import MarketMap from './MarketMap.tsx';
 import SectorTable from './SectorTable.tsx';
-import { Source } from './parts.tsx';
+
 import type { LabData } from './useLabData.ts';
 import styles from './Lab.module.css';
 
@@ -34,7 +34,6 @@ export default function SectorsView({ lang, lab, data: labData, onPick, sparks }
           <h2 className={styles.cardTitle}>{t.lab.marketMap}</h2>
         </div>
         <MarketMap lang={lang} rows={shown} category={lab.category} range={lab.range} compare={lab.compare} onPick={onPick} stale={stale} />
-        <Source lang={lang} fields={['signals*']} />
       </section>
       <section className={styles.card}>
         <div className={styles.cardHead}><h2 className={styles.cardTitle}>{t.lab.tabs.sectors}</h2></div>
@@ -42,7 +41,6 @@ export default function SectorsView({ lang, lab, data: labData, onPick, sparks }
           lang={lang} rows={shown} category={lab.category} stale={stale} sparks={sparks}
           offers={campaignsLoaded ? sub => offers[sub] ?? 0 : undefined}
         />
-        <Source lang={lang} fields={['signals*', 'campaigns']} />
       </section>
     </>
   );

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Lang } from '../../api.ts';
 import { T } from '../../i18n.ts';
+import { readTrack, stepTarget, trackEnds } from '../../shelfEdges.ts';
 import styles from './Catalog.module.css';
 
 type Props = {
@@ -23,8 +24,12 @@ const Chevron = ({ d }: { d: string }) => (
 /**
  * Una fila del catálogo: el título (con «Ver más» si hay más de tres) y las
  * tarjetas en un carrusel que se desliza con el dedo o el ratón. En
- * escritorio, al pasar por la fila, flechas a los lados para pasar de
- * página; la de cada extremo no sale al llegar a él. Elegida sola, en rejilla.
+ * escritorio, al pasar por la fila, flechas a los lados que la mueven una
+ * tarjeta cada vez; la de cada extremo no sale al llegar a él. Con el
+ * catálogo a todo su ancho las flechas van en el margen, medio fuera de la
+ * fila, y entre ellas caben cuatro tarjetas enteras; si no, encima de lo que
+ * asoma por cada borde. Ningún panel ampliado las tapa (ver shelfEdges.ts,
+ * CatalogPop y Catalog.module.css). Elegida sola, en rejilla.
  */
 export default function OfferShelf({ lang, title, sub, onMore, grid, children }: Props) {
   const t = T[lang];
@@ -34,22 +39,41 @@ export default function OfferShelf({ lang, title, sub, onMore, grid, children }:
   const measure = useCallback(() => {
     const el = track.current;
     if (!el) return;
-    // 1px de margen: el desplazamiento puede quedarse en un decimal del final.
-    setEnds({ start: el.scrollLeft <= 1, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 });
+    const next = trackEnds(readTrack(el));
+    setEnds(prev => (prev.start === next.start && prev.end === next.end ? prev : next));
   }, []);
 
+  // Se vuelve a medir al desplazarla (onScroll), si cambia de tamaño la pista
+  // o alguna pieza (el número del top 10 crece al cargar la fuente) y si
+  // entran o salen tarjetas: «Para ti» pierde la oferta a la que se acaba de
+  // aplicar, y eso no cambia la caja de la pista.
   useEffect(() => {
     const el = track.current;
     if (!el) return;
+    const sizes = new ResizeObserver(measure);
+    const watch = () => {
+      sizes.disconnect();
+      sizes.observe(el);
+      for (const child of el.children) sizes.observe(child);
+    };
+    const content = new MutationObserver(() => {
+      watch();
+      measure();
+    });
+    content.observe(el, { childList: true });
+    watch();
     measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      sizes.disconnect();
+      content.disconnect();
+    };
   }, [measure, grid]);
 
-  const page = (direction: 1 | -1) => {
+  // Cada flecha mueve la fila una tarjeta, sin pasarse de los extremos (ver stepTarget).
+  const step = (direction: 1 | -1) => {
     const el = track.current;
-    if (el) el.scrollBy({ left: direction * el.clientWidth * 0.85, behavior: 'smooth' });
+    if (!el) return;
+    el.scrollTo({ left: stepTarget(direction, readTrack(el)), behavior: 'smooth' });
   };
 
   return (
@@ -67,13 +91,13 @@ export default function OfferShelf({ lang, title, sub, onMore, grid, children }:
       {grid ? <div className={styles.gridCards}>{children}</div> : (
         <>
           {!ends.start && (
-            <button type="button" className={`${styles.arrow} ${styles.arrowPrev}`} aria-label={t.story.ui.previous} onClick={() => page(-1)}>
+            <button type="button" className={`${styles.arrow} ${styles.arrowPrev}`} aria-label={t.story.ui.previous} onClick={() => step(-1)}>
               <Chevron d="M15 5l-7 7 7 7" />
             </button>
           )}
-          <div ref={track} className={styles.track} onScroll={measure}>{children}</div>
+          <div ref={track} className={styles.track} onScroll={measure} data-shelf-track>{children}</div>
           {!ends.end && (
-            <button type="button" className={`${styles.arrow} ${styles.arrowNext}`} aria-label={t.story.ui.next} onClick={() => page(1)}>
+            <button type="button" className={`${styles.arrow} ${styles.arrowNext}`} aria-label={t.story.ui.next} onClick={() => step(1)}>
               <Chevron d="M9 5l7 7-7 7" />
             </button>
           )}

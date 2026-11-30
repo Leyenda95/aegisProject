@@ -134,6 +134,25 @@ function subField(sub: string): keyof AegisState {
   return ('signals' + sub[0].toUpperCase() + sub.slice(1)) as keyof AegisState;
 }
 
+/** Una píldora de tendencias del informe: nombre, cifra y variación frente al periodo anterior. */
+export type TrendChip = { name: string; count: string; change: number | null };
+
+/**
+ * Lee una entrada de tendencias del agente («Camisetas: 245») y le pone la
+ * variación de su subcategoría con la misma regla que el resto de cifras
+ * (sharedFigures). Si el nombre no es el de una subcategoría, sin variación;
+ * si no tiene la forma «Nombre: N», null y se enseña tal cual.
+ */
+export function trendChip(item: string, data: History | null, labels: Record<string, string>): TrendChip | null {
+  const match = /^(.+?):\s*(\d[\d.,\s]*)$/.exec(item.trim());
+  if (!match) return null;
+  const name = match[1].trim();
+  const count = match[2].trim();
+  const sub = Object.keys(labels).find(k => labels[k].toLowerCase() === name.toLowerCase());
+  const change = sub && data ? sharedFigures(data, [subField(sub)])[0].change : null;
+  return { name, count, change };
+}
+
 /**
  * Las unidades por fecha de compra de una sola categoría, sumando sus
  * subcategorías (dailyBySub). null si el backend no las sirve por

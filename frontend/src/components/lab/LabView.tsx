@@ -12,7 +12,6 @@ import BuilderView from './BuilderView.tsx';
 import { useLabData } from './useLabData.ts';
 import { useTourStep } from '../../story/tourFocus.ts';
 import { labTabShown } from '../../story/tour.ts';
-import { ChainBand } from './parts.tsx';
 import styles from './Lab.module.css';
 
 const DAY_MS = 86_400_000;
@@ -52,7 +51,6 @@ export default function LabView({ lang }: { lang: Lang }) {
           <h2 className={styles.title}>{t.insightsTitle}</h2>
           <p className={styles.lead}>{t.marketIntro}</p>
         </div>
-        <ChainBand lang={lang} />
       </section>
 
       <div className={styles.filters}>

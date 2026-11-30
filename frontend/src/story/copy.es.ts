@@ -34,7 +34,7 @@ export const storyEs: StoryCopy = {
     },
     problem: {
       title: 'Tus compras tienen dueño, y no eres tú',
-      body: 'Cada compra, cada tarjeta de fidelidad, cada clic: intermediarios de datos y grandes plataformas crean **perfiles sobre ti** y los venden al mejor postor. El pequeño comercio, que no puede pagarlos, **compite a ciegas**.',
+      body: 'Cada compra, cada tarjeta de fidelidad, cada clic: intermediarios de datos y grandes plataformas crean **perfiles sobre ti** y los venden al mejor postor. Las tiendas que no pueden pagarlos **compiten a ciegas**.',
     },
     idea: {
       title: 'Una compra, una señal anónima',
@@ -103,7 +103,7 @@ export const storyEs: StoryCopy = {
   recap: {
     experienced: {
       title: 'Lo que acabas de hacer',
-      body: 'Has convertido una compra en dato de mercado y en credencial, sin dar tus datos. Así los pequeños comercios compiten con los grandes, y tú conservas la propiedad de tu información:',
+      body: 'Has convertido una compra en dato de mercado y en credencial, sin dar tus datos. Así cualquier tienda compite con las grandes, y tú conservas la propiedad de tu información:',
       steps: [
         'Recorriste los dos pilares: la base de datos pública del mercado y el catálogo de ofertas',
         'La tienda selló tu recibo sin decir cuál es, y te lo llevaste al móvil',
@@ -204,11 +204,11 @@ export const storyEs: StoryCopy = {
     },
     buyers: {
       title: 'Quién compra, sin saber quién',
-      body: 'Los clientes deciden qué compartir de cada compra: cuánto gastan, qué día compran, su edad. Siempre en **franjas**, nunca la cifra exacta. Los detalles de cada compra (color, talla...) no salen nunca del móvil, pero sirven para demostrar que el cliente cumple una oferta. El importe y el día están **probados** con el recibo; la edad la **declara** el cliente y el ticket medio lo **calcula su móvil** con sus recibos.\n\nEn el **laboratorio** cualquiera cruza estos datos, y las celdas con muy pocas compras se ocultan para que nadie quede señalado.',
+      body: 'Los clientes deciden qué compartir de cada compra: cuánto gastan, qué día compran, su edad. Siempre en **franjas**, nunca la cifra exacta. Los detalles de cada compra (color, talla...) no salen nunca del móvil, pero sirven para demostrar que el cliente cumple una oferta.\n\nEn el **laboratorio** cualquiera cruza estos datos: qué edades compran más calzado, qué días se gasta más, en qué franja de precio se mueve cada producto. Es el estudio de mercado que antes solo podía pagarse una gran cadena, ahora al alcance de cualquier tienda.\n\nLas celdas con muy pocas compras se ocultan para que nadie quede señalado.',
     },
     board: {
-      title: 'Un catálogo público de ofertas',
-      body: 'Y el otro pilar: las ofertas de todas las tiendas del barrio, a la vista de cualquiera. Para pedir una no hace falta dar tus datos: tu móvil **demuestra** que cumples sus condiciones.\n\nUna tienda pequeña llega así a clientes que no son los suyos, sin comprar listas a nadie.',
+      title: 'Ofertas más poderosas que nunca',
+      body: 'El segundo pilar de *Aegis*: ofertas **altamente dirigidas**. ¿Te imaginas recibir un descuento en una tienda por haber comprado en otra? Con *Aegis*, una tienda llega a los **clientes de su competencia**, elegidos por lo que compraron, sin saber quiénes son. Hasta hoy, eso solo podía hacerlo quien tenía tus datos.\n\nEl cliente aplica: demuestra que cumple las exigencias de la oferta con los recibos de su móvil, sin decir cuáles, de dónde son, ni quién es. A cambio recibe un **cupón** de un solo uso. La tienda gana un cliente nuevo y nadie ha entregado un solo dato privado.',
     },
     wallet: {
       title: 'Conecta tu wallet (opcional)',
@@ -216,12 +216,12 @@ export const storyEs: StoryCopy = {
     },
     addToCart: {
       title: 'Añade algo a la cesta',
-      body: 'Todo empieza como siempre: alguien compra algo. Cada producto lleva una **categoría** y una **subcategoría**, por ejemplo Moda › Calzado.\n\nEso es lo mínimo que llegará al mercado, y basta para saber qué se vende. Lo demás no se pierde: la talla, el color y el importe se quedan en tu recibo, y más adelante te servirán para **demostrar** que cumples una oferta, sin enseñarlos.',
+      body: 'Todo empieza con un simple gesto: una compra. Cada producto tiene una **categoría** y una **subcategoría** que lo identifican, por ejemplo Moda › Calzado.\n\nEso es lo mínimo que verá la cadena, y basta para analizar el mercado. El resto de la información no se pierde: la talla, el color y el importe se quedan en tu recibo, y más adelante te servirán para **demostrar** que cumples una oferta, sin enseñarlos.',
       todo: 'Añade un producto a la cesta',
     },
     charge: {
       title: 'La tienda sella el recibo',
-      body: 'Al cobrar, la tienda no sube el recibo a la cadena. Publica un **compromiso**: un sobre cerrado que prueba que el recibo existe, sin dejar ver lo que hay dentro.\n\nY con una **prueba ZK** demuestra que está en el **registro de tiendas** sin decir cuál es. Así nadie puede inventarse compras y falsear el mercado.',
+      body: 'Al cobrar, la tienda no sube el recibo a la cadena. Publica un **compromiso**: un sobre cerrado que prueba que el recibo existe, sin dejar ver lo que hay dentro.\n\nCon una **prueba ZK** demuestra que está en el **registro de tiendas** sin decir cuál es. Así nadie puede inventarse compras y falsear el mercado.',
       todo: 'Pulsa «Cobrar y generar QR»',
     },
     ticket: {
@@ -231,12 +231,12 @@ export const storyEs: StoryCopy = {
     },
     share: {
       title: 'Tus datos, tu decisión',
-      body: 'Hoy, otros deciden qué se sabe de tus compras. Aquí decides **tú**: es la **revelación selectiva**. La subcategoría y las unidades van siempre. La franja de importe, el día de compra, tu edad y tu ticket medio, solo si los marcas.\n\nA Midnight no llega tu recibo, sino una **prueba ZK** de que lo selló una tienda registrada y nadie lo ha usado. Desde ese momento la compra es también tu **credencial** para conseguir ofertas.',
+      body: 'Hoy, otros deciden qué se sabe de tus compras. Aquí decides **tú**: es la **revelación selectiva**. La subcategoría y las unidades van siempre. La franja de importe, el día de compra, tu edad y tu ticket medio, solo si los marcas.\n\nA Midnight tu recibo nunca llega, sino una **prueba** de que lo selló una tienda registrada y nadie lo ha usado. Desde ese momento la compra es también tu **credencial** para conseguir ofertas.',
       todo: 'Publica la señal',
     },
     offer: {
       title: 'Del informe a la oferta',
-      body: 'Ponte en la piel de **Bazar Olmo**, una tienda local. Su **agente de IA** lee las cifras públicas, le explica qué sube y qué baja y le propone una oferta.\n\nBazar Olmo elige a quién busca: por ejemplo, quien compró eso mismo **en otra tienda**. No recibirá ninguna lista. Los clientes demostrarán que cumplen.',
+      body: 'Ponte en la piel de **Bazar Olmo**, una tienda cualquiera. Su **agente de IA** lee las cifras públicas, le explica qué sube y qué baja y le propone una oferta.\n\nBazar Olmo elige a quién busca: por ejemplo, quien compró eso mismo **en otra tienda**. No recibirá ninguna lista. Los clientes demostrarán que cumplen.',
       todo: 'Pulsa «Publicar oferta»',
     },
     apply: {

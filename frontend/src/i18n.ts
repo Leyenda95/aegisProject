@@ -118,7 +118,6 @@ const en = {
     rowShare: '% of row',
     overTime: 'Compare over time',
     index100: 'Index 100',
-    source: 'Source',
   },
 
   // Catálogo de ofertas del Mercado (components/offers)
@@ -489,13 +488,9 @@ const en = {
   shareAmount: 'Total ticket amount',
   shareAmountHint: 'How much you paid in total',
   shareDate: 'Day of purchase',
-  shareDateHint: 'Which day you bought, even if you publish it later',
   shareAge: 'Your age',
-  shareAgeHint: 'For offers matched to your age',
   shareAvgTicket: 'Average ticket',
   shareAvgTicketHint: 'How much you typically spend',
-  shareProven: 'Proven by the receipt',
-  shareDeclared: 'You declare it',
   ageNotDeclared: "You haven't declared your age yet",
   ageHint: 'Only the range is shared, never your exact age',
   ageInvalid: 'Enter an age between 18 and 120',
@@ -639,7 +634,6 @@ const es: typeof en = {
     rowShare: '% de la fila',
     overTime: 'Comparar en el tiempo',
     index100: 'Índice 100',
-    source: 'Fuente',
   },
 
   // Catálogo de ofertas del Mercado (components/offers)
@@ -997,13 +991,9 @@ const es: typeof en = {
   shareAmount: 'Importe total del ticket',
   shareAmountHint: 'Cuánto pagaste en total',
   shareDate: 'Día de la compra',
-  shareDateHint: 'Qué día compraste, aunque lo publiques más tarde',
   shareAge: 'Tu edad',
-  shareAgeHint: 'Para ofertas ajustadas a tu edad',
   shareAvgTicket: 'Ticket medio',
   shareAvgTicketHint: 'Cuánto sueles gastar de media',
-  shareProven: 'Lo prueba el recibo',
-  shareDeclared: 'Lo declaras tú',
   ageNotDeclared: 'Aún no has declarado tu edad',
   ageHint: 'Solo se comparte el tramo, nunca tu edad exacta',
   ageInvalid: 'Escribe una edad entre 18 y 120',

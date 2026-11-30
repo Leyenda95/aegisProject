@@ -6,7 +6,7 @@ import { useNow } from '../../hooks/useNow.ts';
 import { T } from '../../i18n.ts';
 import { storeName } from '../../offers.ts';
 import { timeAgo } from '../lab/LiveFeed.tsx';
-import { Source } from '../lab/parts.tsx';
+import { Note } from '../lab/parts.tsx';
 import lab from '../lab/Lab.module.css';
 
 /**
@@ -60,7 +60,7 @@ export default function CatalogActivity({ lang, catalog, redeemed, onOpen }: {
           );
         })}
       </ol>
-      <Source lang={lang} fields={['campaigns', 'redeemedCoupons', 'storeReviews']}><span>{h.foot.activity}</span></Source>
+      <Note><span>{h.foot.activity}</span></Note>
     </section>
   );
 }

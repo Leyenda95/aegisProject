@@ -106,50 +106,6 @@
   opacity: 0.5;
 }
 
-/* Las cifras del periodo, como en el mercado. */
-.figures {
-  margin-bottom: 20px;
-  padding: 14px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-
-.figureMain {
-  font-size: var(--text-sm);
-  color: var(--ink-soft);
-}
-
-.figureMain b {
-  font-size: var(--text-lg);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-bright);
-}
-
-.categoryFigures {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.categoryFigure {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: var(--text-xs);
-  color: var(--ink-soft);
-}
-
-.categoryFigure b {
-  font-family: var(--font-mono);
-  font-weight: 500;
-  color: var(--ink);
-}
-
 .trending {
   margin-bottom: 20px;
 }
@@ -166,7 +122,15 @@
   gap: 8px;
 }
 
+/* El porcentaje de la píldora con el mismo grosor que su cifra. */
+.trendChip span {
+  font-weight: inherit;
+}
+
 .trendChip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
   padding: 4px 12px;
   font-size: var(--text-sm);
   background: var(--ground);

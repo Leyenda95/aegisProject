@@ -135,7 +135,7 @@ export default function CatalogSection({ lang, catalog, hub, set, history, actio
         if (!offer) return null;
         return (
           <PopFrame
-            key={entry.key} entry={entry} onRemoved={pop.removed} onMouseLeave={pop.popLeave(entry)}
+            key={entry.key} entry={entry} onRemoved={pop.removed} onMouseLeave={pop.popLeave(entry)} onWheel={pop.popWheel(entry)}
             face={<PopFace offer={offer} place={entry.place} />}
           >
             <PopBody offer={offer} />

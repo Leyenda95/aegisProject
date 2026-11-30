@@ -134,7 +134,7 @@ type CardProps = {
   offer: CatalogItem;
   place: CardPlace;
   /** Los manejadores del panel que se despliega al pasar el ratón (ver CatalogPop). */
-  hover?: Pick<HTMLAttributes<HTMLButtonElement>, 'onPointerEnter' | 'onPointerLeave' | 'onFocus' | 'onBlur'>;
+  hover?: Pick<HTMLAttributes<HTMLButtonElement>, 'onPointerEnter' | 'onPointerMove' | 'onPointerLeave' | 'onFocus' | 'onBlur'>;
 };
 
 /**

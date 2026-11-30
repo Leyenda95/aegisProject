@@ -5,13 +5,14 @@ import { SUBCATEGORY_INDEX, SUBCATEGORY_LABELS, CATEGORY_LABELS, type Lang } fro
 import { SUBCAT_TO_CATEGORY, formatEUR } from '../catalog.ts';
 import type { ReceiptJSON } from '../lace.ts';
 import { encodeReceiptForQr, receiptLink } from '../receiptCodec.ts';
-import { SHARE_ORIGIN, type ShareField, type ShareOrigin } from '../sharePrefs.ts';
+import type { ShareField } from '../sharePrefs.ts';
 import { onChainPreview, purchaseDateText, shareArgs, ticketDateText } from '../signalShare.ts';
 import type { SignalArgs } from '../../../contract/signal.ts';
 import type { PublishStep } from '../routes/demoFlow.ts';
 import { T } from '../i18n.ts';
 import { cx } from '../cx.ts';
 import { useDialog } from '../hooks/useDialog.ts';
+import { useLockPageScroll } from '../pageScroll.ts';
 import PublishProgress from './PublishProgress.tsx';
 import AgeInput from './AgeInput.tsx';
 import { useTourFocus } from '../story/tourFocus.ts';
@@ -84,12 +85,9 @@ export default function RedactedTicket({
   // transacción espera confirmación. Publicando, Esc cierra (sigue por detrás).
   const stageRef = useRef<HTMLDivElement>(null);
   useDialog(stageRef, () => { if (progress || !confirmDisabled) onCancel(); });
-  // Abierta, en el móvil la página de detrás no se desplaza (ver html.sheet-open en index.css).
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.add('sheet-open');
-    return () => root.classList.remove('sheet-open');
-  }, []);
+  // Abierta, la página de detrás no se desplaza, se toque donde se toque (ver
+  // pageScroll.ts y html.sheet-open en index.css); solo la propia ventana, si no cabe.
+  useLockPageScroll('sheet-open');
   const [redacted, setRedacted] = useState(true);
   // Cambia al pulsar "Con censura" para reiniciar la animación (fuerza el
   // remontaje del ticket, con lo que los @keyframes vuelven a correr).
@@ -133,8 +131,6 @@ export default function RedactedTicket({
   const onChain = onChainPreview(receipt, share);
   const dayLabel = onChain.day && `${t.weekdays[onChain.day.weekday]} ${purchaseDateText(onChain.day, t.locale)}`;
   const amountLabel = (band: number) => t.amountBands[band - 1];
-  // Lo calculado en el móvil (el ticket medio) no lleva marca.
-  const originMark: Partial<Record<ShareOrigin, string>> = { proven: t.shareProven, declared: t.shareDeclared };
   // Sin edad declarada, la fila de la edad la pide aquí mismo (ver AgeInput);
   // en cuanto se escribe una válida, la guarda la cuenta y llega por la prop age.
   const [ageText, setAgeText] = useState('');
@@ -144,16 +140,15 @@ export default function RedactedTicket({
   if (onChain.ageBand !== null) sharedLines.push([t.shareAge, t.ageBands[onChain.ageBand - 1]]);
   if (onChain.avgBand !== null) sharedLines.push([t.shareAvgTicket, amountLabel(onChain.avgBand)]);
 
-  /** Interruptor del menú lateral, con su marca (lo prueba el recibo, lo calcula el móvil o lo declara el cliente) y, marcado, lo que se comparte. */
-  function toggleRow(field: OptionalField, label: string, hint: string, value: ReactNode) {
+  /** Interruptor del menú lateral, con su ayuda si la lleva y, marcado, lo que se comparte. */
+  function toggleRow(field: OptionalField, label: string, hint: string | null, value: ReactNode) {
     const id = `opt-${field}`;
     return (
       <div className={styles.toggleRow}>
         <input type="checkbox" id={id} checked={isOn(field)} onChange={() => toggle(field)} />
         <div className={styles.toggleBody}>
           <label className={styles.toggleLabel} htmlFor={id}>{label}</label>
-          <div className={styles.toggleHint}>{hint}</div>
-          {originMark[SHARE_ORIGIN[field]] && <div className={styles.shareMark}>{originMark[SHARE_ORIGIN[field]]}</div>}
+          {hint && <div className={styles.toggleHint}>{hint}</div>}
           {isOn(field) && value}
         </div>
       </div>
@@ -213,11 +208,16 @@ export default function RedactedTicket({
   const keepDelayMs = READ_MS + Math.min(censorsBeforeSeal - 1, MAX_STEPS) * STAGGER_MS + KEEP_AFTER_MS;
   const midTagDelayMs = keepDelayMs + MIDTAG_AFTER_KEEP_MS;
 
+  // Publicando, la ventana solo la cierra su botón «Cerrar» (o Esc): un toque
+  // en el velo, fácil al desplazar con el dedo, no. Tampoco lleva el marco del
+  // tour: con los pasos, la ventana es más estrecha que el marco, que quedaría
+  // como un rectángulo suelto alrededor.
+  const stageFocus = progress && tourFocus === 'selected' ? undefined : tourFocus;
   // Al final de <body>: el móvil de la demo va fijo al bajar (sticky), y
   // dentro de él la ventana quedaría por debajo de la cabecera.
   return createPortal(
-    <div className={cx(styles.overlay, tourFocus === 'muted' && styles.overlayWaiting)} onClick={onCancel}>
-      <div ref={stageRef} role="dialog" aria-modal="true" aria-label={t.publishSignal} tabIndex={-1} className={cx(styles.stage, 'tour-loose')} data-tour={tourFocus} onClick={e => e.stopPropagation()}>
+    <div className={cx(styles.overlay, tourFocus === 'muted' && styles.overlayWaiting)} onClick={progress ? undefined : onCancel}>
+      <div ref={stageRef} role="dialog" aria-modal="true" aria-label={t.publishSignal} tabIndex={-1} className={cx(styles.stage, 'tour-loose')} data-tour={stageFocus} onClick={e => e.stopPropagation()}>
       <div className={styles.panel}>
         {progress ? (
           <PublishProgress
@@ -350,8 +350,8 @@ export default function RedactedTicket({
 
         {toggleRow('amount', t.shareAmount, t.shareAmountHint,
           onChain.amountBand !== null && <div className={styles.avgValue}>{amountLabel(onChain.amountBand)}</div>)}
-        {toggleRow('date', t.shareDate, t.shareDateHint, dayLabel && <div className={styles.avgValue}>{dayLabel}</div>)}
-        {toggleRow('age', t.shareAge, t.shareAgeHint, onChain.ageBand !== null
+        {toggleRow('date', t.shareDate, null, dayLabel && <div className={styles.avgValue}>{dayLabel}</div>)}
+        {toggleRow('age', t.shareAge, null, onChain.ageBand !== null
           ? <div className={styles.avgValue}>{t.ageBands[onChain.ageBand - 1]}</div>
           : age === null && (
             <div className={styles.toggleHint}>
