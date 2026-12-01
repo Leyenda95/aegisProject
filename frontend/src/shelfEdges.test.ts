@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { freeSpan, popLeft, stepTarget, trackEnds, underArrow, type Span, type TrackBox } from './shelfEdges.ts';
+import { freeSpan, popLeft, stepTarget, trackEnds, trackSnaps, underArrow, type Span, type TrackBox } from './shelfEdges.ts';
 
 // La fila del escritorio, con el catálogo a todo su ancho (Catalog.module.css):
 // pista de 1200 px que empieza en x = 40, tarjetas de 281 con 12 de hueco y 4
@@ -80,6 +80,27 @@ describe('hacia dónde sigue la fila (trackEnds)', () => {
 
   it('si todo cabe, no sigue hacia ningún lado', () => {
     expect(trackEnds(track(0, cards(2)))).toEqual({ start: true, end: true });
+  });
+});
+
+describe('cuándo ajusta la fila a las tarjetas (trackSnaps)', () => {
+  it('parada en su principio y sin tocar, no: al cambiar de orden las tarjetas, la fila no sigue a ninguna', () => {
+    expect(trackSnaps(0, false)).toBe(false);
+  });
+
+  it('con un dedo encima sí, también en su principio: el primer deslizamiento ya acaba en una tarjeta', () => {
+    expect(trackSnaps(0, true)).toBe(true);
+    expect(trackSnaps(220, true)).toBe(true);
+  });
+
+  it('ya desplazada sigue ajustando al soltarla', () => {
+    expect(trackSnaps(220, false)).toBe(true);
+    expect(trackSnaps(1, false)).toBe(true);
+  });
+
+  it('un decimal de desplazamiento y el rebote más allá del principio cuentan como principio', () => {
+    expect(trackSnaps(0.6, false)).toBe(false);
+    expect(trackSnaps(-24, false)).toBe(false);
   });
 });
 

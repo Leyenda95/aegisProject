@@ -15,8 +15,8 @@
   --round-line: var(--accent-line);
 }
 
-/* El ancho de las tarjetas. Con ratón y el catálogo a todo su ancho lo fija
-   la fila (ver .shelf), para que entre sus flechas quepan cuatro enteras. */
+/* El ancho de las tarjetas. Con ratón lo fija la fila (ver .shelf), para que
+   entre sus flechas quepan tarjetas enteras. */
 .catalog {
   --card-w: 284px;
   --rank-size: 160px;
@@ -233,6 +233,8 @@
   --arrow-zone: 0px;
   /* De la fila al borde de fuera de cada flecha. */
   --arrow-inset: 4px;
+  /* El hueco entre tarjetas de la pista. */
+  --track-gap: 12px;
   position: relative;
   min-width: 0;
 }
@@ -272,17 +274,23 @@
 
 .track {
   display: flex;
-  gap: 12px;
+  gap: var(--track-gap);
   margin: 0 -4px;
   padding: 4px 4px 8px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
   scroll-padding-inline: calc(4px + var(--arrow-zone));
   scrollbar-width: none;
 }
 
 .track::-webkit-scrollbar { display: none; }
+
+/* Con el dedo, cada deslizamiento acaba en una tarjeta, pero solo mientras
+   se toca la fila o ya desplazada (data-snap, ver trackSnaps en
+   shelfEdges.ts). Parada en su principio no ajusta: una fila ajustada sigue
+   a su tarjeta y, cuando las tarjetas cambian de orden (al terminar de
+   comparar las compras del dispositivo), arrancaría desplazada. */
+.track[data-snap] { scroll-snap-type: x proximity; }
 
 .arrow {
   position: absolute;
@@ -306,18 +314,36 @@
 .arrow:hover { border-color: var(--accent-line); }
 .arrow svg { width: 20px; height: 20px; }
 
-/* Con ratón. Por defecto las flechas van dentro de la pista, encima de lo
-   que asoma por cada borde: 40 px con 8 a cada lado. */
+/* Con ratón. Sin margen de página al que sacar las flechas, cada una ocupa
+   su zona dentro de la pista (los 4 px que la pista sobresale de la fila, 4
+   hasta la flecha y sus 40; la tarjeta, 4 después) y las tarjetas se ajustan para que entre las dos zonas quepan
+   justo --per-row enteras: 2 x (zona + 4) + n tarjetas + (n - 1) huecos =
+   el ancho de la pista (el del catálogo y 8). Como en ancho (abajo): al
+   mover la fila, ninguna tarjeta entera queda debajo de una flecha, solo lo
+   que asoma por cada borde, y el número del top 10 guarda su proporción. El
+   ancho es el del catálogo (100cqw del contenedor hub), no el de la
+   ventana: en el tour el panel le quita sitio. */
 @media (hover: hover) and (pointer: fine) {
-  .shelf { --arrow-zone: 56px; }
+  .shelf {
+    --arrow-zone: 48px;
+    --per-row: 4;
+    --card-w: calc((100cqw - 2 * var(--arrow-zone) - (var(--per-row) - 1) * var(--track-gap)) / var(--per-row));
+    --rank-size: calc(var(--card-w) * 130 / 281);
+  }
   .shelf:hover .arrow { display: grid; }
 
-  /* Sin ajuste al desplazar: las flechas ya dejan la fila en su sitio. Con
-     ajuste, el navegador sigue a la tarjeta en la que estaba ajustada la fila
-     y, cuando las tarjetas cambian de orden (al terminar de comparar las
-     compras del dispositivo), la fila aparece desplazada, incluso hasta el
-     final. El scroll-padding se queda: lo usan las flechas y el foco. */
-  .track { scroll-snap-type: none; }
+  /* Tarjetas de 220 px como poco: si no, una menos por fila. */
+  @container hub (width < 1012px) { .shelf { --per-row: 3; } }
+  @container hub (width < 780px) { .shelf { --per-row: 2; } }
+  @container hub (width < 520px) { .shelf { --per-row: 1; } }
+
+  /* Sin ajuste al desplazar, tampoco con la fila ya movida: las flechas ya la
+     dejan en su sitio. Con ajuste, el navegador sigue a la tarjeta en la que
+     estaba ajustada la fila y, cuando las tarjetas cambian de orden (al
+     terminar de comparar las compras del dispositivo), la fila aparece
+     desplazada, incluso hasta el final. El scroll-padding se queda: lo usan
+     las flechas y el foco. */
+  .track[data-snap] { scroll-snap-type: none; }
 
   /* Con el catálogo a todo su ancho la pista mide 1200 px y queda margen a
      los lados de la página: las flechas salen a ese margen (16 px fuera de la
@@ -394,7 +420,7 @@
 @container hub (max-width: 640px) {
   .shelves { gap: 24px; }
   .shelfHead h3 { font-size: var(--text-lg); }
-  .track { gap: 8px; }
+  .shelf { --track-gap: 8px; }
 }
 
 /* Panel que se despliega al pasar el ratón (CatalogPop): flota en su capa;

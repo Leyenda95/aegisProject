@@ -10,6 +10,8 @@
 //   primera. La fila queda con una pieza entera justo después de la flecha
 //   y nunca se pasa de sus extremos: el último clic deja la última tarjeta
 //   entera, pegada al borde derecho, y sin flecha a ese lado.
+// - Parada en su principio, la fila no ajusta su desplazamiento a las
+//   tarjetas: así sigue en su primera tarjeta aunque cambien de orden.
 // Sin React; solo `readTrack` y `trackItems` miran el DOM.
 
 /** Un tramo horizontal: en la ventana o, donde se dice, en el contenido de la pista. */
@@ -44,6 +46,23 @@ export function trackEnds(track: Pick<TrackBox, 'scrollLeft' | 'clientWidth' | '
     start: !items.some(item => item.left < at - SLACK),
     end: !items.some(item => item.right > at + width + SLACK),
   };
+}
+
+/**
+ * Si la pista ajusta su desplazamiento a las tarjetas (scroll-snap, en
+ * pantallas táctiles): solo con un dedo encima o ya desplazada. Parada en su
+ * principio, no: una pista ajustada a una tarjeta la sigue cuando cambia de
+ * sitio (lo hacen Chromium y WebKit), y las tarjetas cambian de orden cuando
+ * el dispositivo termina de comparar sus compras, así que la fila arrancaría
+ * desplazada hasta donde hubiera ido a parar la que era la primera. Se
+ * enciende al tocarla, antes de que empiece a moverse, para que también el
+ * primer deslizamiento acabe en una tarjeta; desplazada se queda encendido,
+ * y lo que pase entonces con un cambio de orden es cosa del navegador: a
+ * quien ya la ha movido no se le devuelve al principio. El rebote de iOS más
+ * allá del principio (desplazamiento negativo) cuenta como principio.
+ */
+export function trackSnaps(scrollLeft: number, held: boolean): boolean {
+  return held || scrollLeft >= SLACK;
 }
 
 /** El tramo de la pista (en la ventana) libre de flechas: entero por el lado en que la fila ya no sigue. */

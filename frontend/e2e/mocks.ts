@@ -372,6 +372,8 @@ export async function mockBackend(page: Page, { fresh = false } = {}) {
           contractAddress: CONTRACT_ADDRESS, height: 900_000, timestamp: NOW.getTime(), state, recent: fresh ? [] : RECENT,
         })}\n\n`,
       });
+      // Con contrato desplegado la app lo da por bueno; en `fresh`, un backend sin contrato todavía.
+      case '/contract-address': return json({ address: fresh ? null : CONTRACT_ADDRESS });
       case '/sponsor-status': return json({ available: true });
       case '/store-registered': return json({ registered: !fresh });
       // Solo pregunta la caja, por el sello; el móvil mira su anulador en /public-sets.
