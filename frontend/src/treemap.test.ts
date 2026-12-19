@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { squarify, type Rect } from './treemap.ts';
+import { columnLayout, squarify, type Rect } from './treemap.ts';
 
 const EPS = 1e-9;
 
@@ -76,5 +76,23 @@ describe('reparto del treemap (squarify)', () => {
 
   it('un solo elemento llena la caja', () => {
     expect(squarify([{ value: 7 }], { x: 1, y: 2, w: 30, h: 40 })).toEqual([{ value: 7, x: 1, y: 2, w: 30, h: 40 }]);
+  });
+});
+
+describe('reparto en columnas (columnLayout)', () => {
+  const box = { x: 10, y: 20, w: 1000, h: 400 };
+  const columns = [[{ id: 'a', value: 50 }], [{ id: 'b', value: 15 }, { id: 'c', value: 5 }], [{ id: 'd', value: 29 }, { id: 'e', value: 1 }]];
+
+  it('columnas de izquierda a derecha y elementos de arriba abajo, con áreas proporcionales', () => {
+    const cells = columnLayout(columns, box);
+    expect(cells.map(c => c.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    for (const c of cells) expect(c.w * c.h).toBeCloseTo((c.value / 100) * box.w * box.h, 6);
+    expect(cells.map(c => Math.round(c.x))).toEqual([10, 510, 510, 710, 710]);
+    expect(cells.map(c => Math.round(c.y))).toEqual([20, 20, 320, 20, 407]);
+  });
+
+  it('una columna vacía no ocupa sitio y un solo elemento llena la caja', () => {
+    expect(columnLayout([[], [{ value: 7 }], []], box)).toEqual([{ value: 7, ...box }]);
+    expect(columnLayout([], box)).toEqual([]);
   });
 });

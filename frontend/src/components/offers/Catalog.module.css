@@ -12,6 +12,7 @@
 .sheet {
   --btn-bg: var(--accent-fill);
   --btn-ink: var(--on-accent);
+  --btn-line: var(--accent-edge);
   --round-line: var(--accent-line);
 }
 
@@ -62,7 +63,7 @@
   font-weight: 500;
   white-space: nowrap;
   color: var(--ink-soft);
-  background: var(--surface-2);
+  background: transparent;
   border: 1px solid var(--line);
   border-radius: 999px;
 }
@@ -71,11 +72,11 @@
   font-weight: 600;
   color: var(--btn-ink);
   background: var(--btn-bg);
-  border-color: transparent;
+  border-color: var(--btn-line);
 }
 
-/* La imagen: la foto de lo que se ofrece sobre la superficie de la web, con
-   una luz suave detrás. Las fotos son recortes de fondo transparente de 256
+/* La imagen: la foto de lo que se ofrece sobre la superficie de la web, plana.
+   Las fotos son recortes de fondo transparente de 256
    px como mucho; se ven enteras (contain) y nunca más grandes que el fichero,
    así que no se pixelan. Todo en unidades del ancho (cqw): se ve igual a
    cualquier tamaño, así que el panel ampliado es la misma tarjeta escalada. */
@@ -87,9 +88,7 @@
   aspect-ratio: 16 / 9;
   color: var(--ink);
   text-align: left;
-  background:
-    radial-gradient(42% 70% at 76% 50%, var(--raised) 0%, transparent 100%),
-    var(--surface-2);
+  background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: 8px;
 }
@@ -424,7 +423,7 @@
 }
 
 /* Panel que se despliega al pasar el ratón (CatalogPop): flota en su capa;
-   solo se animan transform y opacity. El fondo y la sombra van en su propia
+   solo se animan transform y opacity. El fondo y el borde van en su propia
    capa (popShade) para aparecer con un fundido mientras la imagen crece. */
 .pop {
   position: absolute;
@@ -442,7 +441,6 @@
   background: var(--surface);
   border-radius: 8px;
   outline: 1px solid var(--line);
-  box-shadow: var(--offer-pop-shadow);
 }
 
 .popFace {
@@ -526,6 +524,7 @@
   white-space: nowrap;
   color: var(--btn-ink);
   background: var(--btn-bg);
+  border: 1px solid var(--btn-line);
   border-radius: 8px;
 }
 
@@ -665,7 +664,6 @@
   border: none;
   border-radius: 12px;
   outline: 1px solid var(--line);
-  box-shadow: var(--offer-pop-shadow);
 }
 
 .sheet::backdrop { background: var(--scrim); }

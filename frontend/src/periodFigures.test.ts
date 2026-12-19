@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AMOUNT_FIELDS, SUBCATEGORY_LABELS, type DatePeriod, type History, type PurchaseDates } from './api.ts';
-import { trendChip, bucketDays, calendarMax, calendarSeries, chartStep, dateFigures, datesForCategory, mondayIndex, perBucket, quantileLevels, sharedFigures, weekdayUnits } from './periodFigures.ts';
+import { trendChip, bucketDays, calendarSeries, chartStep, dateFigures, datesForCategory, mondayIndex, perBucket, quantileLevels, sharedFigures, weekdayUnits } from './periodFigures.ts';
 
 const DAY = 86_400_000;
 
@@ -213,7 +213,6 @@ describe('calendarSeries', () => {
     expect(s.values).toEqual([7, 7, 1, 2]);
     const gap = calendarSeries(dates(period(1, [1]), period(3, [2])), dates(period(0, [5]), period(5, [5])));
     expect(gap.values.slice(0, 4)).toEqual([5, 1, null, 2]);
-    expect(calendarMax({ first: 0, values: [null, 3, 1] })).toBe(3);
   });
 });
 

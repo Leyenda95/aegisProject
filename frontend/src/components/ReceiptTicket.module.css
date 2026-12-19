@@ -175,7 +175,7 @@
 .previewNote {
   font-size: var(--text-2xs);
   line-height: 1.5;
-  color: var(--price);
+  color: var(--notice);
   background: var(--accent-wash);
   border: 1px solid var(--accent-line);
   border-radius: 8px;
@@ -232,7 +232,7 @@
 .avgValue {
   margin-top: 6px;
   font-size: var(--text-xs);
-  color: var(--price);
+  color: var(--ink);
 }
 
 .panel {
@@ -397,7 +397,7 @@
   text-align: center;
 }
 
-.caption strong { color: var(--price); }
+.caption strong { color: var(--notice); }
 
 .actions {
   display: flex;
@@ -416,6 +416,7 @@
 .confirmBtn {
   background: var(--accent-fill);
   color: var(--on-accent);
+  border: 1px solid var(--accent-edge);
 }
 
 /* Oscuro en los dos temas, como el marco del móvil en el que va. */

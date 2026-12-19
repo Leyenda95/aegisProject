@@ -8,10 +8,11 @@ import { cx } from '../../cx.ts';
 import { useNow } from '../../hooks/useNow.ts';
 import { T } from '../../i18n.ts';
 import { subcategoryField } from '../../sectors.ts';
+import { Panel, SectorDot } from './parts.tsx';
 import styles from './Lab.module.css';
 
-// Las que caben junto a la gráfica sin alargar la página.
-const FEED_LIMIT = 8;
+// Las que caben al lado del informe sin alargar la página.
+const FEED_LIMIT = 6;
 
 type FeedLine = { category: Category; subcategory: string; qty: number };
 
@@ -51,8 +52,8 @@ export function timeAgo(timestamp: number, now: number, format: Intl.RelativeTim
 
 /**
  * Últimas señales en directo, con lo único que se sabe de cada una: sus
- * productos, su bloque y lo que su cliente eligió compartir (lo probado, con
- * su marca; edad y ticket medio, sin ella). Nunca quién ni en qué tienda.
+ * productos, su bloque (al pasar por la hora) y lo que su cliente eligió
+ * compartir. Nunca quién ni en qué tienda.
  */
 export default function LiveFeed({ lang, category }: { lang: Lang; category: Category | null }) {
   const t = T[lang];
@@ -69,45 +70,40 @@ export default function LiveFeed({ lang, category }: { lang: Lang; category: Cat
     .slice(0, FEED_LIMIT);
 
   return (
-    <section className={cx(styles.card, styles.feedCard)}>
-      <div className={styles.cardHead}>
-        <h2 className={styles.cardTitle}>{t.marketRecent}</h2>
-        {live && <span className={styles.live}>{t.signalsLive}</span>}
-      </div>
+    <Panel title={t.marketRecent} span={5} extra={live && <span className={styles.live}>{t.signalsLive}</span>}>
       {items.length === 0 ? (
-        <p className={styles.empty}>{live ? t.marketRecentEmpty : t.marketRecentOffline}</p>
+        <p className={styles.panelEmpty}>{live ? t.marketRecentEmpty : t.marketRecentOffline}</p>
       ) : (
         <ol className={styles.feed}>
           {items.map(({ change, lines, seed }) => {
             const shared = sharedOf(change.delta);
+            const chips = seed ? [] : [
+              shared.amount !== null && t.amountBands[shared.amount],
+              shared.weekday !== null && t.weekdays[shared.weekday],
+              shared.age !== null && t.ageBands[shared.age],
+              shared.avg !== null && `${t.shareAvgTicket}: ${t.amountBands[shared.avg]}`,
+            ].filter(chip => chip !== false);
             return (
               <li key={change.height} className={cx(styles.feedItem, !initial.has(change.height) && styles.feedNew)}>
-                <span className={styles.feedLines}>
+                <span className={styles.feedBody}>
                   {seed ? (
                     <span>{t.marketDemoData} <span className={styles.qty}>×{number.format(Number(change.delta.totalSignals ?? 0))}</span></span>
                   ) : lines.map(line => (
-                    <span key={line.subcategory}>
-                      <span className={styles.feedCategory}>{CATEGORY_LABELS[lang][line.category]}</span>
-                      {line.subcategory !== 'other' && <> <span aria-hidden="true" className={styles.feedCategory}>›</span> {SUBCATEGORY_LABELS[lang][line.subcategory]}</>}
-                      {' '}<span className={styles.qty}>×{line.qty}</span>
+                    <span key={line.subcategory} title={CATEGORY_LABELS[lang][line.category]}>
+                      <SectorDot category={line.category} />{SUBCATEGORY_LABELS[lang][line.subcategory]}
+                      {line.qty > 1 && <span className={styles.qty}> ×{line.qty}</span>}
                     </span>
                   ))}
+                  {chips.map(chip => <span key={chip} className={styles.feedChip}>{chip}</span>)}
                 </span>
-                <time className={styles.feedTime} dateTime={new Date(change.timestamp).toISOString()}>
+                <time className={styles.feedTime} dateTime={new Date(change.timestamp).toISOString()} title={`#${number.format(change.height)}`}>
                   {timeAgo(change.timestamp, now, relative)}
                 </time>
-                <span className={styles.feedMeta}>
-                  <span className={styles.mono}>#{number.format(change.height)}</span>
-                  {!seed && shared.amount !== null && <span className={cx(styles.chip, styles.chipProven)}>✓ {t.amountBands[shared.amount]}</span>}
-                  {!seed && shared.weekday !== null && <span className={cx(styles.chip, styles.chipProven)}>✓ {t.weekdays[shared.weekday]}</span>}
-                  {!seed && shared.age !== null && <span className={styles.chip}>{t.ageBands[shared.age]}</span>}
-                  {!seed && shared.avg !== null && <span className={styles.chip}>{t.shareAvgTicket}: {t.amountBands[shared.avg]}</span>}
-                </span>
               </li>
             );
           })}
         </ol>
       )}
-    </section>
+    </Panel>
   );
 }

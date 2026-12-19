@@ -156,11 +156,11 @@
 /* Tarjeta de ticket nuevo: lo único que pide una acción */
 .ticketCard {
   position: relative;
-  border-radius: 18px;
+  border-radius: 12px;
   padding: 16px;
-  background: linear-gradient(135deg, var(--accent-fill), var(--accent-fill-end));
+  background: var(--accent-fill);
   color: var(--on-accent);
-  box-shadow: var(--shadow-accent);
+  border: 1px solid var(--accent-edge);
   animation: ticketIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
@@ -226,13 +226,6 @@
   font-size: var(--text-sm);
   font-weight: 700;
   cursor: pointer;
-  animation: ticketPulse 1.8s ease-out infinite;
-}
-
-/* Halo que late alrededor del botón para invitar a publicar. */
-@keyframes ticketPulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--on-accent) 70%, transparent); }
-  70%, 100% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--on-accent) 0%, transparent); }
 }
 
 .ticketArrow {
@@ -248,7 +241,6 @@
 .ticketBtn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
-  animation: none;
 }
 
 .ticketBtn:disabled .ticketArrow {
@@ -256,8 +248,8 @@
 }
 
 .emptyCard {
-  border: 1.5px dashed var(--line);
-  border-radius: 18px;
+  border: 1.5px dashed var(--gray-800);
+  border-radius: 12px;
   padding: 18px 16px;
   text-align: center;
 }
@@ -295,7 +287,7 @@
   margin: 4px 0 18px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 12px;
 }
 
 .stat {
@@ -355,7 +347,7 @@
 .collapsible {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 12px;
   margin-bottom: 18px;
 }
 
@@ -403,7 +395,7 @@
 .collapsibleSummary {
   font-size: var(--text-base);
   font-weight: 700;
-  color: var(--price);
+  color: var(--ink);
 }
 
 .categories {
@@ -423,7 +415,7 @@
 
 .catAmount {
   font-weight: 600;
-  color: var(--price);
+  color: var(--ink);
 }
 
 .bar {
@@ -447,7 +439,7 @@
   flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 12px;
 }
 
 .purchase {

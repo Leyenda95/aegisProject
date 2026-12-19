@@ -46,7 +46,7 @@
   font-family: var(--font-mono);
   font-size: var(--text-xl);
   font-weight: 500;
-  color: var(--price);
+  color: var(--ink);
 }
 
 .catPct {

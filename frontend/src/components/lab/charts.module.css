@@ -1,0 +1,129 @@
+/* Gráficas del mercado (charts.tsx). */
+.plot {
+  position: relative;
+  width: 100%;
+  touch-action: pan-y;
+  border-radius: 6px;
+}
+
+.plot:focus {
+  outline: none;
+}
+
+.plot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.plot svg {
+  display: block;
+  overflow: visible;
+}
+
+/* Datos de otro periodo mientras llegan los del elegido: si tardan poco, ni se nota. */
+.frame {
+  transition: opacity 0.25s;
+}
+
+.stale {
+  opacity: 0.5;
+  transition-delay: 0.25s;
+}
+
+.gridLine,
+.baseLine {
+  stroke: var(--chart-grid);
+  stroke-dasharray: 3 3;
+  shape-rendering: crispEdges;
+}
+
+.baseLine {
+  stroke: var(--chart-base);
+  stroke-dasharray: none;
+}
+
+.tick {
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink-faint);
+}
+
+.mark {
+  transition: opacity 0.12s;
+}
+
+.dim {
+  opacity: var(--chart-dim);
+}
+
+.forecast {
+  stroke: var(--chart-ghost);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 4;
+}
+
+.dot {
+  transition: opacity 0.12s;
+}
+
+.dotDim {
+  opacity: 0.14;
+}
+
+.dotOff {
+  opacity: 0.1;
+}
+
+/* Percentiles: solo con el ratón encima. */
+.bands {
+  opacity: 0;
+  transition: opacity 0.15s;
+  pointer-events: none;
+}
+
+.plot:hover .bands {
+  opacity: 1;
+}
+
+.bands line {
+  stroke: var(--ink-soft);
+  stroke-opacity: 0.7;
+}
+
+.bands text {
+  font-family: var(--font-body);
+  font-size: 11px;
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 4px;
+  paint-order: stroke;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Primera entrada (useEntrance): las barras crecen, el área se dibuja y los puntos se encienden, de izquierda a
+   derecha. Por decisión del autor sale también con prefers-reduced-motion: es un movimiento corto y
+   dentro de la gráfica. */
+.enter .grows { animation: grow 0.75s cubic-bezier(0.45, 0, 0.35, 1) backwards; }
+.enter .dot { animation: light 0.4s ease-in-out backwards; }
+.wipe { animation: wipe 1.1s cubic-bezier(0.45, 0, 0.35, 1); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .appear { animation: light 0.5s ease-out; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark, .dot, .bands { transition: none; }
+}
+
+@keyframes grow { from { transform: scaleY(0); } }
+@keyframes wipe { from { clip-path: inset(-40px 100% -40px -10px); } to { clip-path: inset(-40px -10px -40px -10px); } }
+@keyframes light { from { opacity: 0; } }

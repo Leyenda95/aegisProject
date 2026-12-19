@@ -242,6 +242,26 @@ export function monotoneSegments(pts: readonly [number, number][]): CurveSegment
   });
 }
 
+/**
+ * La curva de monotoneSegments que pasa por `values` (repartidos por igual),
+ * leída en `count` sitios también repartidos por igual: la misma forma que se
+ * dibuja, con más puntos, para pasar de una curva a otra sin que cambie al
+ * empezar ni al acabar.
+ */
+export function curveSample(values: readonly number[], count: number): number[] {
+  if (values.length === count) return [...values];
+  if (values.length < 2) return Array<number>(count).fill(values[0] ?? 0);
+  const segments = monotoneSegments(values.map((v, i): [number, number] => [i, v]));
+  return Array.from({ length: count }, (_, i) => {
+    const at = count > 1 ? (i / (count - 1)) * (values.length - 1) : 0;
+    const k = Math.min(segments.length - 1, Math.floor(at));
+    const t = at - k;
+    const u = 1 - t;
+    const { c1, c2, to } = segments[k];
+    return u * u * u * values[k] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * to[1];
+  });
+}
+
 /** El trazado SVG de la curva de monotoneSegments, empezando en el primer punto. */
 export function smoothPath(pts: readonly [number, number][]): string {
   if (pts.length === 0) return '';

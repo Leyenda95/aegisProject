@@ -167,7 +167,7 @@
 }
 
 .primary {
-  border: 1px solid transparent;
+  border: 1px solid var(--accent-edge);
   background: var(--accent-fill);
   color: var(--on-accent);
 }
@@ -258,6 +258,7 @@
 :root:not([data-theme="dark"]) .panel {
   --accent-fill: var(--deck-accent);
   --on-accent: var(--deck-white);
+  --accent-edge: transparent;
   --accent-mark: var(--deck-accent);
   --art-tile-from: var(--deck-tile-from);
   --art-tile-to: var(--deck-tile-to);

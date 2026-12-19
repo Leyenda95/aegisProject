@@ -1,10 +1,12 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { CATEGORY_LABELS, SUBCATEGORY_LABELS, type Lang } from '../../api.ts';
 import { cx } from '../../cx.ts';
 import { demandGap, offersBySubcategory, storeRows, topOffers, worthAnOffer } from '../../demand.ts';
+import { useEntrance } from '../../hooks/useEntrance.ts';
 import { T } from '../../i18n.ts';
 import type { LabState } from '../../lab.ts';
+import { BARS_SPREAD, enterDelay } from '../../marketCharts.ts';
 import { monogram } from '../../marketPillars.ts';
 import { offersHref } from '../../offersHub.ts';
 import { Link } from 'react-router';
@@ -27,7 +29,7 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
   const navigate = useNavigate();
   // En el tour no se sale hacia la demo: lo lleva el paso.
   const inTour = useTourStep() !== null;
-  const number = new Intl.NumberFormat(t.locale);
+  const number = new Intl.NumberFormat(t.locale, { useGrouping: true });
   const { data, campaigns, stores } = labData;
   const now = Date.now();
   const offers = offersBySubcategory(campaigns, now);
@@ -79,7 +81,7 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
           <p className={styles.cardSub}>{t.lab.demandGapHint}</p>
           {gap.length > 0 && (
             <div className={styles.tableWrap}>
-              <table className={styles.table}>
+              <table className={cx(styles.table, styles.gapTable)}>
                 <thead>
                   <tr>
                     <th>{t.shareSubcategory}</th>
@@ -114,18 +116,18 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
         <section className={styles.card}>
           <div className={styles.cardHead}><h3 className={styles.cardTitle}>{t.lab.topOffers}</h3></div>
           {top.length === 0 ? <p className={styles.empty}>{t.offersEmpty}</p> : (
-            <ul className={styles.bars}>
-              {top.map(c => (
+            <TopBars>
+              {top.map((c, i) => (
                 <li key={c.id} className={cx(styles.barRow, styles.barRowPlain)}>
                   <span className={styles.barLabel}>
                     {inTour ? storeName(c.store, stores, lang) : <Link to={offersHref({ offer: c.id })}>{storeName(c.store, stores, lang)}</Link>}
                     <small>{t.offerDiscount(c.discount)} · {describeReward(c.reward, lang)}</small>
                   </span>
-                  <span className={styles.barTrack}><span className={styles.barFill} style={{ width: `${(c.applications / maxApps) * 100}%` }} /></span>
+                  <span className={styles.barTrack}><span className={styles.barFill} style={{ width: `${(c.applications / maxApps) * 100}%`, animationDelay: enterDelay(i / top.length, BARS_SPREAD) }} /></span>
                   <span className={styles.barValue}>{number.format(c.applications)}</span>
                 </li>
               ))}
-            </ul>
+            </TopBars>
           )}
         </section>
 
@@ -167,3 +169,8 @@ export default function OffersDataView({ lang, lab, data: labData }: { lang: Lan
   );
 }
 
+/** La lista de barras: aparece cuando llegan las ofertas. */
+function TopBars({ children }: { children: ReactNode }) {
+  const entering = useEntrance();
+  return <ul className={cx(styles.bars, entering && styles.enter)}>{children}</ul>;
+}

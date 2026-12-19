@@ -1,43 +1,57 @@
 :root {
-  /* Aegis: paleta clara (predeterminada). Neutros fríos con el azul noche del
-     logo (#182531) como tinta, y Pizarra (gris azulado) como acento. Los tokens
-     van por función, no por color: cambiar la paleta es tocar solo este
-     archivo. Lo que no se redefine en [data-theme="dark"] vale en los dos temas. */
+  /* Aegis: paleta clara (predeterminada). Neutros grises, los mismos de la
+     inteligencia de mercado, con un azul de acento. Los tokens van por
+     función, no por color: cambiar la paleta es tocar solo este archivo. Lo
+     que no se redefine en [data-theme="dark"] vale en los dos temas. */
 
   /* Fondos y líneas */
-  --ground: #F5F7F9;
+  --ground: #F5F6F7;
   --surface: #FFFFFF;
-  --surface-2: #EDF1F4;
+  --surface-2: #F5F6F7;
   --raised: #FFFFFF;
-  --line: #DCE2E8;
-  --line-soft: #E7EBEF;
+  --line: #E9EBED;
+  --line-soft: #E9EBED;
 
-  /* Acento, en claro tonal: relleno suave (--accent-fill) con texto oscuro del
-     mismo color (--on-accent), no un relleno oscuro con texto blanco.
+  /* Acento.
      --accent: lo elegido, trazos y series de las gráficas.
      --accent-strong: el acento como texto.
      --accent-mark: indicadores sobre el fondo (barras, puntos, interruptores).
-     --accent-fill-end: final del degradado de las tarjetas que piden una acción. */
+     --accent-fill / --on-accent: relleno de los botones principales y su
+     texto, en gris como los controles elegidos del Mercado (--pick-bg), no
+     en azul. --accent-edge: su borde, el de lo elegido en el Mercado
+     (--market-edge), para que el gris se vea sobre el fondo.
+     --on-mark: lo que va encima de --accent-mark o de --danger (el punto
+     del interruptor, el texto del botón de borrar). */
   --accent: #5B7290;
   --accent-strong: #3F5672;
-  --accent-fill: #D0DBE8;
-  --accent-fill-end: #BCCBDD;
+  --accent-fill: #ECEEF0;
+  --accent-edge: var(--market-edge);
   --accent-mark: #5B7290;
   --accent-wash: rgba(91, 114, 144, 0.10);
   --accent-line: rgba(91, 114, 144, 0.32);
-  --on-accent: #2A3E57;
+  --on-accent: #16191C;
+  --on-mark: #2A3E57;
 
   /* Tinta */
-  --ink: #182531;
-  --ink-pale: #2C3B4B;
-  --ink-soft: #4A5868;
-  --ink-dim: #56636F;
-  --ink-faint: #6D7A88;
-  --ink-bright: #0A131D;
+  --ink: #16191C;
+  --ink-pale: #16191C;
+  --ink-soft: #50565C;
+  --ink-dim: #5F666D;
+  --ink-faint: #687078;
+  --ink-bright: #16191C;
+  /* Velo y borde en tinta: el aviso de señales nuevas en la cinta. */
+  --ink-wash: rgba(22, 25, 28, 0.08);
+  --ink-line: rgba(22, 25, 28, 0.55);
 
   /* Grises para chrome secundario (bordes/fondos de pastillas y badges). */
-  --gray-850: #E1E6EB;
-  --gray-800: #D3DAE1;
+  --gray-850: #F0F2F3;
+  --gray-800: #DADDE0;
+  /* Pestañas y filtros: el realce al pasar por encima, el borde de lo
+     elegido y su fondo (sobre --ground, donde --market-hover no se
+     distinguiría). */
+  --market-hover: #F5F6F7;
+  --market-edge: #DADDE0;
+  --pick-bg: #ECEEF0;
 
   /* Estados */
   --danger: #DC2626;
@@ -45,7 +59,9 @@
   --warn: #92400e;
   --warn-ink: #b45309;
   --info: #2F6FA8;
-  --price: #3F5672;
+  /* Avisos de estado (sellando, confirmando) y títulos destacados; las cifras
+     y precios van en --ink. */
+  --notice: #3F5672;
   /* Serie de contexto en las gráficas (el periodo anterior, junto al acento
      del actual): un gris claro que no compite con él. */
   --chart-context: #C4CCD5;
@@ -111,12 +127,11 @@
   --text-4xl: 48px; /* solo la cifra protagonista de una vista (las señales del periodo en el mercado) */
 
   /* Sombras: tres alturas, de un botón flotante a un modal, más la del
-     interruptor y el halo de acento bajo las tarjetas que piden una acción. */
+     interruptor. */
   --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.25);
   --shadow-sm: 0 8px 20px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 14px 34px rgba(0, 0, 0, 0.5);
   --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.5);
-  --shadow-accent: 0 8px 22px rgba(67, 90, 118, 0.16);
   /* El ticket de papel, con una sombra suave del tono de la tinta. */
   --shadow-paper: 0 10px 30px rgba(24, 37, 49, 0.16);
 
@@ -129,39 +144,44 @@
   --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-/* Modo oscuro: los mismos papeles sobre azul casi negro. Aquí el acento va al
-   revés que en claro: relleno claro con texto oscuro. */
+/* Modo oscuro: los mismos papeles sobre gris casi negro. Aquí el botón
+   principal va al revés que en claro: relleno claro con texto oscuro. */
 :root[data-theme="dark"] {
-  --ground: #080C11;
-  --surface: #0F151C;
-  --surface-2: #151D26;
-  --raised: #1B2530;
-  --line: #24303C;
-  --line-soft: #18212A;
+  --ground: #08090A;
+  --surface: #0F1011;
+  --surface-2: #181A1B;
+  --raised: #1C2022;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-soft: rgba(255, 255, 255, 0.07);
 
   --accent: #91A6C0;
   --accent-strong: #AABBD1;
-  --accent-fill: #91A6C0;
-  --accent-fill-end: #91A6C0;
+  --accent-fill: #24282A;
   --accent-mark: #91A6C0;
   --accent-wash: rgba(145, 166, 192, 0.12);
   --accent-line: rgba(145, 166, 192, 0.3);
-  --on-accent: #0B1018;
+  --on-accent: #F5F7F8;
+  --on-mark: #0B1018;
 
-  --ink: #E6ECF2;
-  --ink-pale: #C2CCD6;
-  --ink-soft: #A0ACB9;
-  --ink-dim: #8B98A6;
-  --ink-faint: #7C8997;
-  --ink-bright: #FFFFFF;
+  --ink: #F5F7F8;
+  --ink-pale: #F5F7F8;
+  --ink-soft: #A9AFB4;
+  --ink-dim: #949A9F;
+  --ink-faint: #858B91;
+  --ink-bright: #F5F7F8;
+  --ink-wash: rgba(245, 247, 248, 0.10);
+  --ink-line: rgba(245, 247, 248, 0.55);
 
-  --gray-850: #18212B;
-  --gray-800: #212C38;
+  --gray-850: #1C2022;
+  --gray-800: #2C3032;
+  --market-hover: #181A1B;
+  --market-edge: #2C3032;
+  --pick-bg: #24282A;
 
   --danger: #f87171;
   --success: #5EE0B0;
   --info: #8DB8E8;
-  --price: #AABBD1;
+  --notice: #AABBD1;
   --chart-context: #384553;
   --series-1: #6C8FE6;
   --series-2: #D97F3C;
@@ -185,7 +205,75 @@
   --cat-ink: #E6ECF2;
   --map-up: #8FF2C6;
   --map-down: #FFB8B8;
-  --shadow-accent: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+/* Inteligencia de mercado (components/lab, el contenedor lleva data-market):
+   los neutros de la web y los colores solo en los datos. Sus controles van
+   en gris, sin el azul de los botones principales, y suma sus papeles: un
+   color por sector (--sector-*, el de alimentación es el acento), la rejilla
+   y el calendario. Los --cat-* son el color del sector al 17 % sobre la
+   tarjeta. */
+:root [data-market] {
+  --success: #0F7F4C;
+  --danger: #C93636;
+  --cat-food: #E3E9F2;
+  --cat-fashion: #FAEFD6;
+  --cat-electronics: #D6EFF3;
+  --cat-sports: #FBE0DE;
+  --cat-home: #EBE3FC;
+  --cat-other: #ECEDEE;
+  --cat-ink: #16191C;
+  --sector-food: #5B7FB4;
+  --sector-fashion: #E0A30C;
+  --sector-electronics: #0FA3B8;
+  --sector-sports: #E5483C;
+  --sector-home: #8B5CF0;
+  --sector-other: #8D949B;
+  --chart-up: #17925A;
+  --chart-grid: #E3E5E8;
+  --chart-base: #DADDE0;
+  --chart-ghost: #8B9198;
+  --chart-dim: 0.55;
+  /* Calendario de compras: cinco pasos del acento, de menos a más, y el
+     día a cero. */
+  --cal-1: #C3D3E9;
+  --cal-2: #8FACD6;
+  --cal-3: #5B7FB4;
+  --cal-4: #35568A;
+  --cal-5: #142D57;
+  --cal-zero: #E3E5E8;
+}
+
+:root[data-theme="dark"] [data-market] {
+  --success: #58EB9C;
+  --danger: #FF6B62;
+  --seq-0: #181A1B;
+  --cat-food: #262C36;
+  --cat-fashion: #37301C;
+  --cat-electronics: #153136;
+  --cat-sports: #371C1B;
+  --cat-home: #2A2438;
+  --cat-other: #333536;
+  --cat-ink: #F5F7F8;
+  --sector-food: #9DBCF0;
+  --sector-fashion: #FFD25A;
+  --sector-electronics: #3AD8F0;
+  --sector-sports: #FF5C50;
+  --sector-home: #B48CFF;
+  --sector-other: #E9EDF2;
+  --chart-up: #58EB9C;
+  --chart-grid: #252829;
+  --chart-base: #2C3032;
+  --chart-ghost: #9AA1A8;
+  --chart-dim: 0.32;
+  /* La ventana que contiene las tarjetas, entre la página y la tarjeta. */
+  --market-panel: #0B0C0D;
+  --cal-1: #37475F;
+  --cal-2: #506C96;
+  --cal-3: #7395CC;
+  --cal-4: #A5C2F2;
+  --cal-5: #E6EFFF;
+  --cal-zero: #3A3F45;
 }
 
 /* Ilustraciones del recorrido (story/art): baldosas con degradado Pizarra,
@@ -219,17 +307,6 @@
   --art-badge: #E6ECF2;
   --art-on-badge: #0B1018;
   --art-glow: rgba(0, 0, 0, 0.45);
-}
-
-/* Catálogo de ofertas (components/offers): la sombra del panel que se
-   despliega al pasar el ratón y de la ficha. Lo demás sale de los tokens de
-   la web. */
-:root {
-  --offer-pop-shadow: 0 24px 60px rgba(24, 37, 49, 0.28), 0 2px 8px rgba(24, 37, 49, 0.12);
-}
-
-:root[data-theme="dark"] {
-  --offer-pop-shadow: 0 24px 60px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 
 /* Colores fijos de la demo guiada (story/): iguales en claro y en oscuro,

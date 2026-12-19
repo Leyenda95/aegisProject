@@ -40,7 +40,8 @@ export default function App() {
         <ChainProvider>
           <WalletProvider>
             <TxProvider>
-              <BrowserRouter>
+              {/* Sin transiciones de React: las gráficas se redibujan en cada fotograma y las dejarían esperando al cambiar de periodo. */}
+              <BrowserRouter useTransitions={false}>
                 <Routes>
                   <Route element={<Layout />}>
                     <Route path="/" element={<DemoPage scene={LANDING} />} />

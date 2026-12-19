@@ -34,7 +34,7 @@
   font-size: var(--text-base);
   color: var(--on-accent);
   background: var(--accent-fill);
-  border: none;
+  border: 1px solid var(--accent-edge);
   border-radius: 8px;
   cursor: pointer;
 }

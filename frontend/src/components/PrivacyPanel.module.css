@@ -10,7 +10,7 @@
   padding: 14px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 12px;
 }
 
 .title {
@@ -83,7 +83,7 @@
   left: 3px;
   width: 20px;
   height: 20px;
-  background: var(--on-accent);
+  background: var(--on-mark);
   border-radius: 50%;
   box-shadow: var(--shadow-xs);
   transition: transform 0.2s ease;
@@ -126,7 +126,7 @@
 }
 
 .danger {
-  color: var(--on-accent);
+  color: var(--on-mark);
   background: var(--danger);
 }
 

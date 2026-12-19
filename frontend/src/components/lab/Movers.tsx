@@ -1,42 +1,45 @@
-import { CATEGORY_LABELS, SUBCATEGORY_LABELS, type Lang, type TimeRange } from '../../api.ts';
+import { CATEGORY_LABELS, SUBCATEGORY_LABELS, type Lang } from '../../api.ts';
 import { T } from '../../i18n.ts';
 import type { SubcategoryRow } from '../../sectors.ts';
-import { Change, MiniSpark } from './parts.tsx';
+import { Change, Panel, SectorDot } from './parts.tsx';
 import styles from './Lab.module.css';
 
+// Con estos nombres hace falta decir el sector: también hay ropa y calzado en Moda.
+const NAMED_BY_SECTOR = new Set(['clothing', 'footwear']);
+
 /**
- * Lo que más sube o lo que más baja (ver movers en sectors.ts): puesto,
- * subcategoría con su categoría, unidades, minigráfica si la hay y
- * variación. Sin periodo comparable no hay lista, y la tarjeta no se pinta.
+ * Lo que más sube o lo que más baja (ver movers en sectors.ts): subcategoría
+ * con el color de su sector, unidades y variación. Si no hay ninguna, lo dice.
  */
-export default function Movers({ lang, title, rows, range, sparks }: {
+export default function Movers({ lang, title, empty, rows }: {
   lang: Lang;
   title: string;
+  empty: string;
   rows: readonly SubcategoryRow[];
-  range: TimeRange;
-  sparks?: Partial<Record<string, readonly number[]>>;
 }) {
   const t = T[lang];
-  const number = new Intl.NumberFormat(t.locale);
-  if (rows.length === 0) return null;
+  const number = new Intl.NumberFormat(t.locale, { useGrouping: true });
   return (
-    <section className={styles.card}>
-      <div className={styles.cardHead}><h3 className={styles.cardTitle}>{title}</h3></div>
-      <ol className={styles.movers}>
-        {rows.map((row, i) => (
-          <li key={row.subcategory} className={styles.mover}>
-            <span className={styles.rank}>{i + 1}</span>
-            <span className={styles.moverName}>
-              {SUBCATEGORY_LABELS[lang][row.subcategory]}
-              <small>{CATEGORY_LABELS[lang][row.category]}</small>
-            </span>
-            <span className={styles.moverUnits}>{number.format(row.units)}</span>
-            <span className={styles.moverSpark}>{sparks && <MiniSpark values={sparks[row.field] ?? []} />}</span>
-            <span className={styles.moverDelta}><Change change={row.change} locale={t.locale} /></span>
-          </li>
-        ))}
-      </ol>
-      <div className={styles.src}>{t.marketVsPrevious[range]}</div>
-    </section>
+    <Panel title={title} span={4}>
+      {rows.length === 0 ? <p className={styles.panelEmpty}>{empty}</p> : (
+        <table className={styles.rows}>
+          <thead>
+            <tr><th scope="col">{t.shareSubcategory}</th><th scope="col">{t.lab.units}</th><th scope="col">{t.lab.change}</th></tr>
+          </thead>
+          <tbody>
+            {rows.map(row => (
+              <tr key={row.subcategory} title={CATEGORY_LABELS[lang][row.category]}>
+                <td>
+                  <SectorDot category={row.category} />{SUBCATEGORY_LABELS[lang][row.subcategory]}
+                  {NAMED_BY_SECTOR.has(row.subcategory) && <small> {CATEGORY_LABELS[lang][row.category]}</small>}
+                </td>
+                <td>{number.format(row.units)}</td>
+                <td><Change change={row.change} locale={t.locale} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Panel>
   );
 }

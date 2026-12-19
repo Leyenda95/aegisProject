@@ -1,4 +1,4 @@
-/* Bocadillo junto al móvil (PhoneNudge), del mismo bronce que la tarjeta
+/* Bocadillo junto al móvil (PhoneNudge), del mismo relleno que la tarjeta
    del ticket a la que apunta. Sobresale por la izquierda, sobre el hueco
    que deja el recibo en la caja; la altura la pone PhoneNudge. */
 .nudge {
@@ -13,7 +13,7 @@
   line-height: 1.45;
   color: var(--on-accent);
   background: var(--accent-fill);
-  box-shadow: var(--shadow-accent);
+  border: 1px solid var(--accent-edge);
   transform: translateY(-50%);
   /* Aparece cuando el ticket aterriza en el móvil (vuela 0,9 s, ver flyTicket.ts). */
   animation: nudgeIn 0.4s ease-out 0.8s both;

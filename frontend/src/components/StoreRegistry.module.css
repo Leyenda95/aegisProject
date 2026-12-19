@@ -27,26 +27,17 @@
 .action:disabled { cursor: default; opacity: 0.8; }
 
 /* En el tour no se dibuja un marco aparte alrededor: mientras toca pulsarlo,
-   el resaltado es el propio borde del botón, que pulsa; ya comprobada, basta
-   con la onda del ojo (ver .seal::after). */
+   el resaltado es el propio borde del botón; ya comprobada, basta con la
+   onda del ojo (ver .seal::after). */
 .root[data-tour="selected"] { outline: none; animation: none; }
 
 .root[data-tour="selected"] .action {
   border-color: var(--accent-mark);
-  animation: tourPulse 2s both;
   transition: border-color 0.4s ease;
 }
 
-/* Una onda que sale del borde, se abre y se apaga, y deja un leve resplandor. */
-@keyframes tourPulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-mark) 40%, transparent); }
-  70% { box-shadow: 0 0 2px 8px transparent; }
-  100% { box-shadow: 0 0 10px 0 transparent; }
-}
-
 /* Comprobada: solo la marca de verificado (el ojo con el visto) y el texto
-   en dos líneas, sobre un velo muy tenue del acento que se desvanece hacia la
-   derecha, sin borde marcado ni sombra. Entra en orden: el velo, el ojo se
+   en dos líneas, sobre un velo plano muy tenue del acento. Entra en orden: el velo, el ojo se
    dibuja, y el texto aparece cuando el aro ya está casi cerrado. */
 .verified {
   display: inline-flex;
@@ -54,7 +45,7 @@
   gap: 11px;
   padding: 6px 16px 6px 10px;
   border-radius: 14px;
-  background: linear-gradient(90deg, var(--accent-wash), transparent);
+  background: var(--accent-wash);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent);
   animation: fade 0.3s ease-out both;
 }

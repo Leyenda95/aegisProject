@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   AGE_FIELDS, AMOUNT_FIELDS, AVG_FIELDS, CATEGORIES, CATEGORY_LABELS, CATEGORY_STATE_KEY, SUBCATEGORIES, SUBCATEGORY_LABELS, WEEKDAY_FIELDS,
@@ -17,7 +17,8 @@ import BarList, { visibleTotal, type BarRow } from './BarList.tsx';
 import CompareChart from './CompareChart.tsx';
 import HeatTable from './HeatTable.tsx';
 import { dimensionName, keyLabel } from './labels.ts';
-import { Change, Info } from './parts.tsx';
+import { Count, CountChange, useChanged } from './Count.tsx';
+import { Info } from './parts.tsx';
 import type { LabData } from './useLabData.ts';
 import styles from './Lab.module.css';
 
@@ -108,6 +109,10 @@ export default function BuilderView({ lang, lab, data: labData }: { lang: Lang; 
     retryDelay: 5_000,
   });
 
+  // El periodo de los cruces que se ven: el anterior mientras llegan los del elegido.
+  const crossPeriod = useRef(lab.range);
+  if (crosses.data && !crosses.isPlaceholderData) crossPeriod.current = lab.range;
+
   const selectDim = (value: string, set: (d: Dimension) => void) => set(value as Dimension);
 
   // --- Resultado de «Desglosar» ---
@@ -116,8 +121,8 @@ export default function BuilderView({ lang, lab, data: labData }: { lang: Lang; 
     if (source === 'counters') {
       const rows = counterRows(data, a, lab.category, lang);
       body = view === 'chart'
-        ? <BarList rows={rows} locale={t.locale} compare={lab.compare} stale={stale} previousLabel={t.marketPreviousName[lab.range]} />
-        : <ResultTable lang={lang} name={dimensionName(a, lang)} unitLabel={unitLabel} metric={metric} rows={rows} compare={lab.compare} previousLabel={t.marketPreviousName[lab.range]} />;
+        ? <BarList rows={rows} period={data.range} locale={t.locale} compare={lab.compare} stale={stale} previousLabel={t.marketPreviousName[lab.range]} />
+        : <ResultTable lang={lang} name={dimensionName(a, lang)} unitLabel={unitLabel} metric={metric} rows={rows} period={data.range} compare={lab.compare} previousLabel={t.marketPreviousName[lab.range]} />;
     } else if (source === 'unitsByDay') {
       const dates = data.dates ?? null;
       if (!dates || !dates.current.dailyBySub) {
@@ -132,8 +137,8 @@ export default function BuilderView({ lang, lab, data: labData }: { lang: Lang; 
           change: before[i] ? (value - before[i]) / before[i] : null,
         }));
         body = view === 'chart'
-          ? <BarList rows={rows} locale={t.locale} compare={lab.compare} stale={stale} previousLabel={t.marketPreviousName[lab.range]} />
-          : <ResultTable lang={lang} name={dimensionName(a, lang)} unitLabel={unitLabel} metric={metric} rows={rows} compare={lab.compare} previousLabel={t.marketPreviousName[lab.range]} />;
+          ? <BarList rows={rows} period={data.range} locale={t.locale} compare={lab.compare} stale={stale} previousLabel={t.marketPreviousName[lab.range]} />
+          : <ResultTable lang={lang} name={dimensionName(a, lang)} unitLabel={unitLabel} metric={metric} rows={rows} period={data.range} compare={lab.compare} previousLabel={t.marketPreviousName[lab.range]} />;
       } else {
         // Producto por día de la semana, exacto en cadena desde unitsByDay.
         const productDim = (isProduct(a) ? a : cross) as 'cat' | 'sub';
@@ -145,7 +150,7 @@ export default function BuilderView({ lang, lab, data: labData }: { lang: Lang; 
           colsShort: days.map(d => d.slice(0, 3)),
           cells: keys.map(k => weekdayOf(dates.current, subFieldsOf(productDim, k))),
         };
-        body = <Heat lang={lang} matrix={isProduct(a) ? matrix : transpose(matrix)} readAs={readAs} plain={view === 'table'} unitLabel={unitLabel} stale={stale} />;
+        body = <Heat lang={lang} matrix={isProduct(a) ? matrix : transpose(matrix)} period={data.range} readAs={readAs} plain={view === 'table'} unitLabel={unitLabel} stale={stale} />;
       }
     } else {
       const table = crosses.data;
@@ -158,8 +163,8 @@ export default function BuilderView({ lang, lab, data: labData }: { lang: Lang; 
           return { key, label: keyLabel(a, key, lang), value: table.cells[i]?.[0] ?? null, previous: null, change: null };
         });
         body = view === 'chart'
-          ? <BarList rows={rows} locale={t.locale} compare={false} stale={crosses.isPlaceholderData} unitLabel={unitLabel} />
-          : <ResultTable lang={lang} name={dimensionName(a, lang)} unitLabel={unitLabel} metric={metric} rows={rows} compare={false} />;
+          ? <BarList rows={rows} period={crossPeriod.current} locale={t.locale} compare={false} stale={crosses.isPlaceholderData} unitLabel={unitLabel} />
+          : <ResultTable lang={lang} name={dimensionName(a, lang)} unitLabel={unitLabel} metric={metric} rows={rows} period={crossPeriod.current} compare={false} />;
       } else {
         const rowOrder = a === 'weekday' ? MONDAY_FIRST.map(String) : table.rows;
         const colOrder = cross === 'weekday' ? MONDAY_FIRST.map(String) : table.cols;
@@ -168,7 +173,7 @@ export default function BuilderView({ lang, lab, data: labData }: { lang: Lang; 
           cols: colOrder.map(k => keyLabel(cross!, k, lang)),
           cells: rowOrder.map(rk => colOrder.map(ck => table.cells[table.rows.indexOf(rk)]?.[table.cols!.indexOf(ck)] ?? null)),
         };
-        body = <Heat lang={lang} matrix={matrix} readAs={readAs} plain={view === 'table'} unitLabel={unitLabel} stale={crosses.isPlaceholderData} />;
+        body = <Heat lang={lang} matrix={matrix} period={crossPeriod.current} readAs={readAs} plain={view === 'table'} unitLabel={unitLabel} stale={crosses.isPlaceholderData} />;
       }
     }
   }
@@ -277,7 +282,7 @@ export default function BuilderView({ lang, lab, data: labData }: { lang: Lang; 
               <div className={styles.legend}>
                 {timeSeries.map(s => <span key={s.key}><i style={{ background: s.color }} />{s.name}</span>)}
               </div>
-              <CompareChart series={timeSeries} range={lab.range} locale={t.locale} label={title} stale={stale} />
+              <CompareChart series={timeSeries} range={data.range} locale={t.locale} label={title} stale={stale} />
               {/* Las series cuentan también la carga de demo del periodo: se avisa, como en Pulso. */}
               {Number(data.demo?.current ?? 0) > 0 && (
                 <div className={styles.heroNote}>{t.marketDemoIncluded(new Intl.NumberFormat(t.locale).format(Number(data.demo.current)))}</div>
@@ -294,14 +299,14 @@ function transpose(m: Matrix): Matrix {
   return { rows: m.cols, cols: m.rows, cells: m.cols.map((_, j) => m.rows.map((__, i) => m.cells[i]?.[j] ?? null)) };
 }
 
-function Heat({ lang, matrix, readAs, plain, unitLabel, stale }: {
-  lang: Lang; matrix: Matrix; readAs: 'total' | 'row'; plain: boolean; unitLabel: string; stale: boolean;
+function Heat({ lang, matrix, period, readAs, plain, unitLabel, stale }: {
+  lang: Lang; matrix: Matrix; period: string; readAs: 'total' | 'row'; plain: boolean; unitLabel: string; stale: boolean;
 }) {
   const t = T[lang];
   return (
     <>
       <HeatTable
-        rows={matrix.rows} cols={matrix.cols} colsShort={matrix.colsShort} cells={matrix.cells}
+        rows={matrix.rows} cols={matrix.cols} colsShort={matrix.colsShort} cells={matrix.cells} period={period}
         readAs={readAs} plain={plain} locale={t.locale} unitLabel={unitLabel} stale={stale}
       />
       {!plain && (
@@ -315,17 +320,18 @@ function Heat({ lang, matrix, readAs, plain, unitLabel, stale }: {
 }
 
 /** El resultado de una sola dimensión como tabla: valor, cuota, anterior y variación. */
-function ResultTable({ lang, name, unitLabel, metric, rows, compare, previousLabel }: {
-  lang: Lang; name: string; unitLabel: string; metric: 'units' | 'signals'; rows: readonly BarRow[]; compare: boolean; previousLabel?: string;
+function ResultTable({ lang, name, unitLabel, metric, rows, period, compare, previousLabel }: {
+  lang: Lang; name: string; unitLabel: string; metric: 'units' | 'signals'; rows: readonly BarRow[]; period: string; compare: boolean; previousLabel?: string;
 }) {
   const t = T[lang];
   // Redondeadas: las cifras por día de compra llevan decimales (una compra sin fecha suma 1/7 a cada día de su semana).
   const number = new Intl.NumberFormat(t.locale, { maximumFractionDigits: 0 });
   const percent = new Intl.NumberFormat(t.locale, { style: 'percent', maximumFractionDigits: 1 });
   const total = visibleTotal(rows);
+  const moves = useChanged(period);
   return (
     <div className={styles.tableWrap}>
-      <table className={styles.table}>
+      <table className={cx(styles.table, compare && styles.stackTable)}>
         <thead>
           <tr>
             <th>{name}</th>
@@ -339,10 +345,10 @@ function ResultTable({ lang, name, unitLabel, metric, rows, compare, previousLab
           {rows.map(r => (
             <tr key={r.key}>
               <td>{r.label}{r.sub && <span className={styles.faint}> {r.sub}</span>}</td>
-              <td>{r.value === null ? '·' : number.format(r.value)}</td>
-              <td>{r.value === null ? '·' : percent.format(r.value / total)}</td>
-              {compare && <td>{r.previous === null ? '·' : number.format(r.previous)}</td>}
-              {compare && <td><Change change={r.change} locale={t.locale} /></td>}
+              <td><Count value={r.value} format={number.format} moves={moves} /></td>
+              <td><Count value={r.value === null ? null : r.value / total} format={percent.format} moves={moves} /></td>
+              {compare && <td><Count value={r.previous} format={number.format} moves={moves} /></td>}
+              {compare && <td><CountChange change={r.change} locale={t.locale} moves={moves} /></td>}
             </tr>
           ))}
         </tbody>

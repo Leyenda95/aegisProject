@@ -199,6 +199,7 @@
   font-weight: 600;
   color: var(--on-accent);
   background: var(--accent-fill);
+  border: 1px solid var(--accent-edge);
   border-radius: 8px;
 }
 

@@ -11,7 +11,7 @@ import styles from './Lab.module.css';
 
 /**
  * Sectores: el mercado desglosado por categoría y subcategoría. Arriba, el
- * mapa (tamaño por unidades, color por variación); debajo, la tabla con
+ * mapa (tamaños fijos, ver MarketMap.tsx); debajo, la tabla con
  * varios periodos a la vez y las ofertas activas de cada subcategoría.
  */
 export default function SectorsView({ lang, lab, data: labData, onPick, sparks }: {

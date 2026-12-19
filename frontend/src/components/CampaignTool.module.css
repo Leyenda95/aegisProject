@@ -51,7 +51,7 @@
   font-weight: 600;
   color: var(--ink-dim);
   background: transparent;
-  border: none;
+  border: 1px solid transparent;
   border-radius: 999px;
   cursor: pointer;
 }
@@ -59,6 +59,7 @@
 .segment[aria-pressed="true"] {
   color: var(--on-accent);
   background: var(--accent-fill);
+  border-color: var(--accent-edge);
 }
 
 .preview {
@@ -124,7 +125,7 @@
 .itemDiscount {
   font-weight: 700;
   white-space: nowrap;
-  color: var(--accent-strong);
+  color: var(--ink);
 }
 
 .itemText {
@@ -166,7 +167,7 @@
   font-weight: 700;
   color: var(--on-accent);
   background: var(--accent-fill);
-  border: none;
+  border: 1px solid var(--accent-edge);
   border-radius: 999px;
   cursor: pointer;
 }
@@ -223,5 +224,5 @@
 .trend[aria-pressed="true"] {
   color: var(--on-accent);
   background: var(--accent-fill);
-  border-color: transparent;
+  border-color: var(--accent-edge);
 }

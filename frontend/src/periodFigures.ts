@@ -120,9 +120,10 @@ export function mondayIndex(day: number): number {
  * cero (así unos pocos días muy altos no dejan todo lo demás en blanco).
  * Si todos los que no son cero valen lo mismo, todos son el máximo y van al
  * último nivel: con pocos datos, en el primero apenas se distinguían del cero.
+ * Con `from`, los cuantiles salen de esos valores y no de los propios.
  */
-export function quantileLevels(values: readonly number[], levels = 5): number[] {
-  const sorted = values.filter(v => v > 0).sort((a, b) => a - b);
+export function quantileLevels(values: readonly number[], levels = 5, from = values): number[] {
+  const sorted = from.filter(v => v > 0).sort((a, b) => a - b);
   if (sorted.length === 0) return values.map(() => 0);
   if (sorted[0] === sorted[sorted.length - 1]) return values.map(v => (v <= 0 ? 0 : levels));
   const cuts = Array.from({ length: levels - 1 }, (_, i) => sorted[Math.floor(((i + 1) / levels) * (sorted.length - 1))]);
@@ -206,9 +207,4 @@ export function calendarSeries(dates: PurchaseDates, background: PurchaseDates |
     values.push(own ?? (day >= dates.current.firstDay || !background ? null : from(background.current, day) ?? from(background.previous, day)));
   }
   return { first, values };
-}
-
-/** El máximo de los días con dato, para la leyenda (los mismos valores que dan los niveles). */
-export function calendarMax(series: CalendarSeries): number {
-  return Math.max(0, ...series.values.map(v => v ?? 0));
 }

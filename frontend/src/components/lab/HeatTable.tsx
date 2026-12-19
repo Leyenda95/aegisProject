@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { cx } from '../../cx.ts';
+import { useEntrance } from '../../hooks/useEntrance.ts';
+import { CELLS_SPREAD, enterDelay } from '../../marketCharts.ts';
+import { Count, useChanged } from './Count.tsx';
 import { Tip, useTip } from './Tip.tsx';
 import styles from './Lab.module.css';
 
@@ -33,17 +36,20 @@ export function rowShares(row: readonly (number | null)[]): (number | null)[] {
  * móvil no se imprimen los números: salen en el cuadro de valores. Como
  * «Tabla», las mismas celdas sin tinte.
  */
-export default function HeatTable({ rows, cols, colsShort, cells, readAs, plain, locale, unitLabel, stale = false }: {
+export default function HeatTable({ rows, cols, colsShort, cells, period, readAs, plain, locale, unitLabel, stale = false }: {
   rows: readonly string[];
   cols: readonly string[];
   colsShort?: readonly string[];
   cells: readonly (readonly (number | null)[])[];
+  /** El periodo de estos datos: al cambiar, las cifras cuentan hasta las nuevas (ver Count). */
+  period: string;
   readAs: 'total' | 'row';
   plain: boolean;
   locale: string;
   unitLabel: string;
   stale?: boolean;
 }) {
+  const entering = useEntrance() && !plain;
   const number = new Intl.NumberFormat(locale);
   const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
@@ -55,6 +61,12 @@ export default function HeatTable({ rows, cols, colsShort, cells, readAs, plain,
     return () => window.removeEventListener('resize', onResize);
   }, []);
   const max = Math.max(0, ...cells.flat().map(v => v ?? 0));
+  const moves = useChanged(period);
+  const shows = wide || plain;
+  // En un móvil, sin decimales: en la celda no caben (salen en el cuadro de valores).
+  const whole = new Intl.NumberFormat(locale, { maximumFractionDigits: 0, useGrouping: false });
+  const short = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 0 });
+  const inCell = wide ? compact.format : (v: number) => (v < 10_000 ? whole : short).format(v);
 
   return (
     <div className={cx(styles.tableWrap, stale && styles.stale)}>
@@ -65,7 +77,7 @@ export default function HeatTable({ rows, cols, colsShort, cells, readAs, plain,
             {cols.map((c, j) => <th key={c} scope="col" title={c}>{colsShort?.[j] ?? c}</th>)}
           </tr>
         </thead>
-        <tbody>
+        <tbody className={cx(entering && styles.enter)}>
           {rows.map((r, i) => {
             const row = cells[i] ?? [];
             const shares = rowShares(row);
@@ -75,20 +87,22 @@ export default function HeatTable({ rows, cols, colsShort, cells, readAs, plain,
                 <th scope="row" className={styles.rowLabel}>{r}</th>
                 {cols.map((c, j) => {
                   const v = row[j] ?? null;
+                  const style = { animationDelay: enterDelay((i / rows.length + j / cols.length) / 2, CELLS_SPREAD) };
                   if (v === null) {
-                    return <td key={c} tabIndex={0} className={styles.suppressed} {...bind({ title: `${r} · ${c}`, rows: [{ value: '< 5', label: unitLabel }] })}>·</td>;
+                    return <td key={c} tabIndex={0} className={styles.suppressed} style={style} {...bind({ title: `${r} · ${c}`, rows: [{ value: '< 5', label: unitLabel }] })}><Count value={null} format={compact.format} moves={moves} /></td>;
                   }
                   // Sin porcentaje (fila con celdas ocultas): el punto y, como «% de la fila», sin tinte.
                   const share = shares[j] ?? null;
                   const shareText = share === null ? '·' : percent.format(share);
                   const level = readAs === 'row' ? (share === null ? 0 : heatLevel(v, rowMax)) : heatLevel(v, max);
-                  const text = readAs === 'row' ? shareText : compact.format(v);
                   return (
                     <td
-                      key={c} tabIndex={0} className={plain ? undefined : LEVEL_CLASS[level]}
+                      key={c} tabIndex={0} className={plain ? undefined : LEVEL_CLASS[level]} style={style}
                       {...bind({ title: `${r} · ${c}`, rows: [{ value: number.format(v), label: unitLabel }, { value: shareText, label: '%' }] })}
                     >
-                      {wide || plain ? text : ''}
+                      {shows && (readAs === 'row'
+                        ? <Count value={share} format={percent.format} moves={moves} />
+                        : <Count value={v} format={inCell} moves={moves} />)}
                     </td>
                   );
                 })}

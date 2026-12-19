@@ -31,13 +31,16 @@ function tokens(look, theme, accent = null) {
     const lookM = sel.match(/data-look(?:="(\w+)")?/);
     const themeM = sel.match(/data-theme="(\w+)"/);
     const accentM = sel.match(/data-accent="(\w+)"/);
+    // Los tokens del Mercado ([data-market]) se comprueban aparte, como el look "mercado".
+    const marketM = sel.includes('[data-market]');
+    if (marketM && look !== 'mercado') return false;
     if (lookM && look === 'base') return false;
     if (lookM && lookM[1] && lookM[1] !== look) return false;
     if (themeM && themeM[1] !== theme) return false;
     if (accentM && accentM[1] !== accent) return false;
-    return sel === ':root' || lookM || themeM || accentM;
+    return sel === ':root' || lookM || themeM || accentM || marketM;
   };
-  const rank = (sel) => (sel.includes('data-accent') ? 4 : 0) + (sel.includes('data-look') ? 2 : 0) + (sel.includes('data-theme') ? 1 : 0);
+  const rank = (sel) => (sel.includes('data-accent') ? 4 : 0) + (sel.includes('data-look') || sel.includes('[data-market]') ? 2 : 0) + (sel.includes('data-theme') ? 1 : 0);
   return Object.assign({}, ...blocks.filter(b => applies(b.selector)).sort((a, b) => rank(a.selector) - rank(b.selector)).map(b => b.vars));
 }
 
@@ -74,7 +77,7 @@ const PAIRS = [
   ['--accent-strong', '--surface', 4.5],
   ['--accent-strong', '--ground', 4.5],
   ['--accent', '--surface', 3],
-  ['--price', '--surface', 4.5],
+  ['--notice', '--surface', 4.5],
   ['--success', '--surface', 4.5],
   ['--danger', '--surface', 4.5],
   ['--info', '--surface', 4.5],
@@ -88,7 +91,7 @@ const PAIRS = [
   ]),
 ];
 
-const looks = ['base', ...new Set(blocks.flatMap(b => [...b.selector.matchAll(/data-look="(\w+)"/g)].map(m => m[1])))];
+const looks = ['base', 'mercado', ...new Set(blocks.flatMap(b => [...b.selector.matchAll(/data-look="(\w+)"/g)].map(m => m[1])))];
 const accents = [...new Set(blocks.flatMap(b => [...b.selector.matchAll(/data-accent="(\w+)"/g)].map(m => m[1])))];
 let failures = 0;
 function check(name, t) {

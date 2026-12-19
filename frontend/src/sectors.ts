@@ -75,6 +75,12 @@ export function sectorRows(data: Period, others: Partial<Record<ShortRange, Peri
   }));
 }
 
+/** Las columnas del mapa del mercado, de izquierda a derecha y cada una de arriba abajo: la moda primero. */
+export const SECTOR_COLUMNS: readonly (readonly Category[])[] = [['fashion'], ['electronics'], ['sports', 'home'], ['food', 'other']];
+
+/** El orden de los sectores en la pestaña Sectores (el mapa y la tabla mientras nadie la ordene), siempre el mismo. */
+export const SECTOR_TAB_ORDER: readonly Category[] = SECTOR_COLUMNS.flat();
+
 export type SortKey = 'name' | 'units' | 'change' | ShortRange | 'offers';
 export type SortDir = 'asc' | 'desc';
 

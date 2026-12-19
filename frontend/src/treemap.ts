@@ -59,3 +59,27 @@ export function squarify<T extends { value: number }>(items: readonly T[], box: 
   }
   return out;
 }
+
+/**
+ * Coloca los elementos en columnas fijas, de izquierda a derecha y, en cada
+ * una, de arriba abajo en el orden en que llegan: el ancho de una columna y el
+ * alto de cada elemento, proporcionales a su valor.
+ */
+export function columnLayout<T extends { value: number }>(columns: readonly (readonly T[])[], box: Rect): (T & Rect)[] {
+  const sum = (items: readonly T[]) => items.reduce((s, it) => s + Math.max(0, it.value), 0);
+  const total = columns.reduce((s, items) => s + sum(items), 0);
+  let x = box.x;
+  return columns.flatMap(items => {
+    const inColumn = sum(items);
+    const w = total > 0 ? (inColumn / total) * box.w : 0;
+    let y = box.y;
+    const placed = items.map(it => {
+      const h = inColumn > 0 ? (Math.max(0, it.value) / inColumn) * box.h : 0;
+      const cell = { ...it, x, y, w, h };
+      y += h;
+      return cell;
+    });
+    x += w;
+    return placed;
+  });
+}

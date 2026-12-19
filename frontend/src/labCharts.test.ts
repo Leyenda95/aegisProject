@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FORECAST_WEEKS, POINT_FORMAT, activityPoints, chartForecast, chartMode, monotoneSegments, nextDayForecast, nextWeekForecast, weeklyPoints, pointDate, purchaseDayOf, smoothPath, tickDate, tickFormat, timeTicks } from './labCharts.ts';
+import { FORECAST_WEEKS, POINT_FORMAT, activityPoints, chartForecast, chartMode, curveSample, monotoneSegments, nextDayForecast, nextWeekForecast, weeklyPoints, pointDate, purchaseDayOf, smoothPath, tickDate, tickFormat, timeTicks } from './labCharts.ts';
 import { mondayIndex } from './periodFigures.ts';
 
 const DAY_MS = 86_400_000;
@@ -225,5 +225,25 @@ describe('previsión del siguiente paso (nextDayForecast, nextWeekForecast, char
     const shown = series.slice(-7);
     expect(chartForecast(shown, 'day')).toBeNull();
     expect(chartForecast(shown, 'day', series)).toEqual([series.length * DAY_MS, 10]);
+  });
+});
+
+describe('la curva leída con más puntos (curveSample)', () => {
+  const values = [10, 40, 35, 80, 60];
+
+  it('pasa por los puntos de la curva y no se sale de sus tramos', () => {
+    const dense = curveSample(values, 17);
+    values.forEach((v, i) => expect(dense[i * 4]).toBeCloseTo(v, 9));
+    dense.forEach((v, i) => {
+      const k = Math.min(values.length - 2, Math.floor(i / 4));
+      expect(v).toBeGreaterThanOrEqual(Math.min(values[k], values[k + 1]) - 1e-9);
+      expect(v).toBeLessThanOrEqual(Math.max(values[k], values[k + 1]) + 1e-9);
+    });
+  });
+
+  it('con los mismos puntos no cambia, y con uno o ninguno es plana', () => {
+    expect(curveSample(values, values.length)).toEqual(values);
+    expect(curveSample([7], 3)).toEqual([7, 7, 7]);
+    expect(curveSample([], 2)).toEqual([0, 0]);
   });
 });
