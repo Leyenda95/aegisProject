@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { isDeliberateWalletRejection, isWalletDisconnected } from './lace.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { connectWallet, isDeliberateWalletRejection, isWalletDisconnected, laceBalanceAndSubmit } from './lace.ts';
 
 describe('isWalletDisconnected', () => {
   it('reconoce el código Disconnected de la spec', () => {
@@ -24,5 +24,29 @@ describe('isDeliberateWalletRejection', () => {
     expect(isDeliberateWalletRejection({ code: 'Rejected' })).toBe(true);
     expect(isDeliberateWalletRejection({ code: 'PermissionRejected' })).toBe(true);
     expect(isDeliberateWalletRejection({ code: 'Disconnected' })).toBe(false);
+  });
+});
+
+// Cada petición puede abrir la ventana de la wallet: un fallo no la repite.
+describe('peticiones a la wallet', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const failures = [new Error('Request failed'), { code: 'Rejected', reason: 'User rejected the pending transaction' }, undefined];
+
+  it('conectar se pide una sola vez, falle como falle', async () => {
+    for (const failure of failures) {
+      const connect = vi.fn(() => Promise.reject(failure));
+      vi.stubGlobal('window', { midnight: { '1am': { connect } } });
+      await expect(connectWallet('1am', 'preprod')).rejects.toBe(failure);
+      expect(connect).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('firmar también', async () => {
+    for (const failure of [failures[0], { ...failures[1] as object, message: 'User rejected the pending transaction' }]) {
+      const balanceUnsealedTransaction = vi.fn(() => Promise.reject(failure));
+      await expect(laceBalanceAndSubmit({ balanceUnsealedTransaction, getUnshieldedAddress: vi.fn() }, '00')).rejects.toBe(failure);
+      expect(balanceUnsealedTransaction).toHaveBeenCalledTimes(1);
+    }
   });
 });

@@ -32,10 +32,8 @@ export type ConnectedAPI = {
 };
 
 // PermissionRejected/Rejected son decisiones reales del usuario en el popup
-// de la wallet, nunca hay que reintentarlas solos (reabriría el popup sin que
-// lo haya pedido). Todo lo demás (InternalError, Disconnected, InvalidRequest,
-// o incluso un error que no siga el shape de la spec, como un "request failed"
-// suelto) se trata como transitorio.
+// de la wallet. No todas lo dicen así: al cerrar la ventana puede llegar
+// cualquier otro error, y por eso no se reintenta nada (ver walletCall).
 export function isDeliberateWalletRejection(e: any): boolean {
   return e?.code === 'PermissionRejected' || e?.code === 'Rejected';
 }
@@ -55,26 +53,17 @@ export function isWalletDisconnected(e: any): boolean {
 export const walletEvents = new EventTarget();
 
 /**
- * El service worker de la extensión se duerme a los pocos segundos: la primera
- * llamada lo despierta, pero se pierde y la promesa rechaza aunque la wallet
- * esté bien. Se reintenta al momento cualquier fallo que no sea un rechazo del
- * usuario, porque el texto del error varía según la wallet.
+ * Una sola petición a la wallet conectada, sin reintentos: cada una puede abrir su
+ * ventana, y el error de quien la cierra no se distingue del de una extensión
+ * dormida. Si falla, el usuario vuelve a pulsar.
  */
-async function withWalletUnavailableRetry<T>(fn: () => Promise<T>, maxAttempts = 3): Promise<T> {
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      return await fn();
-    } catch (e: any) {
-      if (isWalletDisconnected(e)) {
-        walletEvents.dispatchEvent(new Event('disconnected'));
-        throw e;
-      }
-      if (isDeliberateWalletRejection(e) || attempt === maxAttempts) throw e;
-      console.warn(`Wallet call failed (attempt ${attempt}/${maxAttempts}), retrying`, e);
-      await new Promise(resolve => setTimeout(resolve, 300 * attempt));
-    }
+async function walletCall<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (isWalletDisconnected(e)) walletEvents.dispatchEvent(new Event('disconnected'));
+    throw e;
   }
-  throw new Error('unreachable');
 }
 
 export type WalletInfo = { key: string; name: string; icon: string; rdns: string; apiVersion: string };
@@ -94,7 +83,7 @@ export async function connectWallet(walletKey: string, networkId: string): Promi
   const api = midnight?.[walletKey];
   if (!api) throw new Error('Wallet extension not found. Please install Lace or 1AM.');
 
-  return withWalletUnavailableRetry(() => api.connect(networkId));
+  return api.connect(networkId);
 }
 
 /** La wallet aún tiene otra transacción sin confirmar y no acepta una nueva (no ha enviado nada). */
@@ -117,7 +106,7 @@ async function whenWalletFree<T>(fn: () => Promise<T>): Promise<T> {
     try {
       return await fn();
     } catch (e) {
-      if (!isWalletBusy(e) || Date.now() > until) throw e;
+      if (isDeliberateWalletRejection(e) || !isWalletBusy(e) || Date.now() > until) throw e;
       console.warn('Wallet busy with a pending transaction, waiting', e);
       await new Promise(resolve => setTimeout(resolve, BUSY_WAIT_MS));
     }
@@ -156,7 +145,7 @@ export async function laceBalanceAndSubmit(
   lace: ConnectedAPI,
   txHex: string,
 ): Promise<string> {
-  const { tx: balancedHex } = await whenWalletFree(() => withWalletUnavailableRetry(() => lace.balanceUnsealedTransaction(txHex)));
+  const { tx: balancedHex } = await whenWalletFree(() => walletCall(() => lace.balanceUnsealedTransaction(txHex)));
   await submitViaBackend(balancedHex);
   return balancedHex;
 }

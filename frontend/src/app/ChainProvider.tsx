@@ -9,9 +9,8 @@ import { checkStoreRegistered, getLocalContractAddress, getSponsorAvailable } fr
 /**
  * Si Aegis patrocina las comisiones. Puede ir y venir (el bot se reinicia o
  * tarda en tener la wallet lista), así que se vuelve a comprobar cada minuto.
- * WalletProvider la lee también, para saber cuándo ya se sabe la respuesta.
  */
-export const SPONSOR_QUERY = {
+const SPONSOR_QUERY = {
   queryKey: ['sponsor'],
   queryFn: getSponsorAvailable,
   refetchInterval: 60_000,

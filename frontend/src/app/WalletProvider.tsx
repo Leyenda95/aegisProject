@@ -1,11 +1,10 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { NETWORK_ID } from '../chainConfig.ts';
-import { SPONSOR_QUERY } from './ChainProvider.tsx';
 import {
-  connectWallet, isDeliberateWalletRejection, isWalletDisconnected, listWallets, walletEvents,
+  connectWallet, isWalletDisconnected, listWallets, walletEvents,
   type ConnectedAPI, type WalletInfo,
 } from '../lace.ts';
+import { loadWallet, planReconnect, saveWallet } from '../walletMemory.ts';
 import { usePreferences } from './PreferencesProvider.tsx';
 
 type Wallet = {
@@ -24,22 +23,16 @@ type Wallet = {
 
 const WalletContext = createContext<Wallet | null>(null);
 
-// La última wallet conectada, por su rdns: la clave de window.midnight no
-// sirve, porque Lace estrena una en cada carga de la página.
-const SAVED_KEY = 'aegis.wallet';
+// Al cerrar la ventana de la wallet, su promesa puede no contestar nunca: si
+// el foco vuelve a la página y en este margen no hay respuesta, el botón se
+// suelta. Si el foco no llega a irse, se suelta pasado GIVE_UP_MS.
+const BACK_GRACE_MS = 1500;
+const GIVE_UP_MS = 60_000;
 // Lo que se espera a que la extensión aparezca en window.midnight al cargar.
 const INJECT_WAIT_MS = 3000;
 
-function loadSavedWallet(): string | null {
-  try { return localStorage.getItem(SAVED_KEY); } catch { return null; }
-}
-
-function saveWallet(rdns: string | null): void {
-  try {
-    if (rdns) localStorage.setItem(SAVED_KEY, rdns);
-    else localStorage.removeItem(SAVED_KEY);
-  } catch { /* sin almacenamiento: solo se pierde la reconexión al recargar */ }
-}
+/** Una petición de conexión: `auto`, sin clic de por medio; `back`, el usuario está de vuelta en la página. */
+type Attempt = { auto: boolean; done: boolean; back: () => void };
 
 export function WalletProvider({ children }: { children: ReactNode }) {
   const { t } = usePreferences();
@@ -49,6 +42,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [connecting, setConnecting] = useState(false);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // El último intento: uno anterior que conteste tarde no pisa al actual.
+  const attempt = useRef<Attempt | null>(null);
 
   async function open(info: WalletInfo) {
     const connected = await connectWallet(info.key, NETWORK_ID);
@@ -61,6 +56,17 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   async function connect(walletKey?: string) {
     setError(null);
+    const pending = attempt.current;
+    if (pending && !pending.done) {
+      // La reconexión automática sigue en marcha: el clic se suma a ella, sin
+      // abrir otra ventana.
+      if (pending.auto) {
+        pending.auto = false;
+        setConnecting(true);
+        pending.back();
+      }
+      return;
+    }
     const wallets = listWallets();
     if (!walletKey) {
       if (wallets.length === 0) { setError(t.noWalletFound); return; }
@@ -70,54 +76,64 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     const info = wallets.find(w => w.key === walletKey);
     if (!info) { setError(t.noWalletFound); return; }
     setChoices([]);
-    setConnecting(true); setSlow(false);
-    const slowTimer = setTimeout(() => setSlow(true), 4000);
-    try {
-      await open(info);
-    }
-    catch (e: any) {
-      if (isDeliberateWalletRejection(e)) saveWallet(null);
-      setError(isWalletDisconnected(e) ? t.walletConnectionLost : e.message || t.connectionFailed);
-    }
-    finally {
+    setConnecting(true);
+    saveWallet(null); // Se recuerda al conectar (ver open).
+    await request(info, false);
+  }
+
+  // Una sola petición. Si falla o no contesta, la wallet se olvida: no se
+  // vuelve a pedir sin un clic.
+  async function request(info: WalletInfo, auto: boolean) {
+    setSlow(false);
+    const release = (connected = false) => {
+      if (mine.done) return;
+      mine.done = true;
       clearTimeout(slowTimer);
+      clearTimeout(giveUpTimer);
+      window.removeEventListener('focus', mine.back);
       setConnecting(false);
       setSlow(false);
+      if (!connected) saveWallet(null);
+    };
+    const mine: Attempt = { auto, done: false, back: () => setTimeout(() => release(), BACK_GRACE_MS) };
+    attempt.current = mine;
+    const slowTimer = setTimeout(() => { if (!mine.auto) setSlow(true); }, 4000);
+    const giveUpTimer = setTimeout(() => release(), GIVE_UP_MS);
+    window.addEventListener('focus', mine.back);
+    try {
+      await open(info);
+      release(true);
+    }
+    catch (e: any) {
+      if (mine === attempt.current && !mine.auto) setError(isWalletDisconnected(e) ? t.walletConnectionLost : e?.message || t.connectionFailed);
+      release();
     }
   }
 
   // Al cargar, se vuelve a conectar sola la última wallet, en cuanto la
-  // extensión aparece, pero solo sin patrocinio: con él no hace falta, y
-  // la wallet puede abrir su ventana de conexión sin que nadie la haya
-  // pedido. Con patrocinio, la wallet solo se conecta desde su botón. Se
-  // espera a saber si hay patrocinio, y se decide una sola vez. Si la
-  // wallet rechaza la conexión, se olvida.
-  const sponsor = useQuery(SPONSOR_QUERY);
-  const sponsorKnown = sponsor.isSuccess;
-  const sponsored = sponsor.data === true;
-  const reconnectDecided = useRef(false);
+  // extensión aparece. La API no dice si el sitio sigue autorizado: si no lo
+  // está, la wallet puede abrir su ventana, pero una sola vez (ver request).
   useEffect(() => {
-    if (!sponsorKnown || reconnectDecided.current) return;
-    const rdns = loadSavedWallet();
-    if (!rdns || sponsored) { reconnectDecided.current = true; return; }
-    // Se da por decidido al intentarlo, no antes: si el efecto se repite
-    // mientras se espera a la extensión (StrictMode, o llega el patrocinio),
-    // vuelve a decidir.
+    const plan = planReconnect(loadWallet(), performance.timeOrigin);
+    if (!plan) { saveWallet(null); return; }
     const started = Date.now();
     const timer = setInterval(() => {
-      const info = listWallets().find(w => w.rdns === rdns);
+      const info = listWallets().find(w => w.rdns === plan.rdns);
       if (!info && Date.now() - started < INJECT_WAIT_MS) return;
       clearInterval(timer);
-      reconnectDecided.current = true;
-      if (info) open(info).catch(e => { if (isDeliberateWalletRejection(e)) saveWallet(null); });
+      // Si mientras tanto se ha pulsado el botón, manda ese intento.
+      if (!info || attempt.current) return;
+      saveWallet(plan.asking(Date.now()));
+      void request(info, true);
     }, 100);
     return () => clearInterval(timer);
-  }, [sponsorKnown, sponsored]);
+  }, []);
 
   // La wallet cortó la sesión a mitad de una acción (ver lace.ts): se da por
   // desconectada, para volver a conectarla desde la cabecera.
   useEffect(() => {
     const lost = () => {
+      saveWallet(null);
       setWallet(null);
       setAddress(null);
       setError(t.walletConnectionLost);
